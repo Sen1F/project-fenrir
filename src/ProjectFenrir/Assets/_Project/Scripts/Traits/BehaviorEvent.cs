@@ -18,7 +18,7 @@ namespace Fenrir.Traits
     public class HeavyAttackLandedEvent      : BehaviorEvent { }
     public class LightAttackLandedEvent      : BehaviorEvent { }
     public class AbilityUsedFullEnergyEvent  : BehaviorEvent { }
-    public class AbilityUsedLowEnergyEvent   : BehaviorEvent { }  // below 30%
+    public class AbilityUsedLowEnergyEvent   : BehaviorEvent { }  // 25% or less left after the cast
     public class KillStreakEvent             : BehaviorEvent { public int Count; }
     public class CombatCompletedNoDodgeEvent : BehaviorEvent { }
     public class HitTakenNoDodgeEvent        : BehaviorEvent { }

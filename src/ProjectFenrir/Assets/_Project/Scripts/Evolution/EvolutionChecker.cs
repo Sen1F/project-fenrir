@@ -51,6 +51,8 @@ namespace Fenrir.Evolution
                     candidates.Add(new EvolutionCandidate(id, fitScore, element));
             }
 
+            // Best fit first: callers take element 0 as the winning form.
+            candidates.Sort((a, b) => b.FitScore.CompareTo(a.FitScore));
             return candidates.ToArray();
         }
     }

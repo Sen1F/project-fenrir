@@ -37,6 +37,8 @@ namespace Fenrir.Traits
             Profile.LastUpdatedUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         }
 
+        public void Rebind(TraitProfile profile) => Profile = profile;
+
         public void ApplyDecay(float daysSinceLastPlay)
         {
             // Disabled in MVP — see GameConfig comment

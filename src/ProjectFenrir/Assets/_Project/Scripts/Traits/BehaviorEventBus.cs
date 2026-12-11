@@ -33,9 +33,16 @@ namespace Fenrir.Traits
                 map.Remove(handler);
         }
 
-        public static void Emit<T>(T evt) where T : BehaviorEvent
+        public static void Emit<T>(T evt) where T : BehaviorEvent => EmitDynamic(evt);
+
+        /// <summary>
+        /// Emits by the event's runtime type. Use when the caller only holds a
+        /// BehaviorEvent reference; the generic overload would key on the base type.
+        /// </summary>
+        public static void EmitDynamic(BehaviorEvent evt)
         {
-            Type type = typeof(T);
+            if (evt == null) return;
+            Type type = evt.GetType();
             if (!_handlers.TryGetValue(type, out var map)) return;
 
             foreach (var wrapper in new List<Action<BehaviorEvent>>(map.Values))

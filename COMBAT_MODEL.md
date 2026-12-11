@@ -151,7 +151,7 @@ form adds in combat is open question 2.
 Every enemy has a level. How hard it is for *this* player is a rating from 1 to 10:
 
 ```text
-rating = 4 + (enemy level − player level) + rank modifier      (kept between 1 and 10)
+rating = 4 + (enemy level − player level) + rank modifier + matchup      (kept between 1 and 10)
 ```
 
 | Rank | Modifier | Used for |
@@ -160,8 +160,9 @@ rating = 4 + (enemy level − player level) + rank modifier      (kept between 1
 | Standard | 0 | A lone creature |
 | Boss | +3 | The Emberlord |
 
-So an enemy of the player's own level is a **4**. The rating then sets the enemy's numbers
-against the player's own build, which is what makes a 4 feel like a 4 for every build:
+So an enemy of the player's own level is a **4** for an unspecialised character. A specialised
+build moves that same enemy anywhere from a **2** to an **8** (see Matchup). The rating then sets
+the enemy's numbers:
 
 | Rating | Openings to kill | Clean hits that kill the player | Wind-up length | Longest chain | In words |
 | --- | --- | --- | --- | --- | --- |
@@ -183,9 +184,44 @@ against the player's own build, which is what makes a 4 feel like a 4 for every 
   multiplier × the creature's damage factor.
 - **Wind-up length** scales every telegraph; the gap between chains scales with it.
 
-"Reference build" means level only: no form, no spell effects. Enemies keep pace with level, so
-grinding never trivialises a fight, but what a player earns by evolving or by casting well is
-theirs to keep.
+"Reference build" means level only. Enemies keep pace with level, so grinding never trivialises
+a fight; what the build is good and bad at enters through the matchup, and what the player does
+with it is skill.
+
+### Matchup
+
+A specialised build is strong against some enemies and exposed to others. Matchup is the sum of
+two terms, kept between −2 and +4, so a same-level enemy runs from a 2 to an 8.
+
+| Term | Value |
+| --- | --- |
+| Element: the enemy's element is the opposite of yours | −1 |
+| Element: the enemy shares your element | +1 |
+| Form: the enemy has a tag your form is strong against | −2 |
+| Form: the enemy has a tag your form is weak against | +2 (both of its tags: +3) |
+
+An unevolved character has no form term. Evolving is therefore a commitment: it makes some
+fights much easier and others much harder, and the player is never told which.
+
+| Enemy tag | Creatures |
+| --- | --- |
+| Swift | Ash Wolf, Flame Sprite, Inferno Wisp |
+| Ranged | Flame Sprite, Inferno Wisp |
+| Brute | Ember Stag, Ash Revenant, Emberlord |
+| Armoured | Ash Revenant, Emberlord |
+
+| Form family (by the traits that lead to it) | Forms | Strong against | Weak against |
+| --- | --- | --- | --- |
+| Force: Aggression, Recklessness, Dominance | Inferno, Tidal Wrath, Seismic, Tempest | Brute | Swift |
+| Insight: Patience, Wisdom | Plasma, Abyssal Current, Whisper | Swift | Armoured |
+| Endurance: Sacrifice, Loyalty, Mercy | Phoenix Flame, Mirror Surface, Bedrock | Armoured | Ranged |
+| Wandering: Exploration, Curiosity | Verdant Growth, Galeform | Ranged | Brute |
+
+Every enemy in the Ember Forest is Fire, so there a Water character has the element on their
+side and a Fire character has it against them.
+
+The rating is how hard the fight is on paper. Skill decides it: nothing in an 8 is unavoidable,
+and a careless player can still lose a 2.
 
 Each creature keeps its own character through three factors that roughly cancel out, so the
 rating stays honest:
@@ -199,8 +235,8 @@ rating stays honest:
 | Ash Revenant | 4 | 1.4 | 1.3 | 0.75 | Slow three-strike chains that punish a missed answer |
 | Emberlord | 6, Boss | 1.0 | 1.0 | 1.0 | Three phases; Ash Armour; Meteor Plunge |
 
-A player who fights everything meets the Emberlord at rating 7; one who avoided fights meets it
-at 8. That is the cost of a quiet path, and it is never stated.
+Before matchup, a player who fights everything meets the Emberlord at rating 7; one who avoided
+fights meets it at 8. That is the cost of a quiet path, and it is never stated.
 
 ### How the 4 is tested
 
@@ -208,8 +244,10 @@ The simulator plays each rating with a reference player who misses one reaction 
 
 | Rating | Target win rate | Health lost in a win |
 | --- | --- | --- |
+| 2 | 98% or more | under 15% |
 | 4 | 90% or more | 20% to 40% |
 | 7 | 50% to 65% | |
+| 8 | 30% to 45% | |
 | 10 | under 10% | |
 
 If the numbers in the table above do not produce these results, the table changes, not the
@@ -233,7 +271,8 @@ both count as light attacks. Whether signals are judged per action or once per f
    trait family (for example Inferno: the third slash of any opening burns) and reshapes one
    spell. Twelve small designs to write.
 3. **Ultimates.** One per element now; one per form later?
-4. **Should enemy scaling also follow form and spells?** Recommended: no (see section 7).
+4. **Matchup table.** The four enemy tags and which form family is strong or weak against
+   each are first drafts (section 7, Matchup).
 5. **Ash Armour** under this model. Recommended: it breaks after three attacks landed in
    openings with no clean hit taken in between; deflected hits do not count.
 6. **Drawing a shape to cast** instead of spell buttons. Recommended: buttons first; they are

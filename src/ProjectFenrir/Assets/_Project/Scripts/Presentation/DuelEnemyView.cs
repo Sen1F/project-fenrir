@@ -37,6 +37,10 @@ namespace Fenrir.Presentation
         private const float TrembleFrom      = 0.75f;
         private const float TrembleRate      = 70f;
         private const float TrembleAmplitude = 7f;
+        private const float AttackPoseFrom   = 0.72f;   // of the wind-up; earlier would give the strike away too soon
+        private const float AttackPoseHold   = 0.25f;   // lunge impulse level above which the pose stays
+        private const string AttackSuffix    = "_attack";
+        private const string BodySuffix      = "_body";
 
         // ── Hit states ────────────────────────────────────────────────────────
         private const float WobbleRate      = 15f;
@@ -118,6 +122,9 @@ namespace Fenrir.Presentation
         private readonly Image _orb;
 
         private DuelEnemy _enemy;
+        private string _idleArt;
+        private string _attackArt;     // null when this enemy has no attack image
+        private bool   _attackPose;
         private float _seed;
         private float _x, _y, _scale = 1f, _presence = 1f;
         private float _flinch, _flinchDir, _recoil, _lunge, _pulse, _flash;
@@ -160,7 +167,10 @@ namespace Fenrir.Presentation
 
             float size = enemy.Definition.IsBoss ? BossSize : FrontSize;
             Root.sizeDelta = new Vector2(size, size);
-            _art.SetArt(enemy.Definition.Id);
+            _idleArt    = enemy.Definition.Id;
+            _attackArt  = Art.Has(_idleArt + AttackSuffix + BodySuffix) ? _idleArt + AttackSuffix : null;
+            _attackPose = false;
+            _art.SetArt(_idleArt);
             _art.SetAccent(Ui.Ember);
             _art.SetGlowLevel(1f);
             _art.SetBodyColour(Ui.Ink);
@@ -313,6 +323,14 @@ namespace Fenrir.Presentation
             Root.localScale       = new Vector3(sx * _scale, sy * _scale, 1f);
             Root.localEulerAngles = new Vector3(0f, 0f, rot);
             _group.alpha = alpha;
+
+            bool attacking = _lunge > AttackPoseHold
+                          || (_enemy.State == EnemyState.Telegraph && _enemy.TelegraphProgress >= AttackPoseFrom);
+            if (_attackArt != null && attacking != _attackPose)
+            {
+                _attackPose = attacking;
+                _art.SetArt(attacking ? _attackArt : _idleArt);
+            }
 
             Color body = _enemy.ArmourActive ? ArmouredBody : Ui.Ink;
             _art.SetBodyColour(Color.Lerp(body, HitBody, Mathf.Clamp01(_flash)));

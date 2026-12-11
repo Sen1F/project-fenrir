@@ -59,3 +59,45 @@ The scripts and scene of the dropped 3D game are still in the repository and sti
 - **A (recommended):** delete them once the slice has been played in the Editor.
 - B: delete now.
 - C: keep.
+
+## 8. Evolving comes too late to matter in a fight
+
+Raised by the design review (`DESIGN_GAPS.md`, C5). The shrines are at stages 10 and 13 of 13.
+A player who evolves at the first shrine has one fight left (the boss); at the second, none. The
+build matchup in `COMBAT_MODEL.md` only works if the player fights as their new form.
+
+- **A (recommended):** move the first shrine to just after the Ashwood waystone (about stage 6),
+  keep the second before the boss, and remove the one after it. About half the run is then
+  fought evolved.
+- B: keep the shrines where they are and treat the form as the reward shown at the end.
+
+## 9. A quiet path meets a harder boss
+
+Raised by the design review (C4). XP comes mostly from kills, so a player who spares, reads and
+rests arrives at the boss a level lower, which makes it one step harder. Those are the choices
+the mercy and exploration forms come from, and the levelling rule already locked in
+`COMBAT_SYSTEM.md` says exploring should level as fast as fighting.
+
+- **A (recommended):** every stage gives the same XP however it is resolved, so level follows
+  progress along the path and never punishes a peaceful choice. Difficulty then varies by build
+  matchup and by skill, not by how many fights were taken.
+- B: keep kill-weighted XP, so avoiding fights has a price at the boss.
+
+## 10. What every form does in combat
+
+Raised by the design review (C5). Eight of the twelve forms have no combat design at all.
+
+- **A (recommended):** I draft one passive and one changed spell for each of the twelve, fitted
+  to its trait family, for you to approve as a single table.
+- B: forms change only the matchup for now.
+
+## 11. Sound and touch feedback
+
+Raised by the design review (C1). No document says what the player hears or feels: no sound
+design, no haptics. In a duel that depends on reading a strike on a phone, this is half of
+readability.
+
+- **A (recommended):** I draft a short feedback sheet (what is seen, heard and felt for guard,
+  opening, each strike side, parry, pattern, spell, hit taken), haptics are built in code, and
+  sound waits until there are audio files.
+- B: leave it until the first playtest.

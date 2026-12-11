@@ -37,7 +37,7 @@ are starting values.
 | `DESIGN_GAPS.md` | A review of the design documents: gaps, contradictions, what to decide first |
 | `HIDDEN_TRAIT_SYSTEM.md` | Still applies: trait definitions, signal map, frequency dampening |
 | `EVOLUTION_SYSTEM.md` | Still applies for rules and form names; thresholds are in `EvolutionSignatures.json` |
-| `COMBAT_SYSTEM.md` | Superseded for duel rules; still the reference for element passives, energy gains and XP weights |
+| `COMBAT_SYSTEM.md` | Superseded for duel rules; still the reference for element passives and XP weights |
 | `AWAKENING_SYSTEM.md` | Still applies: character creation, seed architecture, reroll rules |
 | `LORE.md` | Background: world history, Fenrir Principle, locked canon |
 | `GDD.md` | Background: original vision; its open-world scope is superseded |
@@ -91,7 +91,7 @@ src/
           Core/         ← Bootstrap, ServiceLocator, SceneRouter, GameLoop
           Analytics/, Audio/, StateMachine/
           Entities/, World/, Input/, UI/  ← SUPERSEDED 3D gameplay, not deleted
-      Editor/           ← FenrirSetup (builds the old 3D scenes), FenrirEditorUtils
+        Editor/         ← FenrirSetup (builds the old 3D scenes), FenrirEditorUtils
       Plugins/iOS/      ← KeychainPlugin.swift, iCloudPlugin.swift
       StreamingAssets/
         Config/         ← TraitWeights.json, EvolutionSignatures.json, EnemyDefinitions.json,
@@ -312,9 +312,9 @@ Key test files:
 - Done: fixes from the rules review; art revision (every creature faces the viewer and has
   wind-up, strike, recover and stagger frames).
 - Written and compiling offline, but never run: `Scripts/Presentation` (every screen, built in
-  code) and the `Bootstrap` wiring that starts it. Expect import and layout problems on first run.
-- Not done: the duel screen is not rebuilt for the new input or the new frames (it has an
-  interim mapping so the project compiles), and the app does not yet load `Spells.json`.
+  code) and the `Bootstrap` wiring that starts it, including the duel screen rebuilt for the new
+  input (gesture pad, dodge, guard and spell buttons) and the new creature frames. `Bootstrap`
+  loads `Spells.json` into a `SpellBook`. Expect import and layout problems on first run.
 - Not done: nothing has been run or seen in the Unity Editor and the game has not been played.
   Unity Test Runner run, first playtest and iOS device build wait on a licence.
 - Open decisions for the owner are listed in `DECISIONS.md` (Ash Armour, trait signal timing,

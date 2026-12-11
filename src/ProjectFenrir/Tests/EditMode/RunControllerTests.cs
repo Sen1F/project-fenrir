@@ -1,0 +1,386 @@
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using Fenrir.Config;
+using Fenrir.Duel;
+using Fenrir.Entities.Player;
+using Fenrir.Evolution;
+using Fenrir.Run;
+using Fenrir.Save;
+using Fenrir.Traits;
+
+namespace Fenrir.Tests.EditMode
+{
+    public class RunControllerTests
+    {
+        private sealed class MemorySave : ISaveManager
+        {
+            public SaveData Current { get; } = new SaveData();
+            public bool IsDirty { get; private set; }
+            public void MarkDirty() => IsDirty = true;
+            public Task SaveAsync() => Task.CompletedTask;
+            public Task<bool> LoadAsync() => Task.FromResult(false);
+        }
+
+        private MemorySave _save;
+        private TraitAccumulator _accumulator;
+        private List<BehaviorEvent> _emitted;
+        private RunController _run;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _save = new MemorySave();
+            _save.Current.Character.CurrentElement = Element.Fire;
+            _emitted = new List<BehaviorEvent>();
+
+            var signatures = new EvolutionSignaturesConfig();
+            signatures.Signatures["inferno"] = new EvolutionSignature
+            {
+                Element = "Fire",
+                Thresholds = { ["Aggression"] = new TraitThreshold { Min = 60f } },
+            };
+            signatures.Signatures["plasma"] = new EvolutionSignature
+            {
+                Element = "Fire",
+                Thresholds = { ["Wisdom"] = new TraitThreshold { Min = 60f } },
+            };
+
+            _accumulator = new TraitAccumulator(_save.Current.Character.Traits, new TraitWeightsConfig(),
+                                                new EvolutionChecker(signatures));
+            _run = new RunController(_save, _accumulator, Roster(), evt =>
+            {
+                _emitted.Add(evt);
+                _accumulator.Process(evt);
+            });
+            _run.StartNewRun(seed: 11);
+        }
+
+        private static EnemyRoster Roster()
+        {
+            var roster = new EnemyRoster();
+            foreach (string id in new[] { RunPath.WolfId, RunPath.SpriteId, RunPath.StagId,
+                                          RunPath.RevenantId, RunPath.WispId, RunPath.BossId })
+            {
+                roster.Add(new EnemyDefinition
+                {
+                    Id = id, DisplayName = id, Element = Element.Fire, MaxHealth = 30f, BaseAttack = 10f,
+                    MoveSpeed = 4.5f, Behaviours = new[] { "Lunge" }, IsBoss = id == RunPath.BossId,
+                });
+            }
+            return roster;
+        }
+
+        private int Count<T>() where T : BehaviorEvent => _emitted.FindAll(e => e is T).Count;
+
+        private static DuelResult Win(float hp, params string[] killed)
+        {
+            var result = new DuelResult { Outcome = DuelOutcome.Won, PlayerHp = hp };
+            result.KilledEnemyIds.AddRange(killed);
+            return result;
+        }
+
+        private static DuelResult Loss(string killedBy)
+            => new DuelResult { Outcome = DuelOutcome.Lost, DeathType = PlayerDeathType.Overwhelmed, KilledById = killedBy };
+
+        private RunNode EnterStage(int index, int option = 0)
+        {
+            _save.Current.Run.StageIndex = index;
+            return _run.Choose(option);
+        }
+
+        private int StageOf(string nodeId, out int option)
+        {
+            for (int i = 0; i < _run.Stages.Count; i++)
+                for (int j = 0; j < _run.Stages[i].Options.Length; j++)
+                    if (_run.Stages[i].Options[j].Id == nodeId) { option = j; return i; }
+            option = -1;
+            return -1;
+        }
+
+        private RunNode Enter(string nodeId)
+        {
+            int stage = StageOf(nodeId, out int option);
+            Assert.GreaterOrEqual(stage, 0, $"no node '{nodeId}' on the path");
+            return EnterStage(stage, option);
+        }
+
+        // ── Path integrity ────────────────────────────────────────────────────
+
+        [Test]
+        public void EveryEnemyOnThePath_ExistsInTheRoster()
+        {
+            EnemyRoster roster = Roster();
+            foreach (RunStage stage in _run.Stages)
+                foreach (RunNode node in stage.Options)
+                    foreach (string id in node.EnemyIds)
+                        Assert.IsTrue(roster.TryGet(id, out _), $"{node.Id} references unknown enemy '{id}'");
+        }
+
+        [Test]
+        public void NodeIds_AreUnique_AndFightsHaveEnemies()
+        {
+            var seen = new HashSet<string>();
+            foreach (RunStage stage in _run.Stages)
+            {
+                Assert.GreaterOrEqual(stage.Options.Length, 1);
+                Assert.LessOrEqual(stage.Options.Length, 2);
+                foreach (RunNode node in stage.Options)
+                {
+                    Assert.IsTrue(seen.Add(node.Id), $"duplicate node id '{node.Id}'");
+                    if (node.Kind == NodeKind.Fight || node.Kind == NodeKind.Boss || node.Kind == NodeKind.Creature)
+                        Assert.Greater(node.EnemyIds.Length, 0, $"{node.Id} has no enemy");
+                }
+            }
+        }
+
+        [Test]
+        public void EveryFormInTheLibrary_HasANameAndAJournalLine()
+        {
+            foreach (string id in FormLibrary.AllIds)
+            {
+                Assert.IsTrue(FormLibrary.TryGet(id, out FormLibrary.Form form));
+                Assert.IsFalse(string.IsNullOrEmpty(form.Name));
+                Assert.IsFalse(string.IsNullOrEmpty(form.JournalLine));
+            }
+        }
+
+        // ── Lifecycle ─────────────────────────────────────────────────────────
+
+        [Test]
+        public void StartNewRun_ResetsTraitsFormAndProgress_ButKeepsElement()
+        {
+            _accumulator.Profile.Set(TraitKey.Aggression, 90f);
+            _save.Current.Character.CurrentEvolution = "inferno";
+            _save.Current.Run.StageIndex = 5;
+            _save.Current.Run.PlayerHp = 12f;
+
+            _run.StartNewRun(seed: 12);
+
+            Assert.AreEqual(GameConfig.TraitNeutral, _accumulator.Profile.Get(TraitKey.Aggression), 0.001f);
+            Assert.AreEqual("", _save.Current.Character.CurrentEvolution);
+            Assert.AreEqual(0, _run.StageIndex);
+            Assert.AreEqual(GameConfig.PlayerMaxHp, _run.PlayerHp, 0.001f);
+            Assert.AreEqual(Element.Fire, _save.Current.Character.CurrentElement);
+            Assert.AreEqual(2, _save.Current.Run.Number);
+        }
+
+        [Test]
+        public void StartNewRun_KeepsTheAccumulatorPointedAtTheSavedProfile()
+        {
+            // Regression guard: the saved profile and the one receiving signals must be the same object.
+            _run.StartNewRun(seed: 13);
+            _accumulator.Process(new HeavyAttackLandedEvent());
+
+            Assert.Greater(_save.Current.Character.Traits.Get(TraitKey.Aggression), GameConfig.TraitNeutral);
+        }
+
+        [Test]
+        public void FinishRun_RecordsTheFormOnce()
+        {
+            _save.Current.Character.CurrentEvolution = "inferno";
+            Assert.AreEqual("inferno", _run.FinishRun());
+            Assert.IsFalse(_run.HasActiveRun);
+
+            _run.StartNewRun(seed: 14);
+            _save.Current.Character.CurrentEvolution = "inferno";
+            _run.FinishRun();
+
+            Assert.AreEqual(1, _save.Current.Codex.Forms.Count);
+            Assert.AreEqual(2, _save.Current.Codex.RunsCompleted);
+            Assert.AreEqual(0, _save.Current.Codex.RunsUnevolved);
+        }
+
+        [Test]
+        public void FinishRun_Unevolved_IsCounted()
+        {
+            Assert.AreEqual("", _run.FinishRun());
+            Assert.AreEqual(1, _save.Current.Codex.RunsUnevolved);
+            Assert.AreEqual(0, _save.Current.Codex.Forms.Count);
+        }
+
+        // ── Nodes ─────────────────────────────────────────────────────────────
+
+        [Test]
+        public void ReadingLore_FiresTheSignal_WalkingOnDoesNot()
+        {
+            Enter("lore_tree");
+            int stage = _run.StageIndex;
+            _run.ResolveLore(read: true);
+            Assert.AreEqual(1, Count<LoreObjectReadEvent>());
+            Assert.AreEqual(stage + 1, _run.StageIndex);
+
+            Enter("lore_camp");
+            _run.ResolveLore(read: false);
+            Assert.AreEqual(1, Count<LoreObjectReadEvent>());
+        }
+
+        [Test]
+        public void SparingTheStag_FiresMercySignal()
+        {
+            Enter("creature_stag");
+            _run.SpareCreature();
+            Assert.AreEqual(1, Count<CreatureSparedEvent>());
+        }
+
+        [Test]
+        public void PressingOnAtNight_FiresNightAndDangerSignals()
+        {
+            Enter("night_wisp");
+            Assert.AreEqual(1, Count<NightExplorationEvent>());
+            Assert.AreEqual(1, Count<ExtendedDangerZoneEvent>());
+        }
+
+        [Test]
+        public void HiddenPath_FiresSecretSignalOnEntry()
+        {
+            Enter("lore_doctrine");
+            Assert.AreEqual(1, Count<SecretAreaDiscoveredEvent>());
+        }
+
+        [Test]
+        public void Resting_RestoresHealth()
+        {
+            _save.Current.Run.PlayerHp = 7f;
+            Enter("waystone_ashwood");
+            _run.Rest();
+
+            Assert.AreEqual(GameConfig.PlayerMaxHp, _run.PlayerHp, 0.001f);
+            Assert.AreEqual(1, Count<ExtendedSafeZoneEvent>());
+        }
+
+        // ── Combat bookkeeping ────────────────────────────────────────────────
+
+        [Test]
+        public void BuildDuel_CarriesHealthElementAndPriorDeaths()
+        {
+            _save.Current.Run.PlayerHp = 40f;
+            RunNode node = Enter("threshold_wolf");
+            _run.CompleteDuel(Loss(RunPath.WolfId));
+            _save.Current.Run.PlayerHp = 40f;
+
+            DuelSetup setup = _run.BuildDuel(node);
+            Assert.AreEqual(40f, setup.PlayerHp, 0.001f);
+            Assert.AreEqual(Element.Fire, setup.PlayerElement);
+            Assert.AreEqual(1, setup.Enemies.Count);
+            Assert.AreEqual(1, setup.PriorDeathsByEnemyId[RunPath.WolfId]);
+        }
+
+        [Test]
+        public void Winning_AdvancesAndKeepsRemainingHealth()
+        {
+            Enter("threshold_wolf");
+            int stage = _run.StageIndex;
+            _run.CompleteDuel(Win(63f, RunPath.WolfId));
+
+            Assert.AreEqual(stage + 1, _run.StageIndex);
+            Assert.AreEqual(63f, _run.PlayerHp, 0.001f);
+        }
+
+        [Test]
+        public void Losing_StaysOnTheStage_WithFullHealth()
+        {
+            Enter("threshold_wolf");
+            int stage = _run.StageIndex;
+            _run.CompleteDuel(Loss(RunPath.WolfId));
+
+            Assert.AreEqual(stage, _run.StageIndex);
+            Assert.AreEqual(GameConfig.PlayerMaxHp, _run.PlayerHp, 0.001f);
+            Assert.IsTrue(_run.HasActiveRun, "death must not end the run");
+        }
+
+        [Test]
+        public void WinningAgainstAnEnemy_ClearsItsDeathCount()
+        {
+            RunNode node = Enter("threshold_wolf");
+            _run.CompleteDuel(Loss(RunPath.WolfId));
+            _run.CompleteDuel(Loss(RunPath.WolfId));
+            Assert.AreEqual(2, _run.BuildDuel(node).PriorDeathsByEnemyId[RunPath.WolfId]);
+
+            _run.CompleteDuel(Win(50f, RunPath.WolfId));
+            _save.Current.Run.StageIndex = 0;
+            Assert.AreEqual(0, _run.BuildDuel(node).PriorDeathsByEnemyId[RunPath.WolfId]);
+        }
+
+        [Test]
+        public void ThirdKillOfOneType_FiresHuntedRepeatExactlyOnce()
+        {
+            Enter("threshold_wolf");
+            _run.CompleteDuel(Win(90f, RunPath.WolfId));
+            Assert.AreEqual(0, Count<CreatureHuntedRepeatEvent>());
+
+            Enter("threshold_pack");
+            _run.CompleteDuel(Win(80f, RunPath.WolfId, RunPath.WolfId));
+            Assert.AreEqual(1, Count<CreatureHuntedRepeatEvent>());
+
+            Enter("fields_pack");
+            _run.CompleteDuel(Win(70f, RunPath.WolfId, RunPath.WolfId, RunPath.WolfId));
+            Assert.AreEqual(1, Count<CreatureHuntedRepeatEvent>());
+        }
+
+        // ── Shrine ────────────────────────────────────────────────────────────
+
+        [Test]
+        public void Shrine_WithNoEligibleSignature_IsSilent_AndLeavesAHint()
+        {
+            Enter("shrine_ravine");
+            ShrineResult result = _run.ResolveShrine();
+
+            Assert.AreEqual(ShrineOutcome.Silent, result.Outcome);
+            Assert.IsFalse(_run.HasEvolved);
+            Assert.AreEqual(1, _save.Current.Character.JournalEntries.Count);
+        }
+
+        [Test]
+        public void Shrine_Evolves_AppliesCarryover_AndWritesTheJournal()
+        {
+            _accumulator.Profile.Set(TraitKey.Aggression, 80f);
+            Enter("shrine_ravine");
+            ShrineResult result = _run.ResolveShrine();
+
+            Assert.AreEqual(ShrineOutcome.Evolved, result.Outcome);
+            Assert.AreEqual("inferno", result.EvolutionId);
+            Assert.AreEqual("inferno", _save.Current.Character.CurrentEvolution);
+            // 30% of the way back to neutral: 80 -> 71
+            Assert.AreEqual(71f, _accumulator.Profile.Get(TraitKey.Aggression), 0.001f);
+            Assert.AreEqual(1, _save.Current.Character.JournalEntries.Count);
+            Assert.AreEqual(1, Count<EvolutionCompleteEvent>());
+        }
+
+        [Test]
+        public void Shrine_PicksTheBestFittingForm()
+        {
+            _accumulator.Profile.Set(TraitKey.Aggression, 65f);   // fit 5
+            _accumulator.Profile.Set(TraitKey.Wisdom, 85f);       // fit 25
+            Enter("shrine_ravine");
+
+            Assert.AreEqual("plasma", _run.ResolveShrine().EvolutionId);
+        }
+
+        [Test]
+        public void SecondShrine_DoesNotChangeAnExistingForm()
+        {
+            _accumulator.Profile.Set(TraitKey.Aggression, 80f);
+            Enter("shrine_ravine");
+            _run.ResolveShrine();
+
+            _accumulator.Profile.Set(TraitKey.Wisdom, 100f);
+            Enter("shrine_sanctum");
+            ShrineResult second = _run.ResolveShrine();
+
+            Assert.AreEqual(ShrineOutcome.AlreadyAnswered, second.Outcome);
+            Assert.AreEqual("inferno", _save.Current.Character.CurrentEvolution);
+        }
+
+        [Test]
+        public void AfterTheLastStage_TheRunIsComplete()
+        {
+            _save.Current.Run.StageIndex = _run.Stages.Count - 1;
+            _run.Choose(0);
+            _run.ResolveShrine();
+
+            Assert.IsTrue(_run.IsComplete);
+            Assert.IsNull(_run.CurrentStage);
+        }
+    }
+}

@@ -8,12 +8,45 @@ namespace Fenrir.Save
     [Serializable]
     public class SaveData
     {
-        public const string CurrentVersion = "0.1.0";
+        public const string CurrentVersion = "0.2.0";
         public string       Version        = CurrentVersion;
         /// <summary>Unix timestamp (seconds). JsonUtility cannot serialize DateTime.</summary>
         public long         SavedAtUtc     = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         public CharacterData Character     = new();
         public WorldState    World         = new();
+        public RunData       Run           = new();
+        public CodexData     Codex         = new();
+    }
+
+    /// <summary>The run in progress. Reset when a new run starts.</summary>
+    [Serializable]
+    public class RunData
+    {
+        public bool   Active     = false;
+        public int    Number     = 0;
+        public int    Seed       = 0;
+        public int    StageIndex = 0;
+        public float  PlayerHp   = GameConfig.PlayerMaxHp;
+        public List<EnemyTally> Kills   = new();
+        public List<EnemyTally> Deaths  = new();
+        /// <summary>Ids of the nodes taken, in order. Read by the run summary.</summary>
+        public List<string>     Choices = new();
+    }
+
+    [Serializable]
+    public class EnemyTally
+    {
+        public string EnemyId = "";
+        public int    Count   = 0;
+    }
+
+    /// <summary>What the player has become across all runs.</summary>
+    [Serializable]
+    public class CodexData
+    {
+        public List<string> Forms         = new();   // evolution ids, first time reached
+        public int          RunsCompleted = 0;
+        public int          RunsUnevolved = 0;
     }
 
     [Serializable]

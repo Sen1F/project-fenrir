@@ -6,19 +6,39 @@ Context file for Claude Code. Read this before touching any file in the repo.
 
 ## What this project is
 
-**Project Fenrir** is a semi-open-world action RPG for iOS built in Unity 6 LTS (URP).
-The core mechanic is a **hidden trait system**: the player's behavior shapes 10 invisible traits which, when thresholds are met, trigger an **evolution** — a permanent, character-defining transformation.
+**Project Fenrir** is a 2D, first-person, run-based action game for iOS, built in Unity 6 LTS (URP).
+A run takes 20–30 minutes: the player awakens with an element fixed by their slot seed, walks one
+12-stage path through the Ember Forest (forks, waystones, two shrines, a boss), and fights face-off
+duels in which the enemy fills the screen. There is no free movement.
 
-Full design docs are in the repo root:
+The core mechanic is a **hidden trait system**: the player's behaviour shapes 10 invisible traits
+which, when thresholds are met at a shrine, trigger an **evolution**, a permanent transformation.
+In the slice, traits reset at the start of each run and each Common element has three Tier 1 forms
+(twelve in total), so a later run can end as a different form.
 
-- `GDD.md` — master game design document
-- `ARCHITECTURE.md` — Unity technical spec, folder structure, module contracts
-- `HIDDEN_TRAIT_SYSTEM.md` — trait definitions, signal map, frequency dampening
-- `EVOLUTION_SYSTEM.md` — tier structure, signatures, UX sequence
-- `COMBAT_SYSTEM.md` — input scheme, energy, abilities, enemy archetypes, boss
-- `WORLD_DESIGN.md` — Ember Forest zones, shrines, NPCs, day/night, trait signals
-- `AWAKENING_SYSTEM.md` — character creation, seed architecture, reroll rules
-- `LORE.md` — world history, Fenrir Principle, locked canon
+On 2026-12-11 the semi-open-world 3D action RPG plan was dropped as infeasible for one person. The
+core idea is unchanged; the scope is not. The art is "silhouette and glow", generated in code.
+
+Status: early prototype, not yet playable. See "Current phase".
+
+---
+
+## Design documents
+
+`SLICE_DESIGN.md` is the **source of truth** for what is being built. Read it first.
+
+| Document | Status |
+| --- | --- |
+| `SLICE_DESIGN.md` | Source of truth: run structure, duel rules, forms, persistence, art, code layout |
+| `HIDDEN_TRAIT_SYSTEM.md` | Still applies: trait definitions, signal map, frequency dampening |
+| `EVOLUTION_SYSTEM.md` | Still applies for rules and form names; thresholds are in `EvolutionSignatures.json` |
+| `COMBAT_SYSTEM.md` | Still applies for actions, timings, energy, abilities, enemy and boss definitions |
+| `AWAKENING_SYSTEM.md` | Still applies: character creation, seed architecture, reroll rules |
+| `LORE.md` | Background: world history, Fenrir Principle, locked canon |
+| `GDD.md` | Background: original vision; its open-world scope is superseded |
+| `WORLD_DESIGN.md` | Reference for zone names, shrines and lore; free-movement parts are superseded |
+| `ARCHITECTURE.md` | Reference for module contracts; 3D-specific parts are superseded |
+| `PLAN.md`, `ROADMAP.md` | Rewritten for the slice |
 
 Read the relevant doc before changing anything in its domain.
 
@@ -30,14 +50,11 @@ Read the relevant doc before changing anything in its domain.
 | --- | --- |
 | Engine | Unity 6 LTS + URP |
 | Language | C# (.NET Standard 2.1) |
-| Rendering | URP (Universal Render Pipeline) |
+| Rendering | URP; the slice UI is built in code (uGUI) |
 | Input | Unity Input System (Enhanced Touch) |
-| Physics | Unity PhysX (CharacterController for player) |
-| AI | Unity NavMesh |
-| Audio | Custom MusicLayer/SFXPool (FMOD post-MVP) |
 | Save | JSON → `Application.persistentDataPath` |
 | Keychain | Native Swift plugin via DllImport |
-| Tests | Unity Test Framework (NUnit, EditMode) |
+| Tests | NUnit EditMode; also run offline (see "Running tests") |
 
 ---
 
@@ -48,35 +65,46 @@ src/
   ProjectFenrir/        ← the Unity project (open this in Unity Hub)
     Assets/
       _Project/
+        Resources/Art/  ← generated white-on-transparent masks, loaded by name
         Scripts/        ← all C# source, namespaced Fenrir.*
-        Analytics/      ← EventLogger
-        Audio/          ← AudioManager, MusicLayer, SFXPool
-        Awakening/      ← AwakeningSequencer, ElementDistribution, ElementSeedService
-        Combat/         ← AttackData, AttackResolver, CombatSystem, HitStateManager
-        Config/         ← Element, GameConfig, TraitWeightsConfig
-        Core/           ← Bootstrap, ServiceLocator, TaskExtensions
-        Entities/
-          Enemies/      ← EnemyBase, EnemyAI, EnemyHealth, EnemyCombat, EnemyTraitEmitter
-          Player/       ← PlayerController, PlayerHealth, PlayerEnergy,
-                           PlayerCombat, PlayerTraitEmitter
-        Evolution/      ← EvolutionCandidate, EvolutionChecker, EvolutionSequencer,
-                           EvolutionSignatureConfig, IEvolutionChecker, ShrineController
-        Input/          ← InputHandler, GestureRecognizer, TouchMapper
-        Save/           ← ISaveManager, SaveManager, SaveData, KeychainBridge
-        StateMachine/   ← AppState, GameState, PlayerState
-        Traits/         ← BehaviorEvent, BehaviorEventBus, ITraitAccumulator,
+          Duel/         ← engine-free combat simulation: DuelEngine, AttackLibrary,
+                           DuelTypes, EnemyDefinition (no UnityEngine)
+          Run/          ← engine-free run model: RunPath, RunController, FormLibrary
+                           (no UnityEngine)
+          Presentation/ ← Unity layer, all built in code: SliceApp (shell and flow), Backdrop,
+                           Ui, Fx, Art, LayeredArt, SliceScreen and one class per screen
+          Config/       ← Element, ElementPalette, GameConfig, ConfigLoader, JsonLite,
+                           TraitWeightsConfig
+          Traits/       ← BehaviorEvent, BehaviorEventBus, ITraitAccumulator,
                            TraitAccumulator, TraitKey, TraitProfile
-        UI/             ← EnergyBar, HUD, JournalController
-        World/          ← DayNightCycle, DayPhase, RegionLoader, WorldManager
-      Editor/           ← FenrirSetup (Fenrir → Setup Project), FenrirEditorUtils
-      Plugins/
-        iOS/            ← KeychainPlugin.swift, iCloudPlugin.swift
+          Evolution/    ← EvolutionCandidate, EvolutionChecker, IEvolutionChecker,
+                           EvolutionSequencer, EvolutionSignatureConfig, ShrineController
+          Combat/       ← AttackData, AttackResolver, CombatSystem, DeathClassifier, ...
+          Awakening/    ← AwakeningSequencer, ElementDistribution, ElementSeedService
+          Save/         ← ISaveManager, SaveManager, SaveData, KeychainBridge
+          Core/         ← Bootstrap, ServiceLocator, SceneRouter, GameLoop
+          Analytics/, Audio/, StateMachine/
+          Entities/, World/, Input/, UI/  ← SUPERSEDED 3D gameplay, not deleted
+      Editor/           ← FenrirSetup (builds the old 3D scenes), FenrirEditorUtils
+      Plugins/iOS/      ← KeychainPlugin.swift, iCloudPlugin.swift
       StreamingAssets/
         Config/         ← TraitWeights.json, EvolutionSignatures.json, EnemyDefinitions.json
     Tests/
-      EditMode/         ← TraitAccumulatorTests, TraitProfileTests,
-                           ElementDistributionTests, EvolutionCheckerTests, SaveManagerTests
-```text
+      EditMode/         ← TraitAccumulatorTests, TraitProfileTests, ElementDistributionTests,
+                           EvolutionCheckerTests, SaveManagerTests, ConfigLoaderTests,
+                           DuelEngineTests, RunControllerTests
+tools/
+  offline-compile.sh    ← compiles all three assemblies with Unity's bundled compiler
+  offline-test.sh       ← runs the EditMode tests outside Unity
+  offline-sim.sh        ← plays whole runs with scripted play styles
+  offline/              ← UnityEngine and NUnit stand-ins, test runner, simulator
+  art/                  ← artlib.py, generates the images in Resources/Art
+```
+
+The folders marked superseded (`Entities`, `World`, `Input`, parts of `UI`) and the `EmberForest`
+scene belong to the dropped 3D game. They still compile and are still in the repo. Do not extend
+them. Whether to delete them is an open decision for the owner.
+
 ---
 
 ## Architecture rules
@@ -89,21 +117,36 @@ All cross-system dependencies go through `ServiceLocator`:
 ServiceLocator.Register<ISaveManager>(new SaveManager());
 ISaveManager save = ServiceLocator.Get<ISaveManager>();
 ServiceLocator.TryGet<ITraitAccumulator>(out var acc); // safe, returns bool
-```text
+```
+
 Never use `FindObjectOfType` for services. Never use static singletons for game logic.
 
-### BehaviorEventBus
+### Engine-free rules code
 
-Typed event bus for trait signals. **Keyed by concrete type** — base-type subscriptions don't propagate.
+`Fenrir.Duel` and `Fenrir.Run` do not reference `UnityEngine`, so they are unit-tested directly and
+run offline. Keep it that way: anything that needs the engine goes in `Fenrir.Presentation`.
 
-```csharp
-BehaviorEventBus.Subscribe<DodgeUsedEvent>(handler);
-BehaviorEventBus.Unsubscribe<DodgeUsedEvent>(handler);
-BehaviorEventBus.Emit(new DodgeUsedEvent());
-BehaviorEventBus.Clear(); // call on scene unload
-```text
-All 36 concrete event types are subscribed in `Bootstrap.LoadSaveData()`.
-Adding a new event requires: (1) new class in `BehaviorEvent.cs`, (2) weight entry in `TraitWeightsConfig.cs` + `TraitWeights.json`, (3) subscribe in `Bootstrap`, (4) emit site.
+### Trait signals
+
+`DuelEngine` and `RunController` do not touch the bus. Each takes an emit callback
+(`Action<BehaviorEvent>`) at construction, and every trait signal leaves through that one sink. The
+caller decides where it goes, normally to the `TraitAccumulator`. `RunController` rebinds the
+accumulator to the run's fresh `TraitProfile` at the start of each run.
+
+In the game, that sink is `SliceApp.Emit`: it passes each signal to the `TraitAccumulator` and then
+onto `BehaviorEventBus` for listeners such as `EventLogger`. The accumulator is deliberately not a
+bus subscriber, so a signal is never counted twice. `Bootstrap` always creates the accumulator,
+including for a player with no save yet.
+
+`BehaviorEventBus` is keyed by **concrete type**; base-type subscriptions do not propagate. Adding
+a new event requires: (1) a class in `BehaviorEvent.cs`, (2) a weight entry in
+`TraitWeightsConfig.cs` and `TraitWeights.json`, (3) an emit site that goes through the sink.
+
+### Config loading
+
+`JsonUtility` skips dictionaries. `TraitWeights.json` and `EvolutionSignatures.json` are read by
+`ConfigLoader` (on `JsonLite`), which throws on bad content rather than loading a partial rule set.
+Do not load them with `JsonUtility`.
 
 ### Namespaces
 
@@ -111,6 +154,7 @@ Everything is `Fenrir.*`. Match the folder:
 
 - `Fenrir.Config`, `Fenrir.Traits`, `Fenrir.Evolution`, `Fenrir.Save`
 - `Fenrir.Awakening`, `Fenrir.Core`, `Fenrir.Combat`, `Fenrir.Input`
+- `Fenrir.Duel`, `Fenrir.Run`, `Fenrir.Presentation`
 - `Fenrir.Entities.Player`, `Fenrir.Entities.Enemies`
 - `Fenrir.World`, `Fenrir.UI`, `Fenrir.Audio`, `Fenrir.Analytics`
 - `Fenrir.StateMachine`
@@ -126,57 +170,66 @@ All constants live in `GameConfig.cs`. Never hardcode floats or strings inline.
 ### Traits
 
 - 10 traits, all start at **50.0** (neutral), range 0–100.
-- **Hidden** — never shown as numbers to the player. Vague journal entries only.
-- Frequency dampening: first 5 identical events per session at full strength, then the delta halves per additional block of 5 (events 6–10 ×0.5, 11–15 ×0.25, …) — `steps = (count−5)/5`, factor `0.5^(steps+1)`.
-- On evolution: **30% carryover toward neutral** (`TraitProfile.ApplyEvolutionCarryover()`). Session event counts reset.
-- Trait decay is defined but **disabled in MVP** (`TraitDecayRatePerDay = 0.02f`).
+- **Hidden**: never shown as numbers to the player. Vague journal entries only.
+- Traits and session event counts **reset to neutral at the start of each run**.
+- Frequency dampening: first 5 identical events per session at full strength, then the delta halves
+  per additional block of 5 (events 6–10 ×0.5, 11–15 ×0.25, …): `steps = (count−5)/5`, factor
+  `0.5^(steps+1)`.
+- On evolution: **30% carryover toward neutral** (`TraitProfile.ApplyEvolutionCarryover()`). Session
+  event counts reset.
+- Trait decay is defined but **disabled** (`TraitDecayRatePerDay = 0.02f`).
+- Trait and session-count dictionaries are mirrored into serialised lists around save and load,
+  because `JsonUtility` does not write dictionaries.
 
 ### Evolution
 
-- **Tier 1 is permanent** — once evolved, that evolution never changes.
-- Checked via `IEvolutionChecker.Check(TraitProfile, Element) → EvolutionCandidate[]`.
-- Multiple candidates → highest `FitScore` wins (sum of per-threshold fit contributions).
-- Element must match exactly — a Fire player can only hit Fire evolutions.
-- MVP has 4 evolutions: Inferno (Fire), Abyssal Current (Water), Bedrock (Earth), Galeform (Air).
+- A form is permanent for the run it is reached in. The codex records every form reached across runs.
+- Checked via `IEvolutionChecker.Check(TraitProfile, Element) → EvolutionCandidate[]`, best fit first.
+- Multiple candidates → highest `FitScore` wins.
+- Element must match exactly: a Fire player can only reach Fire forms.
+- Twelve forms, three per Common element (list in `SLICE_DESIGN.md`). Shrines are at stages 10
+  and 13. A player who meets no signature finishes the run unevolved.
+- The twelve thresholds in `EvolutionSignatures.json` are **first drafts awaiting the owner's
+  approval**. Do not treat them as tuned.
 
 ### Awakening / Keychain
 
 - Seeds live in iOS Keychain, **never iCloud**, never in save JSON.
-- **One reroll per slot ever** — `RerollUsed` flag persists even if the character is deleted.
+- **One reroll per slot ever**: the `RerollUsed` flag persists even if the character is deleted.
 - Delete + recreate = same original seed element (pre-reroll).
-- `MvpCommonOnly = true` in `ElementDistribution` — non-Common elements fall back to Common in Phase 1.
+- Element is derived from all 16 seed bytes.
+- `MvpCommonOnly = true` in `ElementDistribution`: non-Common elements fall back to Common.
 
 ### Death
 
-Five death types emit different trait events:
+Five death types emit different trait events (`DeathClassifier`), unchanged in the slice:
 
 1. **Ambush** (died within 5s of combat start) → `DeathAmbushEvent` → no trait shift
 2. **Pattern Failure** (3rd+ death vs same enemy) → `DeathPatternFailEvent`
 3. **Reckless** (3+ unblocked hits, no dodge) → `DeathRecklessEvent`
-4. **Sacrifice** (attacking at low HP — set by `PlayerCombat`) → `DeathSacrificeEvent`
+4. **Sacrifice** (attacking at low HP) → `DeathSacrificeEvent`
 5. **Overwhelmed** (fallback) → `DeathOverwhelmedEvent`
 
-Currency loss on death: 15–25% of current currency (`GameConfig.DeathCurrencyLossMin/Max`).
+In the slice death does not end the run: the player wakes at the last waystone (or the run start)
+with full health and the fight reset. There is no currency in the slice, so currency loss on death
+does not apply.
 
-### Elemental resistances
+### Superseded 3D rules
 
-Ability hits only (non-ability hits ignore element). Same element: −25%. Opposite: +25%.
-Opposites: Fire↔Water, Earth↔Air, Lightning↔Metal, Ice↔Nature, Light↔Darkness, Space↔Time, Life↔Death, Shadow→Light.
-Implemented in `AttackResolver.Resolve()` + `ElementExtensions.AreOpposites()`.
+The day/night cycle (`DayNightCycle`, `WorldManager`) and currency loss on death belong to the
+dropped 3D game and are not part of the slice. The slice's night fork is a run node, not a clock.
+
+Elemental modifiers still apply: `DuelEngine` uses `ElementExtensions.AreOpposites` with
+`GameConfig.ElementalWeaknessMod`. Opposites: Fire↔Water, Earth↔Air, Lightning↔Metal, Ice↔Nature,
+Light↔Darkness, Space↔Time, Life↔Death, Shadow→Light.
 
 ### Save
 
 - JSON via `JsonUtility` (not Newtonsoft) to `Application.persistentDataPath/save.json`.
-- `SaveManager(overridePath)` constructor for test isolation — use this in EditMode tests.
-- `MarkDirty()` + `SaveAsync()` pattern — never auto-save on every frame.
-- `SaveData.CurrentVersion = "0.1.0"` — bump on breaking schema changes.
-
-### Day/Night cycle
-
-20-minute real-time cycle (`GameConfig.DayNightCycleDurationSeconds = 1200f`).
-Phases: Dawn (0–15%), Day (15–50%), Dusk (50–70%), Night (70–100%).
-`DayNightCycle` emits `NightExplorationEvent` when Night begins.
-`WorldManager` persists `NormalizedTime` to save on each phase change.
+- `SaveManager(overridePath)` constructor for test isolation: use this in EditMode tests.
+- `MarkDirty()` + `SaveAsync()` pattern: never auto-save on every frame.
+- `SaveData.CurrentVersion = "0.2.0"`. Bump on breaking schema changes. The save holds the active
+  run and the codex.
 
 ---
 
@@ -192,35 +245,51 @@ Examples:
 feat(traits): add DeathSacrificeEvent classification
 fix(combat): clamp energy spend to available amount
 test(save): add round-trip SaveManager tests
-```text
+```
+
 ---
 
 ## Running tests
 
-Unity EditMode tests live in `src/ProjectFenrir/Tests/EditMode/`.
-Run via Unity Test Runner (Window → General → Test Runner → EditMode).
-No PlayMode tests yet — those come in Phase 3.
-CI does NOT run Unity tests (Personal license can't activate headless) — run them locally before every merge.
+Offline, no Editor needed (uses the compiler and .NET runtime bundled with the Unity install, with
+small stand-ins for UnityEngine and NUnit):
+
+- `tools/offline-compile.sh`: compiles all three assemblies.
+- `tools/offline-test.sh`: runs the EditMode tests. 127 passing at the time of writing.
+- `tools/offline-sim.sh`: plays whole runs with scripted play styles, used to size thresholds.
+
+`SaveManagerTests` cannot run offline.
+
+Unity Test Runner (Window → General → Test Runner → EditMode) is the authoritative suite. It has
+**not been run**: the Unity account is suspended, so the Editor has no licence. Run it before
+merging once a licence is available. CI does not run Unity tests.
 
 Key test files:
 
-- `TraitAccumulatorTests` — frequency dampening, clamping, carryover
-- `TraitProfileTests` — neutral factory, clamp, session counts
-- `EvolutionCheckerTests` — eligibility, element gate, fit score
-- `ElementDistributionTests` — determinism, diversity, no `Element.None`
-- `SaveManagerTests` — round-trip, version, overridePath isolation
+- `DuelEngineTests`: telegraphs, dodge, block, counter, energy, packs, boss phases, death
+- `RunControllerTests`: path, node resolution, traits per run, shrines, codex
+- `ConfigLoaderTests`: dictionary configs load, bad content throws
+- `TraitAccumulatorTests`, `TraitProfileTests`: dampening, clamping, carryover, persistence
+- `EvolutionCheckerTests`: eligibility, element gate, fit score, ordering
+- `ElementDistributionTests`: determinism, diversity, no `Element.None`
+- `SaveManagerTests`: round-trip, version, overridePath isolation
 
 ---
 
 ## Current phase
 
-**Phase 2 — Architecture** merged to `main` (PR #3, #4). **Phase 3 — MVP Gameplay** starting.
+**Slice written end to end, never run.** Branch `feature/first-person-slice`.
 
-Done: scenes + GameObjects wired via `Fenrir → Setup Project` (single idempotent editor
-command), state machines, combat context, death classification, SceneRouter/GameLoop,
-trait pipeline, first enemy (Ash Wolf), NavMesh bake, tags, URP auto-repair.
-
-Open Phase 2 verification items (see `PLAN.md` P2-02…P2-07): run all EditMode tests
-locally, TraitDebugHUD smoke test, save/load round-trip, iOS device build.
+- Done: duel simulation, run model, twelve draft forms, config loader, trait persistence, offline
+  compile/test/sim tools, generated art images, design doc.
+- Written and compiling offline, but never run: `Scripts/Presentation` (every screen, built in
+  code) and the `Bootstrap` wiring that starts it. Expect import and layout problems on first run.
+- In progress: fixes from a rules review; art revision (creatures facing the viewer, attack poses).
+- Not done: nothing has been run or seen in the Unity Editor and the game has not been played.
+  Unity Test Runner run, first playtest and iOS device build wait on a licence.
+- Open decisions for the owner are listed in `DECISIONS.md` (combat balance, trait signal timing,
+  thresholds, unevolved runs, orientation, deleting the 3D code).
+- Bugs fixed on this branch: element derivation gave every seed the same element; dictionary
+  configs loaded empty so no evolution could trigger; trait values were never written to the save.
 
 `PLAN.md` is the ticket-level source of truth; `ROADMAP.md` has the phase overview.

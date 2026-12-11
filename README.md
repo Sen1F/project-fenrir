@@ -1,13 +1,12 @@
 # Project Fenrir
 
-A semi-open-world action RPG for iOS, built in Unity 6 LTS (URP).
+A 2D, first-person, run-based action game for iOS, built in Unity 6 LTS (URP).
 
 *Fate determines your beginning. Choice determines your evolution. Mastery determines your destiny.*
 
-> **Status: work in progress.** This is a solo passion project, built in the
-> open. Phase 2 (architecture) is merged; Phase 3 (MVP gameplay) is underway.
-> Gameplay currently runs on primitives — capsules and planes — because
-> systems are being proven before art goes in. See [Roadmap](#roadmap).
+> **Status: early prototype, not yet playable.** This is a solo project, built in the
+> open. The game rules are written and tested outside Unity; the screens are written but have never been run;
+> nothing has yet been run in the Unity Editor or played. See [Status](#status).
 
 ---
 
@@ -17,12 +16,18 @@ Most RPGs ask you to pick a class from a menu. Fenrir never asks.
 
 At awakening, the player is assigned an elemental affinity they did not choose.
 From then on, **ten hidden traits** silently track *how* they play — whether they
-dodge or trade hits, spare creatures or clear rooms, read every lore fragment or
-sprint past them. The player is never shown a number or a skill tree.
+dodge or trade hits, spare creatures or hunt them, read every lore fragment or
+walk past them. The player is never shown a number or a skill tree.
 
 When a trait profile crosses a threshold that matches an evolution's signature,
 the character permanently transforms into a form that reflects how they actually
 played. The build is a consequence of behaviour, not a selection.
+
+In the current design a run takes 20–30 minutes: a 12-stage path through the Ember
+Forest with forks, waystones, two shrines and a boss, fought as face-off duels in which
+the enemy fills the screen. Traits reset each run, and each of the four Common elements
+has three possible forms, so the next run can end differently. The art is silhouette and
+glow, generated in code. The design is in [SLICE_DESIGN.md](SLICE_DESIGN.md).
 
 Tier 1 evolution is **irreversible by design** — the interesting decision is the
 one you can't take back.
@@ -54,26 +59,25 @@ and the flag survives deletion. You cannot reroll your way to a rare element.
 
 ```mermaid
 flowchart TD
-    Input[InputHandler<br/>touch + keyboard] --> Gesture[GestureRecognizer]
-    Gesture --> Mapper[TouchMapper]
-    Mapper --> PC[PlayerController / PlayerCombat]
+    Duel[DuelEngine<br/>engine-free] -->|trait signals| Sink{{emit sink}}
+    Run[RunController<br/>engine-free] -->|trait signals| Sink
+    Run --> Duel
 
-    PC -->|behaviour signals| Bus{{BehaviorEventBus<br/>45 typed events}}
-    Enemies[EnemyAI / EnemyTraitEmitter] -->|combat signals| Bus
-    World[DayNightCycle / RegionLoader] -->|world signals| Bus
-
-    Bus --> Acc[TraitAccumulator<br/>frequency dampening]
+    Sink --> Acc[TraitAccumulator<br/>frequency dampening]
     Acc --> Profile[(TraitProfile<br/>10 hidden traits)]
 
     Profile --> Checker[EvolutionChecker<br/>threshold + element gate]
-    Checker -->|highest FitScore| Seq[EvolutionSequencer]
-    Seq --> Journal[JournalController<br/>vague flavour text]
-    Seq --> Profile
+    Checker -->|highest FitScore| Run
 
-    Profile --> Save[(SaveManager<br/>JSON, versioned)]
+    Run --> Save[(SaveManager<br/>JSON, versioned)]
     Keychain[[iOS Keychain<br/>element seed]] --> Awaken[ElementSeedService]
     Awaken --> Save
+
+    Screens[Presentation<br/>screens built in code] --> Run
 ```
+
+`Fenrir.Duel` and `Fenrir.Run` do not reference `UnityEngine`, so their rules are
+unit-tested directly and run outside the Editor. The Unity layer is `Fenrir.Presentation`.
 
 ### Rules the codebase actually enforces
 
@@ -110,27 +114,30 @@ players for unfair deaths teaches them to distrust it.
 | Engine | Unity 6 LTS (6000.4.9f1) + URP |
 | Language | C# (.NET Standard 2.1) |
 | Input | Unity Input System (Enhanced Touch) |
-| Physics | PhysX — `CharacterController` for player, NavMesh for AI |
 | Persistence | `JsonUtility` → `persistentDataPath`, versioned schema |
 | Native | Swift Keychain plugin via `DllImport` |
-| Tests | Unity Test Framework (NUnit, EditMode) |
+| Tests | NUnit EditMode; also run offline with `tools/offline-test.sh` |
 | Target | iOS 16+, ARM64, IL2CPP |
 
 ---
 
-## By the numbers
+## Status
 
-| | |
+| Area | State |
 | --- | --- |
-| Runtime C# | ~4,900 lines across 66 files |
-| Test coverage | 33 EditMode tests — trait maths, evolution gating, save round-trip, seed determinism |
-| Behaviour events | 45 typed signals feeding 10 hidden traits |
-| Elements | 15 across 4 rarity tiers (MVP ships the 4 Common) |
-| Assembly definitions | 3 — runtime / editor / tests, explicitly referenced |
+| Duel simulation, run model, config loading, trait persistence | Written; covered by tests run outside Unity (127 passing at the time of writing) |
+| Presentation (screens built in code) | Written, never run |
+| Unity Editor | Not run. The Unity account is suspended, so the Editor has no licence |
+| Unity Test Runner suite | Not run. `SaveManagerTests` cannot run offline |
+| Playtest, iOS device build | Not started |
+| Evolution thresholds | First drafts, awaiting design approval |
 
-Tests target the parts where a silent bug is unrecoverable: dampening curves,
-evolution eligibility, and save/load fidelity. `SaveManager` takes a path
-override specifically so tests never touch real user data.
+The earlier 3D gameplay scripts (movement, world, input, parts of the UI) and the
+`EmberForest` scene remain in the repo, superseded and not deleted.
+
+Tests target the parts where a silent bug is unrecoverable: dampening curves, evolution
+eligibility, config loading and save/load fidelity. `SaveManager` takes a path override so
+tests never touch real user data.
 
 ---
 
@@ -140,17 +147,21 @@ override specifically so tests never touch real user data.
 src/ProjectFenrir/          ← the Unity project (open this in Unity Hub)
   Assets/
     _Project/Scripts/       ← all C# source, namespaced Fenrir.*
+      Duel/ Run/            ← engine-free combat and run rules
+      Presentation/         ← Unity screens built in code (never run)
       Traits/               ← BehaviorEventBus, TraitAccumulator, TraitProfile
-      Evolution/            ← EvolutionChecker, EvolutionSequencer, ShrineController
+      Evolution/            ← EvolutionChecker, EvolutionSignatureConfig
       Awakening/            ← ElementSeedService, ElementDistribution
-      Combat/ Entities/     ← AttackResolver, CombatContext, player + enemy
-      Core/                 ← Bootstrap, ServiceLocator, SceneRouter, GameLoop
-    _Project/Editor/        ← FenrirSetup — one-command scene provisioning
+      Config/ Save/ Core/   ← config loading, save, bootstrap
+    _Project/Resources/Art/ ← generated silhouette and glow images
     StreamingAssets/Config/ ← TraitWeights.json, EvolutionSignatures.json
   Tests/EditMode/           ← NUnit suites
+tools/                      ← offline compile, test and simulation; art generator
 ```
 
-Design docs live at the repo root: [GDD](GDD.md) ·
+Design docs live at the repo root. [SLICE_DESIGN](SLICE_DESIGN.md) is the current
+source of truth; the rest are background or reference where it differs:
+[GDD](GDD.md) ·
 [Architecture](ARCHITECTURE.md) · [Hidden Traits](HIDDEN_TRAIT_SYSTEM.md) ·
 [Evolution](EVOLUTION_SYSTEM.md) · [Combat](COMBAT_SYSTEM.md) ·
 [World](WORLD_DESIGN.md) · [Awakening](AWAKENING_SYSTEM.md) · [Lore](LORE.md)
@@ -163,49 +174,28 @@ Engineering process: [PLAN.md](PLAN.md) is ticket-level source of truth,
 
 ## Running it
 
-Requires Unity 6 LTS (6000.4.9f1) and macOS.
+There is nothing to play yet. To check the rules without the Editor, on a Mac with a
+Unity 6 install (6000.4.9f1):
 
-1. Open `src/ProjectFenrir` in Unity Hub.
-2. Run **Fenrir → Setup Project** once.
-3. Open `EmberForest` and press Play.
+- `tools/offline-compile.sh` compiles all three assemblies.
+- `tools/offline-test.sh` runs the EditMode tests on stand-ins for UnityEngine and NUnit.
+- `tools/offline-sim.sh` plays whole runs with scripted play styles.
 
-Step 2 is a single idempotent editor command that provisions tags, all three
-scenes, GameObjects, component wiring, the Cinemachine rig, NavMesh bake, and
-build settings — and repairs the URP pipeline reference if it breaks. It
-replaced seven separate setup scripts; re-running it is always safe.
-
-**Controls (Editor):** WASD move · Space dodge · J/K light/heavy · L ability ·
-B block · Tab journal · F5 quick-save
-
-**Tests:** Window → General → Test Runner → EditMode → Run All.
-CI runs documentation linting only — Unity Personal licences cannot activate
-headless, so engine tests run locally before every merge. The workflow keeps the
-build job stubbed for a future Pro licence rather than pretending to run it.
+The Unity Test Runner (Window → General → Test Runner → EditMode) is the authoritative
+suite; it needs a licensed Editor. CI runs documentation linting only, because Unity
+Personal licences cannot activate headless.
 
 ---
 
 ## Roadmap
 
-| Phase | Scope | State |
-| --- | --- | --- |
-| 0 | Game definition, design docs | ✅ Complete |
-| 1 | Repo, Unity project, first playable | ✅ Complete |
-| 2 | Architecture — state machines, event bus, combat, save | ✅ Merged |
-| 3 | MVP gameplay — awakening ceremony, zones, 5 enemies, boss | 🔄 In progress |
-| 4 | Polish — art, animation, VFX, audio, tuning | Planned |
-| 5 | Release — TestFlight, App Store submission | Planned |
-
-**Currently building:** character creation UI, element reveal ceremony, and the
-Ember Forest zone layout.
-
-**Known rough edges:** gameplay uses placeholder primitives; no PlayMode tests
-yet; enemy roster is one Ash Wolf until the prefab pass.
-
----
+See [ROADMAP.md](ROADMAP.md) and [PLAN.md](PLAN.md). In short: rules and tests (done,
+unverified in Unity), presentation (written, never run), in-Editor verification and first
+playtest and iOS device build (blocked on a Unity licence), then tuning.
 
 ## A note on scope
 
-This is one person building an RPG in the open, and the interesting problems are
+This is one person building a game in the open, and the interesting problems are
 not the ones a tutorial covers: making a hidden system feel fair, making
 irreversible choices feel earned rather than punitive, and keeping an
 architecture honest enough that a bug in trait maths is caught by a test instead

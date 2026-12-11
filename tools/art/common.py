@@ -58,3 +58,21 @@ def crack(rng, start, angle, length, width, branches=2, depth=0, bend=0.5):
             polys += crack(rng, pts[i], a + rng.choice([-1, 1]) * rng.uniform(0.5, 1.1),
                            length * rng.uniform(0.3, 0.55), width * 0.6, branches - 1, depth + 1, bend)
     return polys
+
+
+def scale_pose(body, shade, glow, k, ax=512.0, ay=GROUND):
+    """Scale a finished pose about (ax, ay) so that point (feet, centre line) stays put."""
+    import artlib as A
+    n = body.shape[0]
+    out = []
+    for img in (body, shade, glow):
+        if img is None:
+            out.append(None)
+            continue
+        size = int(round(n * k))
+        big = A.resize(img, size, size)
+        ox = int(round(ax * k - ax)); oy = int(round(ay * k - ay))
+        out.append(big[oy:oy + n, ox:ox + n].copy())
+    if out[1] is not None:
+        out[1] = np.where(out[0] > 0.002, out[1], 1.0)
+    return tuple(out)

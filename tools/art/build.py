@@ -3,6 +3,7 @@
 
     python3 tools/art/build.py              # everything
     python3 tools/art/build.py ash_wolf     # one subject (still writes its preview)
+    python3 tools/art/build.py --check      # previews and validation only, no rendering
 
 Needs only python3 + numpy. Output: src/ProjectFenrir/Assets/_Project/Resources/Art/
 """
@@ -19,6 +20,9 @@ sys.dont_write_bytecode = True
 import artlib as A  # noqa: E402
 import preview as P  # noqa: E402
 import creatures  # noqa: E402
+import wolf  # noqa: E402
+import poses  # noqa: E402
+import emberlord  # noqa: E402
 import props  # noqa: E402
 import backgrounds  # noqa: E402
 import fx  # noqa: E402
@@ -29,12 +33,12 @@ PREV = os.path.join(HERE, "preview")
 CHECK = os.path.join(PREV, "check")
 
 SUBJECTS = {
-    "ash_wolf": creatures.ash_wolf,
-    "ember_stag": creatures.ember_stag,
-    "ash_revenant": creatures.ash_revenant,
-    "emberlord": creatures.emberlord,
-    "flame_sprite": creatures.flame_sprite,
-    "inferno_wisp": creatures.inferno_wisp,
+    "ash_wolf": wolf.frames,
+    "flame_sprite": poses.flame_sprite_frames,
+    "ember_stag": lambda: poses.ember_stag_frames(creatures.ember_stag()["ember_stag"]),
+    "ash_revenant": poses.ash_revenant,
+    "inferno_wisp": lambda: poses.inferno_wisp_frames(creatures.inferno_wisp()["inferno_wisp"]),
+    "emberlord": emberlord.frames,
     "shrine": props.shrine,
     "waystone": props.waystone,
     "lore_tree": props.lore_tree,
@@ -72,6 +76,17 @@ def emit(name, body, shade, glow):
 
 
 CREATURES = ["ash_wolf", "flame_sprite", "ember_stag", "ash_revenant", "inferno_wisp", "emberlord"]
+# Combat frames per creature. Sides are where the strike comes from, as the player sees it.
+# "_attack" is kept as an alias of the centre strike for the current DuelEnemyView.
+STATES = ["", "_windup_left", "_windup_center", "_windup_right", "_strike_left", "_strike_center",
+          "_strike_right", "_recover", "_stagger", "_attack"]
+EXTRA_STATES = {"emberlord": ["_windup_plunge", "_strike_plunge"]}
+
+
+def frames_of(k):
+    return [k + s for s in STATES + EXTRA_STATES.get(k, [])]
+
+
 PROPS = ["shrine", "waystone", "lore_tree", "lore_camp", "lore_doctrine"]
 SIZES = {"bg_far": (2048, 1024), "bg_mid": (2048, 1024), "bg_near": (2048, 1024),
          "glow_soft": (256, 256), "ember": (64, 64), "slash": (512, 128), "vignette": (1024, 1024)}
@@ -86,7 +101,7 @@ def validate():
     """Sizes, alpha, tiling seams and the bg_near opening; returns a list of problems."""
     problems = []
     names = []
-    for k in CREATURES + PROPS:
+    for k in sum((frames_of(c) for c in CREATURES), []) + PROPS:
         names += [k + "_body", k + "_glow"] if k not in ("lore_tree", "lore_camp", "lore_doctrine") else [k]
     names += list(SIZES)
     for n in names:
@@ -96,7 +111,8 @@ def validate():
         if (w, h) != want:
             problems.append(f"{n}: size {w}x{h}, want {want}")
         a = img[..., 3]
-        if a.max() < 0.99 or a.min() > 0:
+        dim = n.endswith(("_recover_glow", "_stagger_glow"))  # dimmed on purpose: the opening
+        if a.max() < (0.3 if dim else 0.99) or a.min() > 0:
             problems.append(f"{n}: alpha range {a.min():.2f}..{a.max():.2f}")
         if n not in ("bg_far", "bg_mid", "bg_near", "vignette") and (a[0].max() > 0.004 or a[:, 0].max() > 0.004
                                                                        or a[:, -1].max() > 0.004):
@@ -173,11 +189,46 @@ def previews():
     fxs[20:276, 1050:1306] = patch
     P.save(os.path.join(PREV, "fx_sheet.png"), fxs)
 
+    # One strip per creature: every combat frame at 256 px with its name order fixed by STATES.
+    for k in CREATURES:
+        cells = [A.downsample(P.creature(load(f + "_body"), load(f + "_glow")), 4)
+                 for f in frames_of(k) if not f.endswith("_attack")]
+        strip = np.full((256, len(cells) * 262, 3), 0.08)
+        for i, c in enumerate(cells):
+            strip[:, i * 262:i * 262 + 256] = c
+        P.save(os.path.join(PREV, f"frames_{k}.png"), strip)
+
+    # Duel mock: each creature at fight size (about 70% of screen height, centred) over the
+    # three layers and the vignette, shown idle, winding up and striking.
+    vig2 = np.repeat(load("vignette"), 2, axis=1)
+    base = P.gradient(2048, 1024)
+    for layer, tint in ((far, FAR), (mid, MID)):
+        base = P.over(base, layer, tint)
+    fit = 922  # 1024 canvas scaled so a creature stands about 70% of the screen tall
+    top = 940 - round(964 * fit / 1024)
+    rows = []
+    for k in CREATURES:
+        row = []
+        for f in (k, k + "_windup_center", k + "_strike_center"):
+            scr = base.copy()
+            for suffix, tint in (("_body", P.BODY), ("_glow", P.GLOW)):
+                img = np.zeros((1024, 2048, 4))
+                img[top:top + fit, 1024 - fit // 2:1024 - fit // 2 + fit] = A.resize(load(f + suffix), fit, fit)
+                scr = P.over(scr, img, tint)
+                if suffix == "_glow":
+                    scr = P.over(scr, img, P.GLOW * 0.35, additive=True)
+            scr = P.over(scr, near, NEAR)
+            scr = P.over(scr, vig2, np.array([0.02, 0.01, 0.01]))
+            row.append(A.resize(A.downsample(scr, 2), 341, 682))
+        rows.append(np.concatenate([np.pad(r, ((0, 4), (0, 4), (0, 0)), constant_values=0.08) for r in row], 1))
+    P.save(os.path.join(PREV, "duel_mock.png"), np.concatenate(rows, 0))
+
 
 def main(argv):
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(CHECK, exist_ok=True)
-    names = argv or list(SUBJECTS)
+    check_only = argv == ["--check"]
+    names = [] if check_only else (argv or list(SUBJECTS))
     for key in names:
         t = time.time()
         results = SUBJECTS[key]()
@@ -189,7 +240,7 @@ def main(argv):
             g = files.get(name + "_glow")
             P.check_sheet(os.path.join(CHECK, name + ".png"), P.creature(b, g))
         print(f"{key}: {time.time() - t:.1f}s")
-    if not argv:
+    if not argv or check_only:
         previews()
         problems = validate()
         print("\n".join(problems) if problems else "validate: all files OK")

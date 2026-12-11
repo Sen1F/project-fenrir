@@ -360,3 +360,114 @@ def smoothstep(e0, e1, x):
 def downsample(img, f):
     h, w = img.shape[:2]
     return img.reshape(h // f, f, w // f, f, *img.shape[2:]).mean(axis=(1, 3))
+
+
+def tufts(poly, spacing, length, width, seed, flow=(0.0, 0.0), flow_k=0.7, weight=None,
+          jitter=0.45, curl=0.25, inset=0.45):
+    """Fur as brush strokes: curved, tapered clumps growing out of an outline.
+
+    Returns a list of polygons to union with the base shape. Unlike fur(), the clumps
+    overlap and vary, so the edge reads as hair rather than a saw blade.
+    flow: direction the hair is combed (added to the outward normal, scaled by flow_k).
+    """
+    rng = np.random.RandomState(seed)
+    p = resample(_orient(poly), 2.0)
+    nrm = normals(p)
+    seg = np.linalg.norm(np.diff(np.vstack([p, p[:1]]), axis=0), axis=1)
+    s = np.concatenate([[0], np.cumsum(seg)[:-1]])
+    total = s[-1] + seg[-1]
+    fx, fy = flow
+    out = []
+    pos = rng.uniform(0, spacing)
+    while pos < total:
+        i = int(np.searchsorted(s, pos)) % len(p)
+        x, y = p[i]
+        w = 1.0 if weight is None else float(weight(x, y))
+        if w > 0.05:
+            d = nrm[i] + np.array([fx, fy]) * flow_k
+            d /= np.linalg.norm(d) + 1e-9
+            a = rng.uniform(-0.25, 0.25)
+            c, sn = math.cos(a), math.sin(a)
+            d = np.array([c * d[0] - sn * d[1], sn * d[0] + c * d[1]])
+            perp = np.array([-d[1], d[0]])
+            L = length * w * rng.uniform(1 - jitter, 1 + jitter * 0.5)
+            wd = width * rng.uniform(0.7, 1.2) * (0.5 + 0.5 * w)
+            bend = curl * L * rng.choice([-1, 1]) * rng.uniform(0.3, 1.0)
+            base = p[i] - nrm[i] * wd * inset
+            mid = base + d * L * 0.55 + perp * bend * 0.5
+            tip = base + d * L + perp * bend
+            out += stroke([tuple(base), tuple(mid), tuple(tip)], 1, n=8, cap=False,
+                          profile=lambda t, wd=wd: wd * (1 - t) ** 0.85 + 0.3)
+        pos += spacing * rng.uniform(1 - jitter, 1 + jitter)
+    return out
+
+
+def separation(front, back, width=4.0, strength=0.55):
+    """A thin, partly transparent gap just outside `front` where it overlaps `back`,
+    so overlapping parts of one silhouette (head over chest) stay readable."""
+    ring = np.clip(blur(front, width) * 2.2, 0, 1) * (1 - front)
+    return 1 - strength * ring * back
+
+
+def resize(img, h, w):
+    """Bilinear resize of an (H, W[, C]) array."""
+    H, W = img.shape[:2]
+    ys = (np.arange(h) + 0.5) * H / h - 0.5
+    xs = (np.arange(w) + 0.5) * W / w - 0.5
+    y0 = np.clip(np.floor(ys).astype(int), 0, H - 1); y1 = np.clip(y0 + 1, 0, H - 1)
+    x0 = np.clip(np.floor(xs).astype(int), 0, W - 1); x1 = np.clip(x0 + 1, 0, W - 1)
+    fy = np.clip(ys - y0, 0, 1); fx = np.clip(xs - x0, 0, 1)
+    if img.ndim == 3:
+        fy = fy[:, None, None]; fx = fx[None, :, None]
+    else:
+        fy = fy[:, None]; fx = fx[None, :]
+    a = img[y0][:, x0]; b = img[y0][:, x1]; c = img[y1][:, x0]; d = img[y1][:, x1]
+    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
+
+
+def warp(img, rot=0.0, dx=0.0, dy=0.0, sx=1.0, sy=1.0, ax=512.0, ay=964.0):
+    """Lean / coil / shift a finished image about the anchor (feet on the centre line).
+    rot in degrees, positive leans the top to the right. Bilinear, transparent outside."""
+    h, w = img.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    # inverse map: output pixel -> source pixel
+    x = xx - ax - dx
+    y = yy - ay - dy
+    a = -math.radians(rot)
+    c, s = math.cos(a), math.sin(a)
+    xr = c * x - s * y
+    yr = s * x + c * y
+    srcx = xr / sx + ax
+    srcy = yr / sy + ay
+    x0 = np.floor(srcx).astype(int); y0 = np.floor(srcy).astype(int)
+    fx = srcx - x0; fy = srcy - y0
+
+    def tap(yi, xi):
+        ok = (xi >= 0) & (xi < w) & (yi >= 0) & (yi < h)
+        v = img[np.clip(yi, 0, h - 1), np.clip(xi, 0, w - 1)]
+        if img.ndim == 3:
+            return np.where(ok[..., None], v, 0.0)
+        return np.where(ok, v, 0.0)
+
+    if img.ndim == 3:
+        fx = fx[..., None]; fy = fy[..., None]
+    return ((tap(y0, x0) * (1 - fx) + tap(y0, x0 + 1) * fx) * (1 - fy)
+            + (tap(y0 + 1, x0) * (1 - fx) + tap(y0 + 1, x0 + 1) * fx) * fy)
+
+
+def warp_pose(pose, **kw):
+    """warp() applied to a (body, shade, glow) triple; shade stays white off the body."""
+    body, shade, glow = pose
+    b = warp(body, **kw)
+    sh = None if shade is None else np.where(b > 0.002, warp(shade, **kw) + (1 - warp(np.ones_like(shade), **kw)), 1.0)
+    g = None if glow is None else warp(glow, **kw)
+    return b, sh, g
+
+
+def glow_k(glow, k, spread=0.0):
+    """Brighten (k > 1, optionally with a wider bloom) or dim (k < 1) a glow mask."""
+    g = np.clip(glow * k, 0, 1)
+    if spread > 0:
+        halo = blur(glow, spread)
+        g = np.maximum(g, np.clip(halo * k * 0.8, 0, 1))
+    return g

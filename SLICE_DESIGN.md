@@ -64,6 +64,9 @@ No currency, XP or levels in the slice; none has a designed source yet.
 
 ## Duel rules
 
+`COMBAT_MODEL.md` is the full combat model (spells, levels, the difficulty scale, every
+number); this section is the short version.
+
 Defend, then punish. The enemy guards itself and attacks in short chains; the player earns an
 opening by answering those attacks well, then cuts into it. Swinging at a guarding enemy achieves
 almost nothing. Timings and energy values are the ones in `COMBAT_SYSTEM.md` and `GameConfig.cs`.

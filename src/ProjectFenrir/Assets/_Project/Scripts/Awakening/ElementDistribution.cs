@@ -16,10 +16,7 @@ namespace Fenrir.Awakening
 
         public static Element Derive(Guid seed)
         {
-            // Convert first 8 bytes of GUID to a stable double in [0, 1)
-            byte[] bytes = seed.ToByteArray();
-            long raw = BitConverter.ToInt64(bytes, 0) & long.MaxValue;
-            double roll = (double)raw / long.MaxValue;
+            double roll = RollFromSeed(seed);
 
             Element element = RollElement(roll);
 
@@ -27,6 +24,37 @@ namespace Fenrir.Awakening
                 element = RollCommon(roll);
 
             return element;
+        }
+
+        /// <summary>
+        /// Maps a seed to a stable value in [0, 1).
+        /// Reading the GUID's bytes directly is not uniform: a random (version 4) GUID
+        /// fixes the version nibble in byte 7, which pinned the old roll to 0.50–0.63 and
+        /// gave every seed the same element. Hashing all 16 bytes removes that structure,
+        /// and uses no runtime-specific hash so the result is identical on every platform.
+        /// </summary>
+        private static double RollFromSeed(Guid seed)
+        {
+            const ulong FnvOffset = 14695981039346656037UL;
+            const ulong FnvPrime  = 1099511628211UL;
+
+            ulong hash = FnvOffset;
+            foreach (byte b in seed.ToByteArray())
+            {
+                hash ^= b;
+                hash *= FnvPrime;
+            }
+
+            // 64-bit finaliser (MurmurHash3 fmix64) so nearby seeds do not give nearby rolls
+            hash ^= hash >> 33;
+            hash *= 0xff51afd7ed558ccdUL;
+            hash ^= hash >> 33;
+            hash *= 0xc4ceb9fe1a85ec53UL;
+            hash ^= hash >> 33;
+
+            const int    MantissaBits = 53;
+            const double Scale        = 1.0 / (1UL << MantissaBits);
+            return (hash >> (64 - MantissaBits)) * Scale;
         }
 
         private static Element RollElement(double roll)

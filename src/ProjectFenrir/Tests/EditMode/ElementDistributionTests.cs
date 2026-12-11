@@ -47,6 +47,37 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void CommonElements_AreRoughlyEvenlySplit()
+        {
+            // Regression: reading GUID bytes directly gave every seed the same element.
+            const int Samples = 8000;
+            var counts = new Dictionary<Element, int>();
+            for (int i = 0; i < Samples; i++)
+            {
+                Element element = ElementDistribution.Derive(Guid.NewGuid());
+                counts.TryGetValue(element, out int count);
+                counts[element] = count + 1;
+            }
+
+            // Each Common element should take about a quarter; allow a wide band for chance.
+            foreach (Element element in new[] { Element.Fire, Element.Water, Element.Earth, Element.Air })
+            {
+                counts.TryGetValue(element, out int count);
+                Assert.Greater(count, Samples * 18 / 100, $"{element} is under-represented");
+                Assert.Less(count, Samples * 32 / 100, $"{element} is over-represented");
+            }
+        }
+
+        [Test]
+        public void KnownSeeds_KeepTheirElementForever()
+        {
+            // A seed's element is the player's identity. These pins fail if the mapping ever changes.
+            Assert.AreEqual(Element.Air,   ElementDistribution.Derive(new Guid("3f2504e0-4f89-41d3-9a0c-0305e82c3301")));
+            Assert.AreEqual(Element.Earth, ElementDistribution.Derive(Guid.Empty));
+            Assert.AreEqual(Element.Water, ElementDistribution.Derive(new Guid("6ba7b810-9dad-11d1-80b4-00c04fd430c8")));
+        }
+
+        [Test]
         public void GuidEmpty_DoesNotThrow()
         {
             Assert.DoesNotThrow(() => ElementDistribution.Derive(Guid.Empty));

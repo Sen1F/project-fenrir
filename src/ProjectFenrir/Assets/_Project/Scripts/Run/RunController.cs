@@ -71,6 +71,7 @@ namespace Fenrir.Run
             run.Number    += 1;
             run.Seed       = seed;
             run.StageIndex = 0;
+            run.PendingNodeId = "";
             run.PlayerHp   = GameConfig.PlayerMaxHp;
             run.Kills.Clear();
             run.Deaths.Clear();
@@ -100,6 +101,22 @@ namespace Fenrir.Run
 
         // ── Entering a node ───────────────────────────────────────────────────
 
+        /// <summary>
+        /// The node the player had already committed to when the game was last closed, or null.
+        /// Re-entering it must not call <see cref="Choose"/> again: that would repeat its signals.
+        /// </summary>
+        public RunNode PendingNode
+        {
+            get
+            {
+                RunStage stage = CurrentStage;
+                if (stage == null || string.IsNullOrEmpty(Run.PendingNodeId)) return null;
+                foreach (RunNode node in stage.Options)
+                    if (node.Id == Run.PendingNodeId) return node;
+                return null;
+            }
+        }
+
         /// <summary>Commits to one option of the current stage and fires its entry signals.</summary>
         public RunNode Choose(int optionIndex)
         {
@@ -108,6 +125,7 @@ namespace Fenrir.Run
                 throw new ArgumentOutOfRangeException(nameof(optionIndex));
 
             RunNode node = stage.Options[optionIndex];
+            Run.PendingNodeId = node.Id;
             Run.Choices.Add(node.Id);
             foreach (Func<BehaviorEvent> signal in node.OnChosen) _emit(signal());
             _save.MarkDirty();
@@ -233,6 +251,7 @@ namespace Fenrir.Run
         private void Advance()
         {
             Run.StageIndex++;
+            Run.PendingNodeId = "";
             _save.MarkDirty();
         }
 

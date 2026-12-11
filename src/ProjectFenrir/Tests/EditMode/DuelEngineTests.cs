@@ -586,5 +586,21 @@ namespace Fenrir.Tests.EditMode
                     engine.Dodge(StrikeSide.Left);
             }
         }
+
+        [Test]
+        public void AttackCancel_DropsTheChargeWithoutAttacking()
+        {
+            DuelEngine engine = Engine(Element.Water, Dummy());
+            float hpBefore = engine.Front.Hp;
+
+            engine.AttackPress();
+            Assert.IsTrue(engine.IsCharging);
+            engine.AttackCancel();
+            engine.AttackRelease();
+            engine.Tick(0.1f);
+
+            Assert.IsFalse(engine.IsCharging);
+            Assert.AreEqual(hpBefore, engine.Front.Hp, 0.001f);
+        }
     }
 }

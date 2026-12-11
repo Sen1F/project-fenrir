@@ -145,6 +145,25 @@ namespace Fenrir.Tests.EditMode
             }
         }
 
+        [Test]
+        public void EveryCommonElement_HasThreeForms()
+        {
+            foreach (Element element in new[] { Element.Fire, Element.Water, Element.Earth, Element.Air })
+                Assert.AreEqual(3, FormLibrary.IdsFor(element).Count, element.ToString());
+        }
+
+        [Test]
+        public void PendingNode_IsSetByChoosing_AndClearedByResolving()
+        {
+            Assert.IsNull(_run.PendingNode);
+
+            RunNode node = Enter("lore_tree");
+            Assert.AreEqual(node.Id, _run.PendingNode.Id);
+
+            _run.ResolveLore(read: false);
+            Assert.IsNull(_run.PendingNode);
+        }
+
         // ── Lifecycle ─────────────────────────────────────────────────────────
 
         [Test]

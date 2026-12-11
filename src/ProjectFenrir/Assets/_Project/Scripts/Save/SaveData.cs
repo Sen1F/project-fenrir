@@ -26,6 +26,8 @@ namespace Fenrir.Save
         public int    Number     = 0;
         public int    Seed       = 0;
         public int    StageIndex = 0;
+        /// <summary>Node committed to but not yet resolved; lets a resumed run re-enter it without choosing again.</summary>
+        public string PendingNodeId = "";
         public float  PlayerHp   = GameConfig.PlayerMaxHp;
         public List<EnemyTally> Kills   = new();
         public List<EnemyTally> Deaths  = new();

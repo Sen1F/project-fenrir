@@ -109,6 +109,15 @@ namespace Fenrir.Duel
             else                                                    LightAttack();
         }
 
+        /// <summary>Drops a charge without attacking: the touch turned out to be a swipe, not a press.</summary>
+        public void AttackCancel()
+        {
+            if (_action != PlayerAction.Charging) return;
+
+            _action      = PlayerAction.Ready;
+            _actionTimer = 0f;
+        }
+
         public bool Dodge(StrikeSide side)
         {
             if (!CanDodge || side == StrikeSide.Center) return false;

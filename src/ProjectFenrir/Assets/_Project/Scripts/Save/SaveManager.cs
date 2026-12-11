@@ -11,6 +11,9 @@ namespace Fenrir.Save
 
         private bool _isDirty;
         private readonly string _savePath;
+        private Task _writeChain = Task.CompletedTask;
+
+        private const string TempSuffix = ".tmp";
 
         public SaveManager(string overridePath = null)
         {
@@ -18,15 +21,33 @@ namespace Fenrir.Save
                 ?? Path.Combine(Application.persistentDataPath, Config.GameConfig.SaveFileName);
         }
 
-        public async Task SaveAsync()
+        /// <summary>
+        /// Writes the save. Calls are queued behind one another, so overlapping requests
+        /// (a stage ending while the app is being backgrounded) never write the file at once.
+        /// </summary>
+        public Task SaveAsync()
         {
+            _writeChain = WriteAfterAsync(_writeChain);
+            return _writeChain;
+        }
+
+        private async Task WriteAfterAsync(Task previous)
+        {
+            await previous;
+
             try
             {
+                Current.Version    = SaveData.CurrentVersion;
                 Current.SavedAtUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 string json = JsonUtility.ToJson(Current, prettyPrint: true);
-                await File.WriteAllTextAsync(_savePath, json);
+
+                // Written beside the save and swapped in, so a kill mid-write cannot leave half a file.
+                string temp = _savePath + TempSuffix;
+                await File.WriteAllTextAsync(temp, json);
+                if (File.Exists(_savePath)) File.Delete(_savePath);
+                File.Move(temp, _savePath);
+
                 _isDirty = false;
-                Debug.Log($"[SaveManager] Saved to {_savePath}");
             }
             catch (Exception ex)
             {
@@ -45,7 +66,13 @@ namespace Fenrir.Save
             try
             {
                 string json = await File.ReadAllTextAsync(_savePath);
-                Current = JsonUtility.FromJson<SaveData>(json);
+                SaveData loaded = JsonUtility.FromJson<SaveData>(json);
+                if (loaded == null)
+                {
+                    Debug.LogWarning("[SaveManager] Save file is empty — starting fresh.");
+                    return false;
+                }
+                Current = loaded;
                 Debug.Log($"[SaveManager] Loaded save v{Current.Version}");
                 return true;
             }

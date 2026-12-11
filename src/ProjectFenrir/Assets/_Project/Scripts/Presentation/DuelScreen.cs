@@ -1,12 +1,12 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Text;
 using Fenrir.Config;
 using Fenrir.Duel;
 using Fenrir.Run;
 using Fenrir.Traits;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -15,6 +15,9 @@ namespace Fenrir.Presentation
     /// <summary>
     /// The face-off duel. Feeds touch and key input to <see cref="DuelEngine"/>, ticks it, and
     /// draws its state. Every rule lives in the engine; this class only decides how things look.
+    ///
+    /// Input (COMBAT_MODEL.md §2): over the enemy, tap = jab, swipe = slash (and parry), press,
+    /// hold and release = heavy; buttons for dodge, guard, spells and the ultimate.
     /// </summary>
     public sealed class DuelScreen : SliceScreen
     {
@@ -22,21 +25,29 @@ namespace Fenrir.Presentation
         private const float MaxTickSeconds     = 1f / 30f;   // a hitch must not swallow a telegraph
         private const float WinBeatSeconds     = 0.85f;
         private const float LossFreezeSeconds  = 0.18f;
-        private const float HintSeconds        = 6f;
+        private const float HintSeconds        = 7f;
         private const float HintFadeSeconds    = 1.2f;
         private const float HitStopLight       = 0f;
         private const float HitStopHeavy       = 0.06f;
-        private const float HitStopAbility     = 0.08f;
+        private const float HitStopSpell       = 0.08f;
+        private const float HitStopUltimate    = 0.14f;
         private const float HitStopParry       = 0.07f;
+        private const float HitStopPattern     = 0.05f;
         private const float HitStopPhase       = 0.12f;
+
+        // ── Touch ─────────────────────────────────────────────────────────────
+        // A release this soon after touch-down is a tap (jab). Longer, and the finger was starting
+        // a heavy: letting go before the charge is ready does nothing.
+        private const float TapMaxSeconds      = 0.22f;
 
         // ── Shake and lean ────────────────────────────────────────────────────
         private const float ShakeHitPlayer   = 34f;    // reference pixels
         private const float ShakeBlocked     = 10f;
         private const float ShakeHeavy       = 16f;
-        private const float ShakeAbility     = 22f;
+        private const float ShakeSpell       = 22f;
         private const float ShakePhase       = 40f;
         private const float ShakeSmall       = 8f;
+        private const float ShakeDeflect     = 6f;
         private const float ShakeDecay       = 9f;
         private const float ShakeFrequency   = 32f;
         private const float HitKickPixels    = 40f;
@@ -49,16 +60,24 @@ namespace Fenrir.Presentation
         // ── Flashes ───────────────────────────────────────────────────────────
         private const float FlashHitSeconds     = 0.35f;
         private const float FlashParrySeconds   = 0.25f;
-        private const float FlashAbilitySeconds = 0.3f;
+        private const float FlashSpellSeconds   = 0.3f;
+        private const float FlashUltimateSeconds = 0.6f;
         private const float FlashPhaseSeconds   = 0.6f;
         private const float FlashWarnSeconds    = 0.5f;
         private const float WarnFlashAlpha      = 0.45f;
         private const float HurtEdgeDecay       = 3.5f;
-        private const float HitWeightLight      = 0.45f;
+        private const float HitWeightJab        = 0.3f;
+        private const float HitWeightSlash      = 0.5f;
         private const float HitWeightHeavy      = 1f;
-        private const float HitWeightAbility    = 1.3f;
+        private const float HitWeightCounter    = 1.1f;
+        private const float HitWeightSpell      = 1.3f;
+        private const float HitWeightRend       = 1.2f;
+        private const float HitWeightRead       = 0.3f;
+        private const float ClankGuard          = 0.8f;
+        private const float ClankWindup         = 0.35f;   // a slash into a wind-up is a parry attempt; keep it quiet
+        private const float ClankHeavy          = 1f;
 
-        // ── Guard, charge and counter ─────────────────────────────────────────
+        // ── Guard and charge ──────────────────────────────────────────────────
         private const float GuardAlpha        = 0.32f;
         private const float GuardRate         = 18f;
         private const float GuardFlashDecay   = 6f;
@@ -67,31 +86,41 @@ namespace Fenrir.Presentation
         private const float ChargeAlpha       = 0.55f;
         private const float ChargeReadyPulseRate = 12f;
         private const float ChargeReadyPulse  = 0.12f;
-        private const float CounterDecay      = 1f / GameConfig.ParryWindowSeconds;
-        private const float CounterAlpha      = 0.6f;
 
         // ── HUD ───────────────────────────────────────────────────────────────
         private const float GhostDelaySeconds = 0.35f;
         private const float GhostDrainRate    = 0.6f;    // fraction of the bar per second
         private const float BarTrackAlpha     = 0.18f;
         private const float HealthFillAlpha   = 0.8f;
-        private const float EnergyIdleAlpha   = 0.45f;
-        private const float AbilityIdleAlpha  = 0.14f;
-        private const float AbilityReadyAlpha = 0.75f;
-        private const float AbilityPulseRate  = 3f;
-        private const float AbilityPulse      = 0.15f;
-        private const float AbilityButtonSize = 210f;
-        private const float AbilityIconSize   = 80f;
-        private const float AbilityDenyDecay  = 8f;
-        private const float AbilityDenyShake  = 12f;
-        private const float AbilityDenyRate   = 60f;
+        private const float EnergyIdleAlpha   = 0.55f;
+        private const float EnergyFlashDecay  = 3f;
+        private const float HealGlowDecay     = 4f;
+        private const float CostMarkWidth     = 3f;
+        private const float CostMarkAlpha     = 0.6f;
         private const float ArmourFlashDecay  = 3f;
         private const int   MaxPhaseMarks     = 4;
         private const float PhaseMarkWidth    = 4f;
+        private const float PhaseMarkOverhang = 0.6f;    // marks stand proud of the bar, as a fraction of its height
+        private const float ArmourFrameAlpha  = 0.6f;
+
+        // HUD anchors (fractions of the screen). Player top left, enemy top centre, opening bar under the enemy.
+        private static readonly Rect HealthAnchors  = new Rect(0.03f, 0.935f, 0.24f, 0.016f);
+        private static readonly Rect EnergyAnchors  = new Rect(0.03f, 0.912f, 0.24f, 0.012f);
+        private static readonly Rect LevelAnchors   = new Rect(0.03f, 0.955f, 0.2f, 0.04f);
+        private static readonly Rect StatusAnchors  = new Rect(0.03f, 0.855f, 0.3f, 0.05f);
+        private static readonly Rect OpeningAnchors = new Rect(0.34f, 0.262f, 0.32f, 0.014f);
+        private static readonly Rect ChargeBarAnchors = new Rect(0.45f, 0.232f, 0.1f, 0.008f);
+
+        // ── Opening bar ───────────────────────────────────────────────────────
+        private const float OpeningWarnFraction = 0.3f;  // last part of the opening drawn in ember: about to close
+        private const float OpeningFlashDecay   = 4f;
+        private const float OpeningTrackAlpha   = 0.25f;
+        private const float OpeningFadeRate     = 10f;
 
         // ── Effects ───────────────────────────────────────────────────────────
-        private const int   SparkCount        = 40;
-        private const int   StreakCount       = 10;
+        private const int   SparkCount        = 48;
+        private const int   StreakCount       = 12;
+        private const int   RingCount         = 6;
         private const float SparkSize         = 46f;
         private const float SparkLife         = 0.45f;
         private const float SparkSpeed        = 900f;
@@ -104,11 +133,18 @@ namespace Fenrir.Presentation
         private const float StreakTravel      = 220f;
         private const float StreakStartWidth  = 0.3f;
         private const float StreakTiltDegrees = 24f;
+        private const float JabStreakScale    = 0.45f;
+        private const float JabLeanDegrees    = 20f;     // a jab is a near-vertical thrust, leaning a little
         private const float DodgeStreakLife   = 0.28f;
         private const float DodgeStreakTravel = 520f;
+        private const float ClawStreakScale   = 1.3f;
+        private const float RingLife          = 0.4f;
+        private const float RingStartSize     = 120f;
+        private const float RingEndSize       = 900f;
         private const float SideX             = 0.24f;   // fraction from the screen edge where side strikes land
         private const float StrikeY           = 0.5f;
         private const float GuardSparkY       = 0.24f;
+        private const float PlayerY           = 0.12f;   // where spells leave from: the player's hands
         private const float DodgeStreakAlpha  = 0.7f;
         private const float CounterStreakScale = 1.1f;
         private const float VerticalDegrees   = 90f;
@@ -118,27 +154,32 @@ namespace Fenrir.Presentation
         private const float EmberSpread       = 4f;      // multiples of SparkSize
         private const float EmberLift         = 0.3f;    // starting share of EmberRise
         private const int   SparksBlocked     = 8;
-        private const int   SparksParry       = 16;
+        private const int   SparksDeflect     = 7;
+        private const int   SparksParry       = 18;
         private const int   SparksCounter     = 14;
         private const int   SparksHitBase     = 6;
         private const int   SparksHitPerWeight = 10;
         private const int   SparksDeath       = 10;
         private const int   SparksArmour      = 18;
+        private const int   SparksFeint       = 10;
         private const int   EmbersDeath       = 18;
         private const int   EmbersPhase       = 14;
+        private const int   EmbersSpell       = 10;
         private const float BurstBlocked      = 0.6f;
+        private const float BurstDeflect      = 0.4f;
         private const float BurstParry        = 1.2f;
         private const float BurstDeath        = 1.3f;
         private const float BurstArmour       = 1.4f;
-        private const float ArmourFrameAlpha  = 0.6f;
-        private const float AbilityIconIdleAlpha = 0.28f;
-        private const float PhaseMarkOverhang = 0.6f;    // marks stand proud of the bar, as a fraction of its height
+        private const float BurstFeint        = 0.5f;
+        private const float RingUltimateScale = 1.8f;
         private const float ViewSeedSpacing   = Mathf.PI * 0.5f;   // pack members breathe out of step
 
         private static readonly Color DullSpark = new Color(0.62f, 0.58f, 0.55f, 1f);
+        private static readonly Color HotWhite  = new Color(1f, 0.96f, 0.88f, 1f);
 
-        private const string TouchHint = "Tap to strike  ·  hold for heavy  ·  swipe left or right to dodge  ·  swipe up and hold to block  ·  swipe down to counter";
-        private const string KeyHint   = "J strike  ·  hold K heavy  ·  A / D dodge  ·  hold W block  ·  S counter  ·  L ability";
+        private const string TouchHint = "Tap to jab  ·  swipe to slash, or toward a strike to parry  ·  hold, then release, for a heavy blow\nStrike when it glows pale  ·  dodge, guard and spells are the buttons";
+        private const string KeyHint   = "J jab  ·  arrows slash and parry  ·  hold K heavy  ·  A / D dodge  ·  hold S guard  ·  1 2 3 spells  ·  4 ultimate\nStrike when it glows pale";
+        private const string LevelFormat = "Lv {0}";
 
         private sealed class Spark
         {
@@ -160,6 +201,16 @@ namespace Fenrir.Presentation
             public bool Live;
         }
 
+        /// <summary>An expanding soft ring: a parry, a perfect block, a spell leaving the hands.</summary>
+        private sealed class Ring
+        {
+            public Image Image;
+            public RectTransform Rect;
+            public float Age, Life, Scale;
+            public Color Colour;
+            public bool Live;
+        }
+
         // ── Widgets ───────────────────────────────────────────────────────────
         private RectTransform _stage;
         private RectTransform _enemyLayer;
@@ -168,26 +219,29 @@ namespace Fenrir.Presentation
         private readonly List<DuelEnemyView> _views = new();
         private readonly Spark[]  _sparks  = new Spark[SparkCount];
         private readonly Streak[] _streaks = new Streak[StreakCount];
-        private int _nextSpark, _nextStreak;
+        private readonly Ring[]   _rings   = new Ring[RingCount];
+        private int _nextSpark, _nextStreak, _nextRing;
 
         private Image _guard;
-        private Image _counter;
         private Image _chargeGlow;
         private Image _chargeFill;
         private readonly Image[] _hurtEdges = new Image[3];
         private readonly float[] _hurt = new float[3];
 
         private Image _health, _healthGhost, _energy;
-        private RectTransform _abilityRect;
-        private Image _ability, _abilityIcon;
+        private readonly Image[] _costMarks = new Image[DuelControls.SpellSlots + 1];
+        private Text  _level;
+        private Text  _status;
         private Text  _enemyName;
         private Image _enemyHealth, _enemyGhost;
         private RectTransform _enemyBar;
         private Image _armourFrame;
         private Text  _armourLabel;
         private readonly Image[] _phaseMarks = new Image[MaxPhaseMarks];
+        private Image _openingTrack, _openingFill;
         private Text  _hint;
         private DuelGesturePad _pad;
+        private DuelControls _controls;
 
         // ── Fight state ───────────────────────────────────────────────────────
         private DuelEngine _engine;
@@ -199,21 +253,25 @@ namespace Fenrir.Presentation
         private bool  _fired;
         private bool  _frozen;
         private bool  _blockSent;
-        private bool  _touchBlock;
+        private bool  _touchCharged;  // this touch has already started a charge
         private float _clock;
         private float _hitStop;
         private float _shake;
         private Vector2 _kick;
         private float _lean, _leanImpulse;
         private float _guardLevel, _guardFlash;
-        private float _counterLevel;
         private float _ghostHp, _ghostHold;
         private float _enemyGhostFraction, _enemyGhostHold;
-        private float _abilityDeny;
+        private float _energyFlash, _healGlow;
         private float _armourFlash;
+        private float _openingTotal, _openingFlash, _openingAlpha;
         private float _hintAge;
         private int   _shownFront = -1;
         private bool  _armourShown;
+        private int   _shownStatus = -1;
+        private SlashDirection _lastSlash;
+        private bool  _rendPending, _readPending;
+        private readonly StringBuilder _statusText = new();
 
         // ── Public entry ──────────────────────────────────────────────────────
 
@@ -248,14 +306,17 @@ namespace Fenrir.Presentation
             Ui.Anchor(_hurtEdges[1].rectTransform, 0.15f, -0.3f, 0.85f, 0.25f);
             Ui.Anchor(_hurtEdges[2].rectTransform, 0.85f, -0.05f, 1.15f, 1.05f);
 
-            _guard = Ui.Solid(Root, "Guard", Ui.Clear);
+            _guard = Ui.Solid(Root, "GuardGlow", Ui.Clear);
             _guard.sprite = Art.Get("glow_soft");
             Ui.Anchor(_guard.rectTransform, 0.08f, -0.38f, 0.92f, 0.32f);
 
-            _counter = Ui.Solid(Root, "Counter", Ui.Clear);
-            _counter.sprite = Art.Get("glow_soft");
-            Ui.Anchor(_counter.rectTransform, 0.3f, -0.12f, 0.7f, 0.16f);
-
+            for (int i = 0; i < RingCount; i++)
+            {
+                Image image = Ui.Picture(_fxLayer, "Ring", Art.Get("glow_soft"), Ui.Clear);
+                image.rectTransform.anchorMin = image.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                image.gameObject.SetActive(false);
+                _rings[i] = new Ring { Image = image, Rect = image.rectTransform };
+            }
             for (int i = 0; i < SparkCount; i++)
             {
                 Image image = Ui.Picture(_fxLayer, "Spark", Art.Get("glow_soft"), Ui.Clear);
@@ -276,24 +337,34 @@ namespace Fenrir.Presentation
 
             BuildHud();
 
-            // Behind the ability button so uGUI routes presses on the button to the button.
+            // Under the buttons, so uGUI routes a touch on a button to the button.
             _pad = DuelGesturePad.Create(Root);
-            _pad.Pressed     += OnPadPressed;
-            _pad.Released    += OnPadReleased;
-            _pad.SwipedLeft  += OnPadLeft;
-            _pad.SwipedRight += OnPadRight;
-            _pad.SwipedUp    += OnPadUp;
-            _pad.BlockEnded  += OnPadBlockEnded;
-            _pad.SwipedDown  += OnPadDown;
+            _pad.Pressed  += OnPadPressed;
+            _pad.Swiped   += OnPadSwiped;
+            _pad.Released += OnPadReleased;
 
-            BuildAbilityButton();
+            _controls = new DuelControls(Root);
+            _controls.DodgeLeft  += () => { if (InputLive) _engine.Dodge(StrikeSide.Left); };
+            _controls.DodgeRight += () => { if (InputLive) _engine.Dodge(StrikeSide.Right); };
+            _controls.Spell      += slot => { if (InputLive) TrySpell(slot); };
+            _controls.Ultimate   += () => { if (InputLive) TrySpell(DuelEngine.UltimateSlot); };
         }
 
         private void BuildHud()
         {
-            _healthGhost = Bar(Root, "Health", 0.06f, 0.115f, 0.27f, 0.13f, Ui.Blood, out _health);
+            _healthGhost = Bar(Root, "Health", HealthAnchors, Ui.Blood, out _health);
             _health.color = Ui.WithAlpha(Ui.Bone, HealthFillAlpha);
-            Bar(Root, "Energy", 0.06f, 0.09f, 0.2f, 0.1f, Ui.Clear, out _energy);
+            Transform energyTrack = Bar(Root, "Energy", EnergyAnchors, Ui.Clear, out _energy).transform.parent;
+            for (int i = 0; i < _costMarks.Length; i++)
+            {
+                _costMarks[i] = Ui.Solid(energyTrack, "CostMark", Ui.Clear);
+                _costMarks[i].gameObject.SetActive(false);
+            }
+
+            _level = Ui.Label(Root, "Level", "", Ui.SmallSize, Ui.Faint, TextAnchor.MiddleLeft);
+            Place(_level.rectTransform, LevelAnchors);
+            _status = Ui.Label(Root, "Status", "", Ui.SmallSize, Ui.Faint, TextAnchor.UpperLeft);
+            Place(_status.rectTransform, StatusAnchors);
 
             _enemyName = Ui.Label(Root, "EnemyName", "", Ui.SmallSize, Ui.Faint);
             Ui.Anchor(_enemyName.rectTransform, 0.3f, 0.9f, 0.7f, 0.945f);
@@ -301,7 +372,7 @@ namespace Fenrir.Presentation
             _armourFrame = Ui.Solid(Root, "ArmourFrame", Ui.Clear);
             Ui.Anchor(_armourFrame.rectTransform, 0.375f, 0.874f, 0.625f, 0.894f);
 
-            _enemyGhost = Bar(Root, "EnemyHealth", 0.38f, 0.879f, 0.62f, 0.889f, Ui.Blood, out _enemyHealth);
+            _enemyGhost = Bar(Root, "EnemyHealth", new Rect(0.38f, 0.879f, 0.24f, 0.01f), Ui.Blood, out _enemyHealth);
             _enemyHealth.color = Ui.WithAlpha(Ui.Ember, HealthFillAlpha);
             _enemyBar = (RectTransform)_enemyGhost.transform.parent;
 
@@ -314,46 +385,32 @@ namespace Fenrir.Presentation
             _armourLabel = Ui.Label(Root, "ArmourLabel", "Ash Armour", Ui.SmallSize, Ui.Ash);
             Ui.Anchor(_armourLabel.rectTransform, 0.3f, 0.835f, 0.7f, 0.872f);
 
+            // The opening timer: a pale bar under the enemy that shrinks toward its centre.
+            _openingTrack = Ui.Solid(Root, "OpeningTrack", Ui.Clear);
+            Place(_openingTrack.rectTransform, OpeningAnchors);
+            _openingFill = Ui.Solid(_openingTrack.transform, "OpeningFill", Ui.Clear);
+
             _hint = Ui.Label(Root, "Hint", "", Ui.SmallSize, Ui.Clear);
-            Ui.Anchor(_hint.rectTransform, 0.12f, 0.145f, 0.88f, 0.19f);
+            Ui.Anchor(_hint.rectTransform, 0.1f, 0.76f, 0.9f, 0.83f);
 
             _chargeGlow = Ui.Picture(Root, "Charge", Art.Get("glow_soft"), Ui.Clear);
-            Ui.Anchor(_chargeGlow.rectTransform, 0.44f, 0.02f, 0.56f, 0.24f);
-            Bar(Root, "ChargeBar", 0.45f, 0.07f, 0.55f, 0.078f, Ui.Clear, out _chargeFill);
-        }
-
-        private void BuildAbilityButton()
-        {
-            _abilityRect = Ui.Rect(Root, "Ability");
-            _abilityRect.anchorMin = _abilityRect.anchorMax = new Vector2(0.885f, 0.2f);
-            _abilityRect.sizeDelta = new Vector2(AbilityButtonSize, AbilityButtonSize);
-            _ability = _abilityRect.gameObject.AddComponent<Image>();
-            _ability.sprite = Art.Get("glow_soft");
-            _ability.color = Ui.Clear;
-            _ability.raycastTarget = true;
-
-            _abilityIcon = Ui.Picture(_abilityRect, "Icon", Art.Get("ember"), Ui.Clear);
-            RectTransform icon = _abilityIcon.rectTransform;
-            icon.anchorMin = icon.anchorMax = new Vector2(0.5f, 0.5f);
-            icon.sizeDelta = new Vector2(AbilityIconSize, AbilityIconSize);
-
-            // Fires on touch-down: waiting for release would make the ability feel late.
-            var trigger = _abilityRect.gameObject.AddComponent<EventTrigger>();
-            var entry = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
-            entry.callback.AddListener(_ => OnAbilityPressed());
-            trigger.triggers.Add(entry);
+            Ui.Anchor(_chargeGlow.rectTransform, 0.42f, 0.24f, 0.58f, 0.48f);
+            Bar(Root, "ChargeBar", ChargeBarAnchors, Ui.Clear, out _chargeFill);
+            _chargeFill.color = Ui.Clear;
         }
 
         /// <summary>A track with a ghost and a fill, both filled horizontally. Returns the ghost.</summary>
-        private static Image Bar(Transform parent, string name, float xMin, float yMin, float xMax, float yMax,
-                                 Color ghostColour, out Image fill)
+        private static Image Bar(Transform parent, string name, Rect anchors, Color ghostColour, out Image fill)
         {
             Image track = Ui.Solid(parent, name, Ui.WithAlpha(Ui.Ash, BarTrackAlpha));
-            Ui.Anchor(track.rectTransform, xMin, yMin, xMax, yMax);
+            Place(track.rectTransform, anchors);
             Image ghost = Filled(track.transform, "Ghost", ghostColour);
             fill = Filled(track.transform, "Fill", Ui.Bone);
             return ghost;
         }
+
+        private static void Place(RectTransform rect, Rect anchors)
+            => Ui.Anchor(rect, anchors.xMin, anchors.yMin, anchors.xMax, anchors.yMax);
 
         private static Image Filled(Transform parent, string name, Color colour)
         {
@@ -377,14 +434,7 @@ namespace Fenrir.Presentation
 
         protected internal override void OnHidden()
         {
-            if (_engine != null)
-            {
-                _engine.SetBlock(false);
-                _engine.AttackCancel();
-            }
-            _blockSent  = false;
-            _touchBlock = false;
-            _pad.ResetGesture();
+            ReleaseInput();
             Unsubscribe();
         }
 
@@ -394,20 +444,35 @@ namespace Fenrir.Presentation
             _subscribed = null;
         }
 
+        /// <summary>Drops every held input so nothing carries into the next fight or screen.</summary>
+        private void ReleaseInput()
+        {
+            if (_engine != null)
+            {
+                _engine.SetBlock(false);
+                _engine.AttackCancel();
+            }
+            _blockSent = false;
+            _touchCharged = false;
+            _pad.ResetGesture();
+            _controls.ReleaseAll();
+        }
+
         private void ResetFight()
         {
             _deciding = _fired = _frozen = false;
-            _blockSent = _touchBlock = false;
             _clock = _hitStop = _shake = 0f;
             _kick = Vector2.zero;
             _lean = _leanImpulse = 0f;
-            _guardLevel = _guardFlash = _counterLevel = 0f;
-            _abilityDeny = _armourFlash = 0f;
+            _guardLevel = _guardFlash = 0f;
+            _energyFlash = _healGlow = _armourFlash = 0f;
+            _openingTotal = _openingFlash = _openingAlpha = 0f;
+            _rendPending = _readPending = false;
             _hintAge = 0f;
             _ghostHp = _engine.PlayerHp;
             _ghostHold = 0f;
             for (int i = 0; i < _hurt.Length; i++) _hurt[i] = 0f;
-            _pad.ResetGesture();
+            ReleaseInput();
 
             _stage.anchoredPosition = Vector2.zero;
             _enemyLayer.anchoredPosition = Vector2.zero;
@@ -415,6 +480,7 @@ namespace Fenrir.Presentation
 
             foreach (Spark spark in _sparks) { spark.Live = false; spark.Image.gameObject.SetActive(false); }
             foreach (Streak streak in _streaks) { streak.Live = false; streak.Image.gameObject.SetActive(false); }
+            foreach (Ring ring in _rings) { ring.Live = false; ring.Image.gameObject.SetActive(false); }
 
             IReadOnlyList<DuelEnemy> enemies = _engine.Enemies;
             while (_views.Count < enemies.Count) _views.Add(new DuelEnemyView(_enemyLayer, _cueLayer, _views.Count));
@@ -429,10 +495,40 @@ namespace Fenrir.Presentation
             }
             OrderViews();
 
+            _controls.Bind(_engine);
+            PlaceCostMarks();
+            _level.text = string.Format(LevelFormat, _engine.PlayerLevel);
+            _shownStatus = -1;
+            _status.text = "";
+
             _hint.text = Application.isMobilePlatform ? TouchHint : KeyHint;
             _hint.color = Ui.Clear;
             _shownFront = -1;
             RefreshFrontHud();
+        }
+
+        /// <summary>A tick on the energy bar at each unlocked spell's cost, so the player sees what is near.</summary>
+        private void PlaceCostMarks()
+        {
+            int mark = 0;
+            for (int i = 0; i < DuelControls.SpellSlots && mark < _costMarks.Length; i++)
+                if (_engine.IsSpellUnlocked(i)) SetCostMark(mark++, _engine.SpellAt(i).Cost);
+            if (_engine.HasUltimate && mark < _costMarks.Length) SetCostMark(mark++, _engine.Ultimate.Cost);
+            for (; mark < _costMarks.Length; mark++) _costMarks[mark].gameObject.SetActive(false);
+        }
+
+        private void SetCostMark(int index, float cost)
+        {
+            float x = DuelControls.CostMark(cost);
+            Image image = _costMarks[index];
+            RectTransform rect = image.rectTransform;
+            rect.anchorMin = new Vector2(x, 0f);
+            rect.anchorMax = new Vector2(x, 1f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(CostMarkWidth, 0f);
+            rect.anchoredPosition = Vector2.zero;
+            image.color = Ui.WithAlpha(Ui.Bone, CostMarkAlpha);
+            image.gameObject.SetActive(true);
         }
 
         // ── Frame ─────────────────────────────────────────────────────────────
@@ -445,6 +541,7 @@ namespace Fenrir.Presentation
             if (_engine.Outcome == DuelOutcome.Ongoing)
             {
                 ReadKeys();
+                ReadHold();
                 if (_hitStop > 0f) _hitStop -= frame;
                 else               _engine.Tick(Mathf.Min(frame, MaxTickSeconds));
             }
@@ -459,10 +556,7 @@ namespace Fenrir.Presentation
         private void Decide()
         {
             _deciding = true;
-            _engine.SetBlock(false);
-            _engine.AttackCancel();
-            _pad.ResetGesture();
-            _touchBlock = _blockSent = false;
+            ReleaseInput();
 
             if (_engine.Outcome == DuelOutcome.Won)
             {
@@ -491,17 +585,23 @@ namespace Fenrir.Presentation
             bool keyBlock = false;
             if (keys != null)
             {
-                if (keys.jKey.wasPressedThisFrame)  _engine.Jab();
-                if (keys.kKey.wasPressedThisFrame)  _engine.AttackPress();
-                if (keys.kKey.wasReleasedThisFrame) _engine.AttackRelease();
-                if (keys.aKey.wasPressedThisFrame)  _engine.Dodge(StrikeSide.Left);
-                if (keys.dKey.wasPressedThisFrame)  _engine.Dodge(StrikeSide.Right);
-                if (keys.sKey.wasPressedThisFrame)  _engine.Slash(SlashDirection.Up);
-                if (keys.lKey.wasPressedThisFrame)  TryAbility();
-                keyBlock = keys.wKey.isPressed;
+                if (keys.jKey.wasPressedThisFrame)          _engine.Jab();
+                if (keys.leftArrowKey.wasPressedThisFrame)  SendSlash(SlashDirection.Left);
+                if (keys.rightArrowKey.wasPressedThisFrame) SendSlash(SlashDirection.Right);
+                if (keys.upArrowKey.wasPressedThisFrame)    SendSlash(SlashDirection.Up);
+                if (keys.downArrowKey.wasPressedThisFrame)  SendSlash(SlashDirection.Down);
+                if (keys.kKey.wasPressedThisFrame)          _engine.AttackPress();
+                if (keys.kKey.wasReleasedThisFrame)         _engine.AttackRelease();
+                if (keys.aKey.wasPressedThisFrame)          _engine.Dodge(StrikeSide.Left);
+                if (keys.dKey.wasPressedThisFrame)          _engine.Dodge(StrikeSide.Right);
+                if (keys.digit1Key.wasPressedThisFrame)     TrySpell(0);
+                if (keys.digit2Key.wasPressedThisFrame)     TrySpell(1);
+                if (keys.digit3Key.wasPressedThisFrame)     TrySpell(2);
+                if (keys.digit4Key.wasPressedThisFrame)     TrySpell(DuelEngine.UltimateSlot);
+                keyBlock = keys.sKey.isPressed;
             }
 
-            bool block = keyBlock || _touchBlock;
+            bool block = keyBlock || _controls.GuardHeld;
             if (block != _blockSent)
             {
                 _blockSent = block;
@@ -509,39 +609,55 @@ namespace Fenrir.Presentation
             }
         }
 
+        /// <summary>
+        /// A finger that went down while the player was busy (recovering, blocking) starts its charge
+        /// as soon as the player is free, once it has been down too long to be a tap.
+        /// </summary>
+        private void ReadHold()
+        {
+            if (_touchCharged || !_pad.IsHolding || _pad.HeldSeconds < TapMaxSeconds || !_engine.CanAct) return;
+            _engine.AttackPress();
+            _touchCharged = _engine.IsCharging;
+        }
+
+        private void SendSlash(SlashDirection direction)
+        {
+            _lastSlash = direction;
+            _engine.Slash(direction);
+        }
+
+        private void TrySpell(int slot)
+        {
+            bool cast = slot == DuelEngine.UltimateSlot ? _engine.CastUltimate() : _engine.CastSpell(slot);
+            if (!cast) _controls.Deny(slot);
+        }
+
         // ── Touch ─────────────────────────────────────────────────────────────
 
-        private void OnPadPressed()  { if (InputLive) _engine.AttackPress(); }
-        // Interim mapping until the screen is rebuilt for the new input: a short press is a jab.
-        private void OnPadReleased()
+        // The charge starts on touch-down so a held press is a full charge from the first frame;
+        // a tap or a swipe drops it before it can matter.
+        private void OnPadPressed()
+        {
+            _touchCharged = false;
+            if (!InputLive || !_engine.CanAct) return;
+            _engine.AttackPress();
+            _touchCharged = _engine.IsCharging;
+        }
+
+        private void OnPadSwiped(SlashDirection direction)
+        {
+            if (!InputLive) return;
+            _engine.AttackCancel();
+            SendSlash(direction);
+        }
+
+        private void OnPadReleased(float heldSeconds)
         {
             if (!InputLive) return;
             if (_engine.IsChargeReady) { _engine.AttackRelease(); return; }
+
             _engine.AttackCancel();
-            _engine.Jab();
-        }
-        private void OnPadLeft()     { if (CancelForSwipe()) _engine.Dodge(StrikeSide.Left); }
-        private void OnPadRight()    { if (CancelForSwipe()) _engine.Dodge(StrikeSide.Right); }
-        private void OnPadDown()     { if (CancelForSwipe()) _engine.Slash(SlashDirection.Up); }
-        private void OnPadUp()       { if (CancelForSwipe()) _touchBlock = true; }
-        private void OnPadBlockEnded() => _touchBlock = false;
-
-        /// <summary>A swipe began as a press; drop the charge it started.</summary>
-        private bool CancelForSwipe()
-        {
-            if (!InputLive) return false;
-            _engine.AttackCancel();
-            return true;
-        }
-
-        private void OnAbilityPressed()
-        {
-            if (InputLive) TryAbility();
-        }
-
-        private void TryAbility()
-        {
-            if (!_engine.CastSpell(0)) _abilityDeny = 1f;
+            if (heldSeconds <= TapMaxSeconds) _engine.Jab();
         }
 
         // ── Events ────────────────────────────────────────────────────────────
@@ -549,18 +665,19 @@ namespace Fenrir.Presentation
         private void HandleEvent(DuelEvent e)
         {
             DuelEnemyView view = e.Enemy >= 0 && e.Enemy < _views.Count ? _views[e.Enemy] : null;
+            DuelEnemy enemy = e.Enemy >= 0 && e.Enemy < _engine.Enemies.Count ? _engine.Enemies[e.Enemy] : null;
             Color accent = App.Accent;
 
             switch (e.Type)
             {
                 case DuelEventType.TelegraphStarted:
-                    view?.OnTelegraph(e.Side, e.Flag, _engine.Enemies[e.Enemy].CurrentStrike.Projectile);
+                    view?.OnTelegraph(e.Side, e.Flag, enemy != null && enemy.CurrentStrike.Projectile);
                     if (e.Flag) BackdropFlash(Ui.WithAlpha(Ui.Blood, WarnFlashAlpha), FlashWarnSeconds);
                     break;
 
                 case DuelEventType.StrikeDodged:
                 {
-                    view?.Lunge();
+                    StrikeFrame(view, enemy, e.Side);
                     // The blow cuts through the space the player just left.
                     Vector2 at = SidePoint(e.Side);
                     float dir = e.Side == StrikeSide.Right ? -1f : 1f;
@@ -571,7 +688,7 @@ namespace Fenrir.Presentation
                 }
 
                 case DuelEventType.StrikeBlocked:
-                    view?.Lunge();
+                    StrikeFrame(view, enemy, e.Side);
                     _guardFlash = Mathf.Max(_guardFlash, GuardBlockedFlash);
                     Shake(ShakeBlocked, e.Side);
                     Burst(GuardPoint(e.Side), DullSpark, SparksBlocked, BurstBlocked);
@@ -579,49 +696,161 @@ namespace Fenrir.Presentation
                     break;
 
                 case DuelEventType.StrikePerfectBlocked:
+                    // Guard surges white and rings out; the enemy reels into its stagger frame.
+                    StrikeFrame(view, enemy, e.Side);
                     view?.Recoil();
                     _guardFlash = 1f;
                     _hitStop = Mathf.Max(_hitStop, HitStopParry);
-                    BackdropFlash(accent, FlashParrySeconds);
+                    BackdropFlash(Ui.WithAlpha(HotWhite, WarnFlashAlpha), FlashParrySeconds);
                     Shake(ShakeSmall, e.Side);
-                    Burst(GuardPoint(e.Side), accent, SparksParry, BurstParry);
+                    SpawnRing(GuardPoint(e.Side), HotWhite, 1f);
+                    Burst(GuardPoint(e.Side), HotWhite, SparksParry, BurstParry);
                     break;
 
                 case DuelEventType.StrikeParried:
+                {
+                    // The player's blade meets the blow where it comes from; the counter follows.
+                    StrikeFrame(view, enemy, e.Side);
                     view?.Recoil();
-                    _counterLevel = 1f;
                     _hitStop = Mathf.Max(_hitStop, HitStopParry);
                     BackdropFlash(accent, FlashParrySeconds);
                     Shake(ShakeSmall, e.Side);
+                    Vector2 at = SidePoint(e.Side);
+                    SpawnRing(at, accent, 1f);
+                    Burst(at, HotWhite, SparksParry, BurstParry);
+                    break;
+                }
+
+                case DuelEventType.CounterHit:
                     if (view != null)
                     {
                         Vector2 c = EnemyCentre(view);
                         SpawnStreak(c + new Vector2(0f, -StreakTravel), c + new Vector2(0f, StreakTravel),
                                     VerticalDegrees, CounterStreakScale, accent, StreakLife);
                         Burst(c, accent, SparksCounter, CounterStreakScale);
+                        view.Flinch(HitWeightCounter, 1f);
+                        _enemyGhostHold = GhostDelaySeconds;
                     }
+                    break;
+
+                case DuelEventType.StrikeReflected:
+                    StrikeFrame(view, enemy, e.Side);
+                    SpawnRing(GuardPoint(e.Side), accent, 1f);
+                    if (view != null)
+                    {
+                        Vector2 from = GuardPoint(e.Side), to = EnemyCentre(view);
+                        SpawnStreak(from, to, Mathf.Atan2(to.y - from.y, to.x - from.x) * Mathf.Rad2Deg,
+                                    CounterStreakScale, accent, StreakLife);
+                        view.Flinch(HitWeightSpell, 1f);
+                        _enemyGhostHold = GhostDelaySeconds;
+                    }
+                    Shake(ShakeSmall, e.Side);
                     break;
 
                 case DuelEventType.StrikeHitPlayer:
                 {
-                    view?.Lunge();
+                    // A claw mark across the screen from the side the blow came from.
+                    StrikeFrame(view, enemy, e.Side);
                     BackdropFlash(Ui.Blood, FlashHitSeconds);
                     Shake(ShakeHitPlayer, e.Side);
                     _hurt[(int)e.Side] = 1f;
                     _ghostHold = GhostDelaySeconds;
+                    Vector2 at = SidePoint(e.Side);
+                    float dir = e.Side == StrikeSide.Right ? -1f : e.Side == StrikeSide.Left ? 1f : 0f;
+                    if (dir == 0f)
+                        SpawnStreak(at + new Vector2(0f, StreakTravel), at - new Vector2(0f, StreakTravel),
+                                    VerticalDegrees, ClawStreakScale, Ui.Blood, StreakLife);
+                    else
+                        SpawnStreak(at - new Vector2(dir * StreakTravel, -StreakTravel * StreakDrop),
+                                    at + new Vector2(dir * StreakTravel, -StreakTravel * StreakDrop),
+                                    -dir * StreakTiltDegrees, ClawStreakScale, Ui.Blood, StreakLife);
                     break;
                 }
 
+                case DuelEventType.StrikeInterrupted:
+                    view?.Interrupted();
+                    break;
+
                 case DuelEventType.PlayerJabHit:
+                    PlayerHit(view, HitWeightJab, Ui.Bone, 0f, HitStopLight, null);
+                    break;
+
                 case DuelEventType.PlayerSlashHit:
-                    PlayerHit(view, HitWeightLight, Ui.Bone, 0f, HitStopLight);
+                {
+                    var direction = (SlashDirection)e.Detail;
+                    if (_rendPending)
+                    {
+                        // The third slash of the rhythm tears through: a crossing cut and white-hot sparks.
+                        PlayerHit(view, HitWeightRend, HotWhite, ShakeHeavy, HitStopPattern, direction);
+                        if (view != null) SpawnSlash(EnemyCentre(view), Mirror(direction), HitWeightRend, HotWhite);
+                    }
+                    else if (_readPending)
+                    {
+                        // A repeated slash the enemy saw coming: a dull, glancing cut.
+                        PlayerHit(view, HitWeightRead, DullSpark, 0f, HitStopLight, direction);
+                    }
+                    else
+                    {
+                        PlayerHit(view, HitWeightSlash, Ui.Bone, 0f, HitStopLight, direction);
+                    }
+                    _rendPending = _readPending = false;
                     break;
+                }
+
                 case DuelEventType.PlayerHeavyHit:
-                    PlayerHit(view, HitWeightHeavy, Ui.Bone, ShakeHeavy, HitStopHeavy);
+                    PlayerHit(view, HitWeightHeavy, Ui.Bone, ShakeHeavy, HitStopHeavy, null);
+                    if (view != null)
+                    {
+                        Vector2 c = EnemyCentre(view);
+                        SpawnSlash(c, SlashDirection.Right, HitWeightHeavy, Ui.Bone);
+                        SpawnSlash(c, SlashDirection.Left, HitWeightHeavy, Ui.Bone);
+                    }
                     break;
+
+                case DuelEventType.AttackDeflected:
+                {
+                    // The guard holds: dull sparks, the enemy braces, no flinch. During a wind-up a
+                    // slash is usually a parry attempt, so the clank stays small.
+                    if (view == null) break;
+                    var kind = (PlayerAttack)e.Detail;
+                    bool windup = enemy != null && enemy.State == EnemyState.Telegraph;
+                    float weight = kind == PlayerAttack.Heavy ? ClankHeavy : windup ? ClankWindup : ClankGuard;
+                    Vector2 c = EnemyCentre(view);
+                    view.Clank(weight);
+                    if (kind == PlayerAttack.Slash)
+                        SpawnSlash(c, _lastSlash, HitWeightRead, Ui.WithAlpha(DullSpark, weight));
+                    Burst(c, DullSpark, Mathf.RoundToInt(SparksDeflect * weight), BurstDeflect);
+                    if (!windup) Shake(ShakeDeflect * weight, StrikeSide.Center);
+                    break;
+                }
+
+                case DuelEventType.PatternTriggered:
+                    ShowPattern((ComboPattern)e.Detail, view);
+                    break;
+
+                case DuelEventType.SpellCast:
+                {
+                    bool ultimate = e.Flag;
+                    _controls.Cast(e.Detail);
+                    Vector2 hands = PlayerPoint();
+                    SpawnRing(hands, accent, ultimate ? RingUltimateScale : 1f);
+                    Embers(hands, accent, EmbersSpell);
+                    BackdropFlash(accent, ultimate ? FlashUltimateSeconds : FlashSpellSeconds);
+                    if (ultimate)
+                    {
+                        _hitStop = Mathf.Max(_hitStop, HitStopUltimate);
+                        Shake(ShakePhase, StrikeSide.Center);
+                    }
+                    break;
+                }
+
                 case DuelEventType.PlayerSpellHit:
-                    PlayerHit(view, HitWeightAbility, accent, ShakeAbility, HitStopAbility);
-                    BackdropFlash(accent, FlashAbilitySeconds);
+                    PlayerHit(view, HitWeightSpell, accent, ShakeSpell, HitStopSpell, null);
+                    if (view != null) SpawnRing(EnemyCentre(view), accent, 1f);
+                    break;
+
+                case DuelEventType.PlayerHealed:
+                    _healGlow = 1f;
                     break;
 
                 case DuelEventType.PlayerDodged:
@@ -632,12 +861,25 @@ namespace Fenrir.Presentation
                     break;
                 }
 
+                case DuelEventType.OpeningStarted:
+                    view?.OpenFlare();
+                    if (e.Enemy == _engine.FrontIndex)
+                    {
+                        _openingTotal = e.Amount;
+                        _openingFlash = 1f;
+                    }
+                    break;
+
+                case DuelEventType.OpeningEnded:
+                    if (e.Enemy == _engine.FrontIndex) _rendPending = _readPending = false;
+                    break;
+
                 case DuelEventType.EnemyStaggered:
                     Shake(ShakeSmall, StrikeSide.Center);
                     break;
 
                 case DuelEventType.EnemyStunned:
-                    view?.Flash(HitWeightLight);
+                    view?.Flash(HitWeightSlash);
                     break;
 
                 case DuelEventType.EnemyDied:
@@ -674,24 +916,105 @@ namespace Fenrir.Presentation
             }
         }
 
-        private void PlayerHit(DuelEnemyView view, float weight, Color colour, float shake, float hitStop)
+        /// <summary>
+        /// A pattern shows only its effect, never a name. Rend and Read change the hit that follows
+        /// this event; Feint feeds the energy bar; Cleave holds the opening bar open.
+        /// </summary>
+        private void ShowPattern(ComboPattern pattern, DuelEnemyView view)
+        {
+            switch (pattern)
+            {
+                case ComboPattern.Rend:
+                    _rendPending = true;
+                    _hitStop = Mathf.Max(_hitStop, HitStopPattern);
+                    break;
+
+                case ComboPattern.Read:
+                    _readPending = true;
+                    break;
+
+                case ComboPattern.Feint:
+                    _energyFlash = 1f;
+                    Burst(EnergyPoint(), App.Accent, SparksFeint, BurstFeint);
+                    break;
+
+                case ComboPattern.Cleave:
+                    _openingFlash = 1f;
+                    view?.OpenFlare();
+                    if (view != null)
+                    {
+                        Vector2 c = EnemyCentre(view);
+                        SpawnStreak(c + new Vector2(0f, StreakTravel * 2f), c - new Vector2(0f, StreakTravel * 2f),
+                                    VerticalDegrees, CounterStreakScale, HotWhite, StreakLife);
+                    }
+                    break;
+            }
+        }
+
+        private void StrikeFrame(DuelEnemyView view, DuelEnemy enemy, StrikeSide side)
+            => view?.StrikeLanded(side, enemy != null && enemy.CurrentStrike.Unblockable);
+
+        private void PlayerHit(DuelEnemyView view, float weight, Color colour, float shake, float hitStop,
+                               SlashDirection? direction)
         {
             if (view == null) return;
 
-            // Alternate slash direction so repeated strikes do not look identical.
-            float dir = (_nextStreak & 1) == 0 ? 1f : -1f;
-            view.Flinch(weight, dir);
             Vector2 c = EnemyCentre(view);
-            Vector2 travel = new Vector2(StreakTravel * dir, -StreakTravel * StreakDrop);
-            SpawnStreak(c - travel, c + travel, -dir * StreakTiltDegrees, weight, colour, StreakLife);
-            if (weight > HitWeightHeavy)
-                SpawnStreak(c - new Vector2(-travel.x, travel.y), c + new Vector2(-travel.x, travel.y),
-                            dir * StreakTiltDegrees, weight, colour, StreakLife);
-            Burst(c, colour, SparksHitBase + Mathf.RoundToInt(SparksHitPerWeight * weight), weight);
+            if (direction.HasValue)
+            {
+                SpawnSlash(c, direction.Value, weight, colour);
+                view.Flinch(weight, SlashSign(direction.Value));
+            }
+            else
+            {
+                // Jabs, heavies and spells: a short thrust, leaning alternately so repeats do not look identical.
+                float dir = (_nextStreak & 1) == 0 ? 1f : -1f;
+                view.Flinch(weight, dir);
+                float degrees = VerticalDegrees + dir * JabLeanDegrees;
+                float radians = degrees * Mathf.Deg2Rad;
+                Vector2 travel = new Vector2(Mathf.Cos(radians), Mathf.Sin(radians)) * (StreakTravel * JabStreakScale);
+                SpawnStreak(c - travel, c + travel, degrees, Mathf.Max(JabStreakScale, weight), colour, StreakLife);
+            }
+            Burst(c, colour, SparksHitBase + Mathf.RoundToInt(SparksHitPerWeight * weight), Mathf.Max(weight, HitWeightSlash));
             if (shake > 0f) Shake(shake, StrikeSide.Center);
             _hitStop = Mathf.Max(_hitStop, hitStop);
             _enemyGhostHold = GhostDelaySeconds;
         }
+
+        /// <summary>A cut through <paramref name="at"/> travelling the way the finger moved.</summary>
+        private void SpawnSlash(Vector2 at, SlashDirection direction, float scale, Color colour)
+        {
+            switch (direction)
+            {
+                case SlashDirection.Left:
+                case SlashDirection.Right:
+                {
+                    float dir = direction == SlashDirection.Right ? 1f : -1f;
+                    Vector2 travel = new Vector2(StreakTravel * dir, -StreakTravel * StreakDrop);
+                    SpawnStreak(at - travel, at + travel, -dir * StreakTiltDegrees, scale, colour, StreakLife);
+                    break;
+                }
+                case SlashDirection.Up:
+                    SpawnStreak(at - new Vector2(0f, StreakTravel), at + new Vector2(0f, StreakTravel),
+                                VerticalDegrees, scale, colour, StreakLife);
+                    break;
+                default:
+                    SpawnStreak(at + new Vector2(0f, StreakTravel), at - new Vector2(0f, StreakTravel),
+                                VerticalDegrees, scale, colour, StreakLife);
+                    break;
+            }
+        }
+
+        private static SlashDirection Mirror(SlashDirection direction) => direction switch
+        {
+            SlashDirection.Left  => SlashDirection.Right,
+            SlashDirection.Right => SlashDirection.Left,
+            SlashDirection.Up    => SlashDirection.Down,
+            _                    => SlashDirection.Up,
+        };
+
+        private static float SlashSign(SlashDirection direction)
+            => direction == SlashDirection.Left ? -1f : direction == SlashDirection.Right ? 1f : 0f;
 
         private void BackdropFlash(Color colour, float seconds) => App.Backdrop?.Flash(colour, seconds);
 
@@ -720,7 +1043,16 @@ namespace Fenrir.Presentation
 
             DrawFx(frame);
             DrawPlayerFeedback(frame);
+            DrawOpening(frame);
             DrawHud(frame);
+            _controls.Draw(_engine, _clock, frame, App.Accent, UnblockableWindup());
+        }
+
+        private bool UnblockableWindup()
+        {
+            foreach (DuelEnemy enemy in _engine.Enemies)
+                if (enemy.State == EnemyState.Telegraph && enemy.CurrentStrike.Unblockable) return true;
+            return false;
         }
 
         private void UpdateRanks()
@@ -759,10 +1091,8 @@ namespace Fenrir.Presentation
             float guardTarget = _engine.IsBlocking ? 1f : 0f;
             _guardLevel += (guardTarget - _guardLevel) * (1f - Mathf.Exp(-GuardRate * frame));
             _guardFlash *= Mathf.Exp(-GuardFlashDecay * frame);
-            _guard.color = Ui.WithAlpha(accent, Mathf.Clamp01(_guardLevel * GuardAlpha + _guardFlash * _guardLevel));
-
-            _counterLevel = Mathf.Max(0f, _counterLevel - CounterDecay * frame);
-            _counter.color = Ui.WithAlpha(accent, _counterLevel * CounterAlpha);
+            _guard.color = Ui.WithAlpha(Color.Lerp(accent, HotWhite, _guardFlash),
+                                        Mathf.Clamp01(_guardLevel * GuardAlpha + _guardFlash * _guardLevel));
 
             for (int i = 0; i < _hurtEdges.Length; i++)
             {
@@ -788,26 +1118,47 @@ namespace Fenrir.Presentation
             }
         }
 
+        /// <summary>
+        /// While the front enemy is open, a pale bar under it shrinks toward its centre as the
+        /// opening runs out, turning ember near the end. Hidden while it guards.
+        /// </summary>
+        private void DrawOpening(float frame)
+        {
+            DuelEnemy front = _engine.Front;
+            bool open = front != null && front.IsOpen;
+            float left = open ? front.OpeningTimeLeft : 0f;
+            if (left > _openingTotal) _openingTotal = left;   // a pattern can lengthen it without a new event
+            float fraction = open && _openingTotal > 0f ? Mathf.Clamp01(left / _openingTotal) : 0f;
+
+            _openingAlpha = Mathf.MoveTowards(_openingAlpha, open ? 1f : 0f, OpeningFadeRate * frame);
+            _openingFlash *= Mathf.Exp(-OpeningFlashDecay * frame);
+
+            Color fill = fraction > OpeningWarnFraction ? Ui.Bone : Ui.Ember;
+            fill = Color.Lerp(fill, HotWhite, _openingFlash);
+            _openingFill.rectTransform.localScale = new Vector3(fraction, 1f, 1f);
+            _openingFill.color = Ui.WithAlpha(fill, _openingAlpha);
+            _openingTrack.color = Ui.WithAlpha(Ui.Ash, OpeningTrackAlpha * _openingAlpha);
+        }
+
         private void DrawHud(float frame)
         {
             Color accent = App.Accent;
 
             float hp = _engine.PlayerHp / _engine.PlayerMaxHp;
             _health.fillAmount = hp;
+            _healGlow *= Mathf.Exp(-HealGlowDecay * frame);
+            _health.color = Color.Lerp(Ui.WithAlpha(Ui.Bone, HealthFillAlpha), HotWhite, _healGlow);
             _ghostHold -= frame;
             if (_ghostHold <= 0f) _ghostHp = Mathf.MoveTowards(_ghostHp, _engine.PlayerHp, GhostDrainRate * _engine.PlayerMaxHp * frame);
             if (_ghostHp < _engine.PlayerHp) _ghostHp = _engine.PlayerHp;
             _healthGhost.fillAmount = _ghostHp / _engine.PlayerMaxHp;
 
-            bool ready = _engine.CanCastSpell(0);
             _energy.fillAmount = _engine.Energy / GameConfig.EnergyMax;
-            _energy.color = ready ? accent : Ui.WithAlpha(Ui.Bone, EnergyIdleAlpha);
+            _energyFlash *= Mathf.Exp(-EnergyFlashDecay * frame);
+            Color energy = AnySpellReady() ? accent : Ui.WithAlpha(Ui.Bone, EnergyIdleAlpha);
+            _energy.color = Color.Lerp(energy, HotWhite, _energyFlash);
 
-            float pulse = ready ? 1f - AbilityPulse + AbilityPulse * Mathf.Sin(_clock * AbilityPulseRate) : 1f;
-            _ability.color = ready ? Ui.WithAlpha(accent, AbilityReadyAlpha * pulse) : Ui.WithAlpha(Ui.Ash, AbilityIdleAlpha);
-            _abilityIcon.color = ready ? Ui.WithAlpha(Ui.Bone, pulse) : Ui.WithAlpha(Ui.Ash, AbilityIconIdleAlpha);
-            _abilityDeny *= Mathf.Exp(-AbilityDenyDecay * frame);
-            _abilityRect.anchoredPosition = new Vector2(Mathf.Sin(_clock * AbilityDenyRate) * AbilityDenyShake * _abilityDeny, 0f);
+            DrawStatus();
 
             DuelEnemy front = _engine.Front;
             if (front != null)
@@ -839,6 +1190,41 @@ namespace Fenrir.Presentation
             }
         }
 
+        private bool AnySpellReady()
+        {
+            for (int i = 0; i < DuelControls.SpellSlots; i++)
+                if (_engine.CanCastSpell(i)) return true;
+            return _engine.CanCastUltimate;
+        }
+
+        /// <summary>Lasting spell effects in a short line under the energy bar; rebuilt only when they change.</summary>
+        private void DrawStatus()
+        {
+            int shield  = Mathf.Min(_engine.ShieldHitsLeft, 9);
+            int reflect = Mathf.Min(_engine.ReflectHitsLeft, 9);
+            int empower = Mathf.Min(_engine.EmpoweredSlashesLeft, 9);
+            int key = shield + reflect * 10 + empower * 100
+                    + (_engine.IsHasted ? 1000 : 0) + (_engine.IsEvading ? 2000 : 0)
+                    + (_engine.NextOpeningExtended ? 4000 : 0);
+            if (key == _shownStatus) return;
+            _shownStatus = key;
+
+            _statusText.Clear();
+            if (shield  > 0) Status("Shielded ×").Append(shield);
+            if (reflect > 0) Status("Reflecting ×").Append(reflect);
+            if (empower > 0) Status("Empowered ×").Append(empower);
+            if (_engine.IsHasted)            Status("Quickened");
+            if (_engine.IsEvading)           Status("Evading");
+            if (_engine.NextOpeningExtended) Status("Next opening longer");
+            _status.text = _statusText.ToString();
+        }
+
+        private StringBuilder Status(string text)
+        {
+            if (_statusText.Length > 0) _statusText.Append("  ·  ");
+            return _statusText.Append(text);
+        }
+
         private void RefreshFrontHud()
         {
             DuelEnemy front = _engine.Front;
@@ -850,6 +1236,7 @@ namespace Fenrir.Presentation
             _enemyGhostHold = 0f;
             _armourShown = front.ArmourActive;
             _armourLabel.gameObject.SetActive(_armourShown);
+            _openingTotal = front.OpeningTimeLeft;
 
             EnemyPhase[] phases = front.Definition.Phases;
             int mark = 0;
@@ -886,7 +1273,7 @@ namespace Fenrir.Presentation
                 s.Rect.anchoredPosition = s.Position;
                 float size = s.Size * (1f - t * SparkShrink);
                 s.Rect.sizeDelta = new Vector2(size, size);
-                s.Image.color = Ui.WithAlpha(s.Colour, 1f - t);
+                s.Image.color = Ui.WithAlpha(s.Colour, s.Colour.a * (1f - t));
             }
 
             for (int i = 0; i < _streaks.Length; i++)
@@ -902,6 +1289,19 @@ namespace Fenrir.Presentation
                 s.Rect.localScale = new Vector3(width * s.Scale, s.Scale * (1f - t * StreakThinning), 1f);
                 s.Image.color = Ui.WithAlpha(s.Colour, s.Colour.a * (1f - Fx.EaseIn(t)));
             }
+
+            for (int i = 0; i < _rings.Length; i++)
+            {
+                Ring r = _rings[i];
+                if (!r.Live) continue;
+                r.Age += frame;
+                if (r.Age >= r.Life) { r.Live = false; r.Image.gameObject.SetActive(false); continue; }
+
+                float t = r.Age / r.Life;
+                float size = Mathf.Lerp(RingStartSize, RingEndSize, Fx.EaseOut(t)) * r.Scale;
+                r.Rect.sizeDelta = new Vector2(size, size);
+                r.Image.color = Ui.WithAlpha(r.Colour, r.Colour.a * (1f - Fx.EaseIn(t)));
+            }
         }
 
         private void SpawnStreak(Vector2 from, Vector2 to, float degrees, float scale, Color colour, float life)
@@ -915,6 +1315,17 @@ namespace Fenrir.Presentation
             s.Rect.SetAsLastSibling();
         }
 
+        private void SpawnRing(Vector2 at, Color colour, float scale)
+        {
+            Ring r = _rings[_nextRing];
+            _nextRing = (_nextRing + 1) % _rings.Length;
+            r.Age = 0f; r.Life = RingLife; r.Scale = scale; r.Colour = colour; r.Live = true;
+            r.Rect.anchoredPosition = at;
+            r.Rect.sizeDelta = new Vector2(RingStartSize * scale, RingStartSize * scale);
+            r.Image.color = colour;
+            r.Image.gameObject.SetActive(true);
+        }
+
         private void Burst(Vector2 at, Color colour, int count, float strength)
         {
             for (int i = 0; i < count; i++)
@@ -926,7 +1337,7 @@ namespace Fenrir.Presentation
             }
         }
 
-        /// <summary>Slow rising embers: an enemy dissolving or a boss flaring.</summary>
+        /// <summary>Slow rising embers: an enemy dissolving, a boss flaring, a spell leaving the hands.</summary>
         private void Embers(Vector2 at, Color colour, int count)
         {
             for (int i = 0; i < count; i++)
@@ -961,25 +1372,31 @@ namespace Fenrir.Presentation
 
         private Vector2 LayerSize()
         {
-            Rect rect = _stage.rect;
+            UnityEngine.Rect rect = _stage.rect;
             return new Vector2(rect.width, rect.height);
+        }
+
+        private Vector2 ScreenPoint(float x, float y)
+        {
+            Vector2 size = LayerSize();
+            return new Vector2((x - 0.5f) * size.x, (y - 0.5f) * size.y);
         }
 
         private Vector2 EnemyCentre(DuelEnemyView view)
             => view.Centre(LayerSize().y) + _enemyLayer.anchoredPosition;
 
         private Vector2 SidePoint(StrikeSide side)
-        {
-            Vector2 size = LayerSize();
-            float x = side == StrikeSide.Left ? SideX : side == StrikeSide.Right ? 1f - SideX : 0.5f;
-            return new Vector2((x - 0.5f) * size.x, (StrikeY - 0.5f) * size.y);
-        }
+            => ScreenPoint(side == StrikeSide.Left ? SideX : side == StrikeSide.Right ? 1f - SideX : 0.5f, StrikeY);
 
         private Vector2 GuardPoint(StrikeSide side)
         {
             Vector2 point = SidePoint(side);
-            point.y = (GuardSparkY - 0.5f) * LayerSize().y;
+            point.y = ScreenPoint(0.5f, GuardSparkY).y;
             return point;
         }
+
+        private Vector2 PlayerPoint() => ScreenPoint(0.5f, PlayerY);
+
+        private Vector2 EnergyPoint() => ScreenPoint(EnergyAnchors.center.x, EnergyAnchors.center.y);
     }
 }

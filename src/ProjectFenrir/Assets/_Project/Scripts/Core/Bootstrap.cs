@@ -26,6 +26,7 @@ namespace Fenrir.Core
         private const string TraitWeightsFile      = "TraitWeights.json";
         private const string EvolutionSignaturesFile = "EvolutionSignatures.json";
         private const string EnemyDefinitionsFile  = "EnemyDefinitions.json";
+        private const string SpellsFile            = "Spells.json";
 
         private async void Start()
         {
@@ -52,14 +53,18 @@ namespace Fenrir.Core
             EvolutionSignaturesConfig signatures = LoadConfig(EvolutionSignaturesFile, ConfigLoader.ParseEvolutionSignatures)
                                                    ?? new EvolutionSignaturesConfig();
             EnemyRoster roster = LoadConfig(EnemyDefinitionsFile, EnemyRoster.Parse) ?? new EnemyRoster();
+            // Without spells a duel is still playable, so an empty book is a safe fallback.
+            SpellBook spells = LoadConfig(SpellsFile, SpellBook.Parse) ?? new SpellBook();
 
             ServiceLocator.Register<TraitWeightsConfig>(weights);
             ServiceLocator.Register<IEvolutionChecker>(new EvolutionChecker(signatures));
             ServiceLocator.Register<EnemyRoster>(roster);
+            ServiceLocator.Register<SpellBook>(spells);
             ServiceLocator.Register<EventLogger>(new EventLogger(verbose: Debug.isDebugBuild));
 
             Debug.Log($"[Bootstrap] Services registered: {weights.Weights.Count} weighted events, "
-                    + $"{signatures.Signatures.Count} forms, {roster.Count} enemies.");
+                    + $"{signatures.Signatures.Count} forms, {roster.Count} enemies, "
+                    + $"{spells.SpellCount} spells and {spells.UltimateCount} ultimates.");
         }
 
         // ── Save loading ──────────────────────────────────────────────────────

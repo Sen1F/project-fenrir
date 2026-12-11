@@ -6,8 +6,10 @@ namespace Fenrir.Presentation
 {
     /// <summary>
     /// One duel enemy on screen: its silhouette, where it stands in the pack, and the cue that
-    /// shows which side its next strike comes from. Reads engine state every frame and layers
-    /// short decaying impulses (flinch, recoil, lunge, pulse) on top for hits the state cannot show.
+    /// shows which side its next strike comes from. The frame follows the engine state: idle while
+    /// guarding, a wind-up and strike per side, a recovery, a stagger. Guarding is drawn dim;
+    /// open is drawn bright and pale. Short decaying impulses (flinch, recoil, lunge, pulse,
+    /// clank) are layered on top for moments the state cannot show.
     /// </summary>
     internal sealed class DuelEnemyView
     {
@@ -30,27 +32,32 @@ namespace Fenrir.Presentation
         // ── Telegraph ─────────────────────────────────────────────────────────
         private const float RearShrink       = 0.07f;
         private const float RearLift         = 38f;
-        private const float RearTiltDegrees  = 7f;
         private const float RearShift        = 55f;
-        private const float TelegraphGlow    = 1.4f;
+        private const float TelegraphGlow    = 1.0f;
         private const float UnblockableGlow  = 2.4f;
         private const float TrembleFrom      = 0.75f;
         private const float TrembleRate      = 70f;
         private const float TrembleAmplitude = 7f;
-        private const float AttackPoseFrom   = 0.72f;   // of the wind-up; earlier would give the strike away too soon
-        private const float AttackPoseHold   = 0.25f;   // lunge impulse level above which the pose stays
-        private const string AttackSuffix    = "_attack";
+        private const float StrikeHoldSeconds = 0.16f;  // strike frame after an impact, before the state's frame returns
+        private const float ChainHoldSeconds  = 0.06f;  // shorter when the next strike of a chain winds up at once
         private const string BodySuffix      = "_body";
 
+        // ── Guard and opening ─────────────────────────────────────────────────
+        private const float GuardGlow       = 0.5f;     // dim while guarding: attacks will be deflected
+        private const float OpenGlow        = 2.4f;     // bright, with a wide halo, while attacks land
+        private const float OpenTint        = 0.6f;     // glow pales toward bone while open
+        private const float OpenFlareGlow   = 2f;
+        private const float OpenFlareDecay  = 5f;
+        private const float ClankGlow       = 1.2f;
+        private const float ClankShrink     = 0.035f;
+        private const float ClankDecay      = 10f;
         // ── Hit states ────────────────────────────────────────────────────────
         private const float WobbleRate      = 15f;
         private const float WobbleDegrees   = 6f;
         private const float WobbleShift     = 14f;
-        private const float StaggerGlow     = 0.7f;
         private const float SlumpDrop       = 45f;
         private const float SlumpSquash     = 0.93f;
         private const float SlumpTiltDegrees = 4f;
-        private const float StunGlow        = 0.35f;
         private const float StunFlickerRate = 22f;
 
         // ── Impulses (set by events, decay exponentially) ─────────────────────
@@ -93,7 +100,7 @@ namespace Fenrir.Presentation
         private const float UnblockableCueScale = 1.45f;
         private const float UnblockablePulseRate = 14f;
         private const float UnblockablePulseDepth = 0.2f;
-        private const float StunFlickerDepth   = 0.25f;
+        private const float StunFlickerDepth   = 0.15f;
         private const float WobbleSwayRatio    = 0.5f;
         private const float EdgeOutside        = 0.12f;   // side cue glow sits partly off-screen
         private const float EdgeInside         = 0.13f;
@@ -121,13 +128,27 @@ namespace Fenrir.Presentation
         private readonly Image _streak;
         private readonly Image _orb;
 
+        private enum Pose
+        {
+            Idle, WindupLeft, WindupCenter, WindupRight, StrikeLeft, StrikeCenter, StrikeRight,
+            Recover, Stagger, WindupPlunge, StrikePlunge,
+        }
+
+        // Frame suffix per pose; side is where the blow comes from as the player sees it.
+        private static readonly string[] PoseSuffix =
+        {
+            "", "_windup_left", "_windup_center", "_windup_right", "_strike_left", "_strike_center", "_strike_right",
+            "_recover", "_stagger", "_windup_plunge", "_strike_plunge",
+        };
+
         private DuelEnemy _enemy;
-        private string _idleArt;
-        private string _attackArt;     // null when this enemy has no attack image
-        private bool   _attackPose;
+        private readonly string[] _frames = new string[PoseSuffix.Length];
+        private Pose  _pose;
+        private Pose  _strikePose;
+        private float _strikeHold;
         private float _seed;
         private float _x, _y, _scale = 1f, _presence = 1f;
-        private float _flinch, _flinchDir, _recoil, _lunge, _pulse, _flash;
+        private float _flinch, _flinchDir, _recoil, _lunge, _pulse, _flash, _openFlare, _clank;
         private float _deathAge = -1f;
 
         private float _cueAlpha;
@@ -167,16 +188,21 @@ namespace Fenrir.Presentation
 
             float size = enemy.Definition.IsBoss ? BossSize : FrontSize;
             Root.sizeDelta = new Vector2(size, size);
-            _idleArt    = enemy.Definition.Id;
-            _attackArt  = Art.Has(_idleArt + AttackSuffix + BodySuffix) ? _idleArt + AttackSuffix : null;
-            _attackPose = false;
-            _art.SetArt(_idleArt);
+            // Resolve every frame once; a missing one falls back to idle, a missing plunge to centre.
+            string id = enemy.Definition.Id;
+            for (int i = 0; i < PoseSuffix.Length; i++)
+                _frames[i] = Art.Has(id + PoseSuffix[i] + BodySuffix) ? id + PoseSuffix[i] : id;
+            if (_frames[(int)Pose.WindupPlunge] == id) _frames[(int)Pose.WindupPlunge] = _frames[(int)Pose.WindupCenter];
+            if (_frames[(int)Pose.StrikePlunge] == id) _frames[(int)Pose.StrikePlunge] = _frames[(int)Pose.StrikeCenter];
+            _pose = Pose.Idle;
+            _strikeHold = 0f;
+            _art.SetArt(_frames[(int)Pose.Idle]);
             _art.SetAccent(Ui.Ember);
-            _art.SetGlowLevel(1f);
+            _art.SetGlowLevel(GuardGlow);
             _art.SetBodyColour(Ui.Ink);
 
             TargetFor(rank, layerWidth, layerHeight, out _x, out _y, out _scale, out _presence);
-            _flinch = _recoil = _lunge = _pulse = _flash = 0f;
+            _flinch = _recoil = _lunge = _pulse = _flash = _openFlare = _clank = 0f;
             _deathAge = -1f;
             _cueAlpha = 0f;
             _cueProgress = 0f;
@@ -205,6 +231,8 @@ namespace Fenrir.Presentation
             _cueSide        = side;
             _cueUnblockable = unblockable;
             _cueProjectile  = projectile;
+            // The impact that ended the last strike raised its event first; let the new side show quickly.
+            _strikeHold = Mathf.Min(_strikeHold, ChainHoldSeconds);
             LayoutCue(side, unblockable);
             _cue.gameObject.SetActive(true);
         }
@@ -220,6 +248,29 @@ namespace Fenrir.Presentation
         {
             _recoil = 1f;
             _flash  = 1f;
+        }
+
+        /// <summary>The strike landed or was answered: show the strike frame briefly and lunge.</summary>
+        public void StrikeLanded(StrikeSide side, bool plunge)
+        {
+            _strikePose = plunge ? Pose.StrikePlunge
+                        : side == StrikeSide.Left  ? Pose.StrikeLeft
+                        : side == StrikeSide.Right ? Pose.StrikeRight
+                        : Pose.StrikeCenter;
+            _strikeHold = StrikeHoldSeconds;
+            _lunge = 1f;
+        }
+
+        /// <summary>The player's attack hit the guard: a dull flare and a brace, no flinch.</summary>
+        public void Clank(float weight) => _clank = Mathf.Max(_clank, weight);
+
+        public void OpenFlare() => _openFlare = 1f;
+
+        /// <summary>The wind-up was cancelled by a spell: drop the cue at once.</summary>
+        public void Interrupted()
+        {
+            _cueAlpha = 0f;
+            _recoil = Mathf.Max(_recoil, 0.5f);
         }
 
         public void Lunge() => _lunge = 1f;
@@ -246,13 +297,14 @@ namespace Fenrir.Presentation
             float sx = 1f, sy = 1f + breath * BreathScale;
             float ox = 0f, oy = breath * BreathBob;
             float rot = 0f;
-            float glow = 1f;
+            float glow = GuardGlow;
             Color accent = HeatColour();
 
             switch (_enemy.State)
             {
                 case EnemyState.Telegraph:
                 {
+                    // The frame carries the side; the body only rears toward it and trembles at the top.
                     float p    = _enemy.TelegraphProgress;
                     float rear = Fx.EaseOut(p);
                     float sign = SideSign(_enemy.CurrentStrike.Side);
@@ -260,7 +312,6 @@ namespace Fenrir.Presentation
                     sy  *= 1f - RearShrink * rear;
                     oy  += RearLift * rear;
                     ox  += sign * RearShift * rear;
-                    rot += sign * RearTiltDegrees * rear;
                     if (p > TrembleFrom)
                         ox += Mathf.Sin(clock * TrembleRate) * TrembleAmplitude * (p - TrembleFrom) / (1f - TrembleFrom);
 
@@ -275,27 +326,35 @@ namespace Fenrir.Presentation
                     }
                     break;
                 }
+                case EnemyState.Recover:
+                    glow   = OpenGlow;
+                    accent = Color.Lerp(accent, Ui.Bone, OpenTint);
+                    break;
+
                 case EnemyState.Staggered:
-                    rot  += Mathf.Sin(clock * WobbleRate) * WobbleDegrees;
-                    ox   += Mathf.Sin(clock * WobbleRate * WobbleSwayRatio) * WobbleShift;
-                    glow *= StaggerGlow;
+                    rot   += Mathf.Sin(clock * WobbleRate) * WobbleDegrees;
+                    ox    += Mathf.Sin(clock * WobbleRate * WobbleSwayRatio) * WobbleShift;
+                    glow   = OpenGlow;
+                    accent = Color.Lerp(accent, Ui.Bone, OpenTint);
                     break;
 
                 case EnemyState.Stunned:
-                    oy   -= SlumpDrop;
-                    sy   *= SlumpSquash;
-                    rot  += SlumpTiltDegrees;
-                    glow *= StunGlow * (1f - StunFlickerDepth + StunFlickerDepth * Mathf.Sin(clock * StunFlickerRate));
+                    oy    -= SlumpDrop;
+                    sy    *= SlumpSquash;
+                    rot   += SlumpTiltDegrees;
+                    glow   = OpenGlow * (1f - StunFlickerDepth + StunFlickerDepth * Mathf.Sin(clock * StunFlickerRate));
+                    accent = Color.Lerp(accent, Ui.Bone, OpenTint);
                     break;
             }
 
-            float impulse = 1f - _flinch * FlinchShrink - _recoil * RecoilShrink + _lunge * LungeGrow + _pulse * PulseGrow;
+            float impulse = 1f - _flinch * FlinchShrink - _recoil * RecoilShrink + _lunge * LungeGrow + _pulse * PulseGrow
+                          - _clank * ClankShrink;
             sx  *= impulse;
             sy  *= impulse;
             ox  += _flinchDir * _flinch * FlinchShift;
             oy  += _recoil * RecoilLift - _lunge * LungeDrop;
             rot += _flinchDir * _flinch * FlinchTilt;
-            glow += _flash * FlashGlow + _pulse * PulseGlow;
+            glow += _flash * FlashGlow + _pulse * PulseGlow + _openFlare * OpenFlareGlow + _clank * ClankGlow;
 
             float decayFlinch = Mathf.Exp(-FlinchDecay * dt);
             _flinch *= decayFlinch;
@@ -303,6 +362,9 @@ namespace Fenrir.Presentation
             _lunge  *= Mathf.Exp(-LungeDecay * dt);
             _pulse  *= Mathf.Exp(-PulseDecay * dt);
             _flash  *= Mathf.Exp(-FlashDecay * dt);
+            _openFlare *= Mathf.Exp(-OpenFlareDecay * dt);
+            _clank  *= Mathf.Exp(-ClankDecay * dt);
+            _strikeHold -= dt;
 
             float alpha = Mathf.Lerp(BackAlpha, 1f, _presence);
             glow *= Mathf.Lerp(BackGlow, 1f, _presence);
@@ -324,20 +386,38 @@ namespace Fenrir.Presentation
             Root.localEulerAngles = new Vector3(0f, 0f, rot);
             _group.alpha = alpha;
 
-            bool attacking = _lunge > AttackPoseHold
-                          || (_enemy.State == EnemyState.Telegraph && _enemy.TelegraphProgress >= AttackPoseFrom);
-            if (_attackArt != null && attacking != _attackPose)
+            Pose pose = PoseFor();
+            if (pose != _pose)
             {
-                _attackPose = attacking;
-                _art.SetArt(attacking ? _attackArt : _idleArt);
+                _pose = pose;
+                _art.SetArt(_frames[(int)pose]);
             }
 
             Color body = _enemy.ArmourActive ? ArmouredBody : Ui.Ink;
-            _art.SetBodyColour(Color.Lerp(body, HitBody, Mathf.Clamp01(_flash)));
+            _art.SetBodyColour(Color.Lerp(body, HitBody, Mathf.Clamp01(_flash + _clank)));
             _art.SetAccent(accent);
             _art.SetGlowLevel(glow);
 
             DrawCue(dt, clock);
+        }
+
+        private Pose PoseFor()
+        {
+            if (_deathAge >= 0f) return _pose;     // dies in whatever frame it was in
+            if (_strikeHold > 0f) return _strikePose;
+
+            switch (_enemy.State)
+            {
+                case EnemyState.Telegraph:
+                    if (_enemy.CurrentStrike.Unblockable) return Pose.WindupPlunge;
+                    return _enemy.CurrentStrike.Side == StrikeSide.Left  ? Pose.WindupLeft
+                         : _enemy.CurrentStrike.Side == StrikeSide.Right ? Pose.WindupRight
+                         : Pose.WindupCenter;
+                case EnemyState.Recover:   return Pose.Recover;
+                case EnemyState.Staggered:
+                case EnemyState.Stunned:   return Pose.Stagger;
+                default:                   return Pose.Idle;
+            }
         }
 
         private void DrawCue(float dt, float clock)

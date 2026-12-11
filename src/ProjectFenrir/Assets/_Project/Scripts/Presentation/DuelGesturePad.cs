@@ -1,4 +1,5 @@
 using System;
+using Fenrir.Duel;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -6,9 +7,10 @@ using UnityEngine.UI;
 namespace Fenrir.Presentation
 {
     /// <summary>
-    /// Full-screen invisible touch surface for the duel. Turns one finger into press, release
-    /// and swipe events; draws nothing but still receives raycasts. Only the first finger down
-    /// is tracked so a stray second touch cannot cancel a gesture in progress.
+    /// Invisible touch surface over the enemy. Reports a finger going down, a swipe in one of four
+    /// directions, and a release that was not a swipe, with how long the finger was held. The
+    /// screen decides what a tap or a hold means. Only the first finger down is tracked, so a stray
+    /// second touch cannot break a gesture in progress.
     /// </summary>
     public sealed class DuelGesturePad : Graphic, IPointerDownHandler, IDragHandler, IPointerUpHandler
     {
@@ -17,18 +19,18 @@ namespace Fenrir.Presentation
         private const int   NoPointer            = int.MinValue;
 
         public event Action Pressed;
-        public event Action Released;
-        public event Action SwipedLeft;
-        public event Action SwipedRight;
-        /// <summary>Block begins; lasts until <see cref="BlockEnded"/>.</summary>
-        public event Action SwipedUp;
-        public event Action BlockEnded;
-        public event Action SwipedDown;
+        public event Action<SlashDirection> Swiped;
+        /// <summary>Finger lifted without swiping; the argument is how long it was down, in seconds.</summary>
+        public event Action<float> Released;
 
         private int     _pointer = NoPointer;
         private Vector2 _start;
+        private float   _downAt;
         private bool    _swiped;
-        private bool    _blocking;
+
+        /// <summary>A finger is down and has not yet become a swipe.</summary>
+        public bool  IsHolding   => _pointer != NoPointer && !_swiped;
+        public float HeldSeconds => _pointer != NoPointer ? Time.unscaledTime - _downAt : 0f;
 
         public static DuelGesturePad Create(Transform parent)
         {
@@ -48,14 +50,11 @@ namespace Fenrir.Presentation
             }
         }
 
-        /// <summary>Forgets the finger in flight. Ends a held block so the listener never sees one stuck on.</summary>
+        /// <summary>Forgets the finger in flight without reporting a release.</summary>
         public void ResetGesture()
         {
-            bool wasBlocking = _blocking;
-            _pointer  = NoPointer;
-            _swiped   = false;
-            _blocking = false;
-            if (wasBlocking) BlockEnded?.Invoke();
+            _pointer = NoPointer;
+            _swiped  = false;
         }
 
         public void OnPointerDown(PointerEventData eventData)
@@ -64,6 +63,7 @@ namespace Fenrir.Presentation
 
             _pointer = eventData.pointerId;
             _start   = eventData.position;
+            _downAt  = Time.unscaledTime;
             _swiped  = false;
             Pressed?.Invoke();
         }
@@ -75,35 +75,25 @@ namespace Fenrir.Presentation
             Vector2 travel = eventData.position - _start;
             if (travel.sqrMagnitude < ThresholdPixels * ThresholdPixels) return;
 
+            // Recognised the moment it crosses the threshold, not on release, so a parry is not late.
             _swiped = true;
+            SlashDirection direction;
             if (Mathf.Abs(travel.x) >= Mathf.Abs(travel.y))
-            {
-                if (travel.x < 0f) SwipedLeft?.Invoke();
-                else               SwipedRight?.Invoke();
-            }
-            else if (travel.y > 0f)
-            {
-                _blocking = true;
-                SwipedUp?.Invoke();
-            }
+                direction = travel.x < 0f ? SlashDirection.Left : SlashDirection.Right;
             else
-            {
-                SwipedDown?.Invoke();
-            }
+                direction = travel.y > 0f ? SlashDirection.Up : SlashDirection.Down;
+            Swiped?.Invoke(direction);
         }
 
         public void OnPointerUp(PointerEventData eventData)
         {
             if (eventData.pointerId != _pointer) return;
 
-            bool swiped   = _swiped;
-            bool blocking = _blocking;
-            _pointer  = NoPointer;
-            _swiped   = false;
-            _blocking = false;
-
-            if (blocking)    BlockEnded?.Invoke();
-            else if (!swiped) Released?.Invoke();
+            bool  swiped = _swiped;
+            float held   = HeldSeconds;
+            _pointer = NoPointer;
+            _swiped  = false;
+            if (!swiped) Released?.Invoke(held);
         }
 
         protected override void OnDisable()

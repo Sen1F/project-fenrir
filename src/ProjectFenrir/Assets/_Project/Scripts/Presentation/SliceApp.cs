@@ -67,7 +67,8 @@ namespace Fenrir.Presentation
             _save        = ServiceLocator.Get<ISaveManager>();
             _accumulator = ServiceLocator.Get<ITraitAccumulator>();
             _seeds       = ServiceLocator.Get<ElementSeedService>();
-            _run         = new RunController(_save, _accumulator, ServiceLocator.Get<EnemyRoster>(), Emit);
+            _run         = new RunController(_save, _accumulator, ServiceLocator.Get<EnemyRoster>(), Emit,
+                                             spells: ServiceLocator.Get<SpellBook>());
 
             BuildCanvas();
             ShowTitle();

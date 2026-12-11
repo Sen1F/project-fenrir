@@ -26,7 +26,7 @@ public sealed class MemorySave : ISaveManager
 }
 
 public enum Defence { Dodge, Block, PerfectBlock, Parry, Mixed, None }
-public enum Offence { Slash, Patterns, Jab, Heavy, Mash }
+public enum Offence { Slash, Patterns, Jab, Heavy, Mash, HeavyOnly, DamageSpellsOnly }
 
 /// <summary>How a bot fights.</summary>
 public sealed class Bot
@@ -42,6 +42,8 @@ public sealed class Bot
     public float   Notice = 0.15f;
     public bool    CastsSpells;
     public bool    SpellsOnlyWhenFull;
+    /// <summary>Answers an unblockable strike with its usual defence instead of switching to a dodge.</summary>
+    public bool    NeverDodges;
 
     public Bot With(double miss) { var copy = (Bot)MemberwiseClone(); copy.Miss = miss; return copy; }
 }
@@ -73,6 +75,8 @@ public static class Sim
         new Bot { Name = "heavy",     Defence = Defence.Dodge,        Offence = Offence.Heavy,    Miss = miss },
         new Bot { Name = "patterns",  Defence = Defence.Dodge,        Offence = Offence.Patterns, Miss = miss },
         new Bot { Name = "spells",    Defence = Defence.Dodge,        Offence = Offence.Slash,    Miss = miss, CastsSpells = true },
+        new Bot { Name = "heavy-only", Defence = Defence.None,       Offence = Offence.HeavyOnly,        Miss = 1.0 },
+        new Bot { Name = "turtle",    Defence = Defence.Block,        Offence = Offence.DamageSpellsOnly, Miss = 0.0, NeverDodges = true },
         new Bot { Name = "tapper",    Defence = Defence.None,         Offence = Offence.Mash,     Miss = 1.0 },
     };
 
@@ -94,6 +98,11 @@ public static class Sim
 
         TraitWeightsConfig weights = ConfigLoader.ParseTraitWeights(File.ReadAllText(Path.Combine(config, "TraitWeights.json")));
         EvolutionSignaturesConfig signatures = ConfigLoader.ParseEvolutionSignatures(File.ReadAllText(Path.Combine(config, "EvolutionSignatures.json")));
+        if (mode == "reference")
+        {
+            ReferenceRuns(roster, spells, weights, signatures, int.Parse(Arg(0, "20"), Inv), double.Parse(Arg(1, "0.2"), Inv));
+            return 0;
+        }
         Runs(roster, spells, weights, signatures, double.Parse(Arg(0, "0.2"), Inv));
         return 0;
     }
@@ -205,16 +214,62 @@ public static class Sim
         }
     }
 
-    private static void Run(Style style, Element element, TraitWeightsConfig weights,
-                            EvolutionSignaturesConfig signatures, EnemyRoster roster, SpellBook spells)
+    /// <summary>
+    /// The calibration's reference player through whole runs, per element: does every element finish,
+    /// and what does it meet the boss at. Same retry rule as the style runs.
+    /// </summary>
+    private static void ReferenceRuns(EnemyRoster roster, SpellBook spells, TraitWeightsConfig weights,
+                                      EvolutionSignaturesConfig signatures, int runs, double miss)
+    {
+        var paths = new[]
+        {
+            new Style { Name = "fights all", Bot = Reference(miss), FightsPacks = true, GoesAtNight = true },
+            new Style { Name = "quiet",      Bot = Reference(miss), ReadsLore = true, SparesCreature = true, TakesHiddenPath = true },
+        };
+        Console.WriteLine($"Reference player (dodges, slashes, no spells, misses {miss:P0}; half that after two deaths in a fight), {runs} runs per cell");
+        Console.WriteLine($"{"element",-8} {"path",-11} {"won",5} {"deaths",7} {"boss lvl",9} {"boss rating",12} {"boss deaths",12} {"minutes",8}  forms");
+        foreach (Element element in new[] { Element.Fire, Element.Water, Element.Earth, Element.Air })
+            foreach (Style path in paths)
+            {
+                int won = 0;
+                double deaths = 0, level = 0, rating = 0, bossDeaths = 0, minutes = 0;
+                var forms = new Dictionary<string, int>();
+                for (int i = 0; i < runs; i++)
+                {
+                    RunOutcome outcome = Run(path, element, weights, signatures, roster, spells, 1234 + i * 101, print: false);
+                    if (outcome.Won) won++;
+                    deaths += outcome.Deaths; level += outcome.BossLevel; rating += outcome.BossRating;
+                    bossDeaths += outcome.BossDeaths; minutes += outcome.Seconds / 60f;
+                    forms[outcome.Form] = forms.TryGetValue(outcome.Form, out int n) ? n + 1 : 1;
+                }
+                Console.WriteLine($"{element,-8} {path.Name,-11} {won,2}/{runs,-2} {deaths / runs,7:F1} {level / runs,9:F1} {rating / runs,12:F1} "
+                                + $"{bossDeaths / runs,12:F1} {minutes / runs,8:F1}  "
+                                + string.Join(" ", forms.OrderByDescending(f => f.Value).Select(f => $"{f.Key}:{f.Value}")));
+            }
+    }
+
+    private struct RunOutcome
+    {
+        public bool Won;
+        public int Deaths, BossLevel, BossRating, BossDeaths;
+        public float Seconds;
+        public string Form;
+    }
+
+    private static int _bossLevel, _bossRating, _bossDeaths;
+
+    private static RunOutcome Run(Style style, Element element, TraitWeightsConfig weights,
+                                  EvolutionSignaturesConfig signatures, EnemyRoster roster, SpellBook spells,
+                                  int seed = 1234, bool print = true)
     {
         var save = new MemorySave();
         save.Current.Character.CurrentElement = element;
         var accumulator = new TraitAccumulator(save.Current.Character.Traits, weights, new EvolutionChecker(signatures));
         var controller = new RunController(save, accumulator, roster, accumulator.Process, spells: spells);
-        controller.StartNewRun(seed: 1234);
+        controller.StartNewRun(seed: seed);
+        _bossLevel = _bossRating = _bossDeaths = 0;
 
-        var rng = new Random(99);
+        var rng = new Random(99 + seed - 1234);   // 99 for the default seed, as before
         float seconds = 0f;
         int deaths = 0;
         string ravine = "-", sanctum = "-";
@@ -246,7 +301,15 @@ public static class Sim
             }
         }
 
-        Console.WriteLine($"{style.Name,-10} {seconds / 60f,5:F1} {deaths,6} {controller.PlayerLevel,3}  {Traits(accumulator.Profile)}  {ravine} -> {sanctum}");
+        if (print)
+            Console.WriteLine($"{style.Name,-10} {seconds / 60f,5:F1} {deaths,6} {controller.PlayerLevel,3}  {Traits(accumulator.Profile)}  {ravine} -> {sanctum}");
+        string form = save.Current.Character.CurrentEvolution;
+        return new RunOutcome
+        {
+            Won = controller.IsComplete && !gaveUp, Deaths = deaths, Seconds = seconds,
+            BossLevel = _bossLevel, BossRating = _bossRating, BossDeaths = _bossDeaths,
+            Form = string.IsNullOrEmpty(form) ? "unevolved" : form,
+        };
     }
 
     private static string Traits(TraitProfile profile)
@@ -278,11 +341,14 @@ public static class Sim
         {
             Bot bot = attempts >= 2 ? style.Bot.With(style.Bot.Miss / 2) : style.Bot;
             var engine = new DuelEngine(controller.BuildDuel(node), emit);
+            bool boss = engine.Front.Rank == EnemyRank.Boss;
+            if (boss && attempts == 0) { _bossLevel = controller.PlayerLevel; _bossRating = engine.Front.Rating; }
             PlayDuel(engine, bot, rng);
             seconds += engine.Time + 8f;
             controller.CompleteDuel(engine.Result);
             if (engine.Outcome == DuelOutcome.Won) return true;
             deaths++;
+            if (boss) _bossDeaths++;
         }
         Console.WriteLine($"  !! {style.Name} gave up on {node.Id}");
         return false;
@@ -321,7 +387,7 @@ public static class Sim
                 Defence answer = bot.Defence == Defence.Mixed
                     ? (Defence)rng.Next(4)                       // dodge, block, perfect block or parry
                     : bot.Defence;
-                if (striker.CurrentStrike.Unblockable && answer != Defence.None) answer = Defence.Dodge;
+                if (striker.CurrentStrike.Unblockable && answer != Defence.None && !bot.NeverDodges) answer = Defence.Dodge;
                 reads[e.Enemy] = new Read
                 {
                     Missed = rng.NextDouble() < bot.Miss,
@@ -396,6 +462,35 @@ public static class Sim
         if (bot.Offence == Offence.Mash)
         {
             engine.Jab();
+            return;
+        }
+
+        // One input, whatever the enemy is doing.
+        if (bot.Offence == Offence.HeavyOnly)
+        {
+            if (holding)
+            {
+                if (engine.IsChargeReady) { engine.AttackRelease(); holding = false; }
+                else if (!engine.IsCharging) holding = false;
+            }
+            else if (engine.CanAct)
+            {
+                engine.AttackPress();
+                holding = engine.IsCharging;
+            }
+            return;
+        }
+
+        if (bot.Offence == Offence.DamageSpellsOnly)
+        {
+            if (!engine.CanAct) return;
+            if (engine.CanCastUltimate) { engine.CastUltimate(); return; }
+            for (int slot = 0; slot < engine.SpellCount; slot++)
+                if (engine.CanCastSpell(slot) && engine.SpellAt(slot).Effects.Any(e => e.Type == SpellEffectType.Damage))
+                {
+                    engine.CastSpell(slot);
+                    return;
+                }
             return;
         }
 

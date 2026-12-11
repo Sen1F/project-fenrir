@@ -1,3 +1,5 @@
+using System.IO;
+using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using Fenrir.Config;
 using Fenrir.Duel;
@@ -29,25 +31,25 @@ namespace Fenrir.Tests.EditMode
         [TestCase(FormLibrary.Family.Insight,   EnemyTag.Swift,    EnemyTag.Armoured)]
         [TestCase(FormLibrary.Family.Endurance, EnemyTag.Armoured, EnemyTag.Ranged)]
         [TestCase(FormLibrary.Family.Wandering, EnemyTag.Ranged,   EnemyTag.Brute)]
-        public void EachFamily_IsMinusTwoAgainstItsStrongTag_AndPlusTwoAgainstItsWeakTag(
+        public void EachFamily_IsMinusTwoAgainstItsStrongTag_AndPlusThreeAgainstItsWeakTag(
             FormLibrary.Family family, EnemyTag strong, EnemyTag weak)
         {
             // Earth against Water is neither same nor opposite, so only the form term counts.
             Assert.AreEqual(-2, Matchup(Enemy(Element.Earth, strong), Element.Water, family));
-            Assert.AreEqual(2, Matchup(Enemy(Element.Earth, weak), Element.Water, family));
+            Assert.AreEqual(3, Matchup(Enemy(Element.Earth, weak), Element.Water, family));
         }
 
         [Test]
-        public void FormTerm_WeakAgainstBothTags_IsPlusThree()
+        public void FormTerm_WeakIsFlat_HowEverManyTagsMatch()
         {
             var weak = new[] { EnemyTag.Brute, EnemyTag.Armoured };
-            Assert.AreEqual(3, DifficultyScale.FormTerm(weak, null, weak));
-            Assert.AreEqual(2, DifficultyScale.FormTerm(new[] { EnemyTag.Brute, EnemyTag.Swift }, null, weak));
+            Assert.AreEqual(GameConfig.MatchupFormWeak, DifficultyScale.FormTerm(weak, null, weak));
+            Assert.AreEqual(GameConfig.MatchupFormWeak, DifficultyScale.FormTerm(new[] { EnemyTag.Brute, EnemyTag.Swift }, null, weak));
         }
 
         [Test]
-        public void FormTerm_StrongAndWeakTogether_Cancel()
-            => Assert.AreEqual(0, DifficultyScale.FormTerm(new[] { EnemyTag.Swift, EnemyTag.Ranged },
+        public void FormTerm_StrongAndWeakTogether_AddUp()
+            => Assert.AreEqual(1, DifficultyScale.FormTerm(new[] { EnemyTag.Swift, EnemyTag.Ranged },
                                                            new[] { EnemyTag.Swift }, new[] { EnemyTag.Ranged }));
 
         [Test]
@@ -58,6 +60,8 @@ namespace Fenrir.Tests.EditMode
                 DifficultyScale.Matchup(Enemy(Element.Fire, EnemyTag.Swift), Element.Water, new[] { EnemyTag.Swift }, null));
             Assert.AreEqual(GameConfig.MatchupMax,
                 DifficultyScale.Matchup(Enemy(Element.Fire, tags), Element.Fire, null, tags));
+            Assert.AreEqual(GameConfig.MatchupMax, 4);
+            Assert.AreEqual(GameConfig.MatchupMin, -2);
         }
 
         [Test]
@@ -68,34 +72,26 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void SameLevelStandardEnemy_RunsFromExactlyTwoToExactlyEight()
+        public void SameLevelStandardEnemy_ReachesExactlyTwoAndExactlyEight_WithShippedEnemiesAndForms()
         {
-            int low = DifficultyScale.Matchup(Enemy(Element.Fire, EnemyTag.Swift), Element.Water,
-                                              FormLibrary.StrongAgainst(FormLibrary.Family.Insight),
-                                              FormLibrary.WeakAgainst(FormLibrary.Family.Insight));
-            Assert.AreEqual(2, DifficultyScale.Rating(5, 5, EnemyRank.Standard, low), "Water Insight against the Ash Wolf");
+            EnemyDefinition wolf = EnemyRoster.Parse(File.ReadAllText(ShippedRosterPath())).Get("ash_wolf");
 
-            var tags = new[] { EnemyTag.Brute, EnemyTag.Armoured };
-            int high = DifficultyScale.Matchup(Enemy(Element.Fire, tags), Element.Fire, null, tags);
-            Assert.AreEqual(8, DifficultyScale.Rating(5, 5, EnemyRank.Standard, high));
+            Assert.AreEqual(2, RatingFor(wolf, Element.Water, "abyssal_current"), "Water Insight: opposite −1, strong −2");
+            Assert.AreEqual(8, RatingFor(wolf, Element.Fire, "inferno"), "Fire Force: same +1, weak +3");
+            Assert.AreEqual(5, RatingFor(wolf, Element.Fire, ""), "unevolved Fire: element only");
         }
 
-        [Test]
-        public void ShippedFamilies_TopOutAtSeven_BecauseNoFamilyIsWeakAgainstTwoTags()
+        private static int RatingFor(EnemyDefinition enemy, Element element, string formId)
         {
-            // Documents the data as written: the +3 row needs a family weak against both of an
-            // enemy's tags, and every family has one weak tag.
-            var roster = new[]
-            {
-                Enemy(Element.Fire, EnemyTag.Swift), Enemy(Element.Fire, EnemyTag.Swift, EnemyTag.Ranged),
-                Enemy(Element.Fire, EnemyTag.Brute), Enemy(Element.Fire, EnemyTag.Brute, EnemyTag.Armoured),
-            };
-            int best = int.MinValue;
-            foreach (FormLibrary.Family family in System.Enum.GetValues(typeof(FormLibrary.Family)))
-                foreach (EnemyDefinition enemy in roster)
-                    best = System.Math.Max(best, Matchup(enemy, Element.Fire, family));
-            Assert.AreEqual(3, best);
+            int matchup = FormLibrary.TryGet(formId, out FormLibrary.Form form)
+                ? DifficultyScale.Matchup(enemy, element, FormLibrary.StrongAgainst(form.Family), FormLibrary.WeakAgainst(form.Family))
+                : DifficultyScale.Matchup(enemy, element, null, null);
+            return DifficultyScale.Rating(5, 5, EnemyRank.Standard, matchup);
         }
+
+        private static string ShippedRosterPath([CallerFilePath] string thisFile = "")
+            => Path.Combine(Path.GetDirectoryName(thisFile), "..", "..", "Assets", "StreamingAssets",
+                            "Config", "EnemyDefinitions.json");
 
         [Test]
         public void EveryForm_HasAFamily_FromTheTable()

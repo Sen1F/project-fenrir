@@ -101,8 +101,7 @@ namespace Fenrir.Config
         public const int   MatchupElementOpposite = -1;
         public const int   MatchupElementSame     = 1;
         public const int   MatchupFormStrong      = -2;
-        public const int   MatchupFormWeak        = 2;
-        public const int   MatchupFormWeakAllTags = 3;
+        public const int   MatchupFormWeak        = 3;    // flat, so a same-level enemy can reach 8
         public const int   MatchupMin             = -2;
         public const int   MatchupMax             = 4;
         /// <summary>Slashes in the standard opening a reference build is assumed to land.</summary>

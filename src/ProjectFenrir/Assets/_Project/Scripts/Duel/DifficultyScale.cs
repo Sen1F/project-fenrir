@@ -61,9 +61,8 @@ namespace Fenrir.Duel
         }
 
         /// <summary>
-        /// The form family's tags against the enemy's: weak against all of them (two or more) +3,
-        /// weak against one +2, strong against one −2; both strong and weak cancel. Empty lists
-        /// (an unevolved character) give 0.
+        /// The form family's tags against the enemy's: weak against any of them +3, strong against
+        /// any −2; both on one enemy add up. Empty lists (an unevolved character) give 0.
         /// </summary>
         public static int FormTerm(EnemyTag[] enemyTags, IList<EnemyTag> strongAgainst, IList<EnemyTag> weakAgainst)
         {
@@ -74,10 +73,7 @@ namespace Fenrir.Duel
                 if (weakAgainst   != null && weakAgainst.Contains(tag))   weak++;
             }
 
-            int term = strong > 0 ? GameConfig.MatchupFormStrong : 0;
-            if (weak >= 2 && weak == enemyTags.Length) term += GameConfig.MatchupFormWeakAllTags;
-            else if (weak > 0)                         term += GameConfig.MatchupFormWeak;
-            return term;
+            return (strong > 0 ? GameConfig.MatchupFormStrong : 0) + (weak > 0 ? GameConfig.MatchupFormWeak : 0);
         }
 
         public static int Matchup(EnemyDefinition enemy, Element player, IList<EnemyTag> strongAgainst, IList<EnemyTag> weakAgainst)

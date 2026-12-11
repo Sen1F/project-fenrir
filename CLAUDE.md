@@ -25,14 +25,19 @@ Status: early prototype, not yet playable. See "Current phase".
 
 ## Design documents
 
-`SLICE_DESIGN.md` is the **source of truth** for what is being built. Read it first.
+`SLICE_DESIGN.md` is the **source of truth** for what is being built. Read it first. For combat,
+`COMBAT_MODEL.md` is the full model and wins where the two differ; it is a draft whose numbers
+are starting values.
 
 | Document | Status |
 | --- | --- |
-| `SLICE_DESIGN.md` | Source of truth: run structure, duel rules, forms, persistence, art, code layout |
+| `SLICE_DESIGN.md` | Source of truth: run structure, duel rules (short version), forms, persistence, art, code layout |
+| `COMBAT_MODEL.md` | Draft, source of truth for combat: defending, attacking, patterns, spells, levels, the difficulty rating |
+| `DECISIONS.md` | Open questions waiting on the owner, each with a recommendation |
+| `DESIGN_GAPS.md` | A review of the design documents: gaps, contradictions, what to decide first |
 | `HIDDEN_TRAIT_SYSTEM.md` | Still applies: trait definitions, signal map, frequency dampening |
 | `EVOLUTION_SYSTEM.md` | Still applies for rules and form names; thresholds are in `EvolutionSignatures.json` |
-| `COMBAT_SYSTEM.md` | Still applies for actions, timings, energy, abilities, enemy and boss definitions |
+| `COMBAT_SYSTEM.md` | Superseded for duel rules; still the reference for element passives, energy gains and XP weights |
 | `AWAKENING_SYSTEM.md` | Still applies: character creation, seed architecture, reroll rules |
 | `LORE.md` | Background: world history, Fenrir Principle, locked canon |
 | `GDD.md` | Background: original vision; its open-world scope is superseded |
@@ -68,7 +73,8 @@ src/
         Resources/Art/  ← generated white-on-transparent masks, loaded by name
         Scripts/        ← all C# source, namespaced Fenrir.*
           Duel/         ← engine-free combat simulation: DuelEngine, AttackLibrary,
-                           DuelTypes, EnemyDefinition (no UnityEngine)
+                           DuelTypes, EnemyDefinition, DifficultyScale, Spells
+                           (no UnityEngine)
           Run/          ← engine-free run model: RunPath, RunController, FormLibrary
                            (no UnityEngine)
           Presentation/ ← Unity layer, all built in code: SliceApp (shell and flow), Backdrop,
@@ -88,18 +94,26 @@ src/
       Editor/           ← FenrirSetup (builds the old 3D scenes), FenrirEditorUtils
       Plugins/iOS/      ← KeychainPlugin.swift, iCloudPlugin.swift
       StreamingAssets/
-        Config/         ← TraitWeights.json, EvolutionSignatures.json, EnemyDefinitions.json
+        Config/         ← TraitWeights.json, EvolutionSignatures.json, EnemyDefinitions.json,
+                           Spells.json
     Tests/
       EditMode/         ← TraitAccumulatorTests, TraitProfileTests, ElementDistributionTests,
                            EvolutionCheckerTests, SaveManagerTests, ConfigLoaderTests,
-                           DuelEngineTests, RunControllerTests
+                           DuelEngineTests, RunControllerTests, DeathClassifierTests,
+                           DifficultyScaleTests, MatchupTests, SpellBookTests, EnemyRosterTests
 tools/
   offline-compile.sh    ← compiles all three assemblies with Unity's bundled compiler
   offline-test.sh       ← runs the EditMode tests outside Unity
-  offline-sim.sh        ← plays whole runs with scripted play styles
+  offline-sim.sh        ← plays whole runs, or one enemy at a chosen rating, with scripted bots
   offline/              ← UnityEngine and NUnit stand-ins, test runner, simulator
-  art/                  ← artlib.py, generates the images in Resources/Art
+  art/                  ← build.py and its modules (artlib, creatures, wolf, poses, emberlord,
+                           backgrounds, props, fx) generate the images in Resources/Art
 ```
+
+Each fight creature has an idle image (`<id>_body`, `<id>_glow`) and combat frames named
+`<id>_windup_left|center|right`, `<id>_strike_left|center|right`, `<id>_recover` and
+`<id>_stagger`, each as a body and glow pair. The Emberlord also has `windup_plunge` and
+`strike_plunge`.
 
 The folders marked superseded (`Entities`, `World`, `Input`, parts of `UI`) and the `EmberForest`
 scene belong to the dropped 3D game. They still compile and are still in the repo. Do not extend
@@ -137,6 +151,10 @@ In the game, that sink is `SliceApp.Emit`: it passes each signal to the `TraitAc
 onto `BehaviorEventBus` for listeners such as `EventLogger`. The accumulator is deliberately not a
 bus subscriber, so a signal is never counted twice. `Bootstrap` always creates the accumulator,
 including for a player with no save yet.
+
+The combat rebuild did not change the trait event types. A parry sends `CounterLandedEvent`, a
+jab or slash that lands sends `LightAttackLandedEvent`, a spell sends the full-energy or
+low-energy ability event, and an attack deflected by a guard sends nothing.
 
 `BehaviorEventBus` is keyed by **concrete type**; base-type subscriptions do not propagate. Adding
 a new event requires: (1) a class in `BehaviorEvent.cs`, (2) a weight entry in
@@ -255,8 +273,9 @@ Offline, no Editor needed (uses the compiler and .NET runtime bundled with the U
 small stand-ins for UnityEngine and NUnit):
 
 - `tools/offline-compile.sh`: compiles all three assemblies.
-- `tools/offline-test.sh`: runs the EditMode tests. 127 passing at the time of writing.
-- `tools/offline-sim.sh`: plays whole runs with scripted play styles, used to size thresholds.
+- `tools/offline-test.sh`: runs the EditMode tests. 294 passing at the time of writing.
+- `tools/offline-sim.sh`: plays whole runs with scripted bots, and fights one enemy at a chosen
+  rating many times to calibrate the difficulty scale.
 
 `SaveManagerTests` cannot run offline.
 
@@ -266,8 +285,13 @@ merging once a licence is available. CI does not run Unity tests.
 
 Key test files:
 
-- `DuelEngineTests`: telegraphs, dodge, block, counter, energy, packs, boss phases, death
-- `RunControllerTests`: path, node resolution, traits per run, shrines, codex
+- `DuelEngineTests`: guard and openings, dodge, block, parry, patterns, spells, energy, packs,
+  boss phases, death, timing independent of step size
+- `DifficultyScaleTests`, `MatchupTests`: rating arithmetic, enemy numbers per rating, build matchup
+- `SpellBookTests`: `Spells.json` parsing and validation, unlocks by level
+- `EnemyRosterTests`: `EnemyDefinitions.json` validation
+- `DeathClassifierTests`: each death type and their order
+- `RunControllerTests`: path, node resolution, traits per run, XP and level, shrines, codex
 - `ConfigLoaderTests`: dictionary configs load, bad content throws
 - `TraitAccumulatorTests`, `TraitProfileTests`: dampening, clamping, carryover, persistence
 - `EvolutionCheckerTests`: eligibility, element gate, fit score, ordering
@@ -280,38 +304,23 @@ Key test files:
 
 **Slice written end to end, never run.** Branch `feature/first-person-slice`.
 
-- Done: duel simulation, run model, twelve draft forms, config loader, trait persistence, offline
-  compile/test/sim tools, generated art images, design doc.
+- Done: run model, twelve draft forms, config loader, trait persistence, offline
+  compile/test/sim tools, design docs.
+- Done: combat rebuilt as defend then punish (guard and openings, directional slashes, parry,
+  hidden patterns, data-driven spells, run levels and XP, a 1-10 difficulty rating with build
+  matchup) and calibrated with the simulator. `COMBAT_MODEL.md` describes it.
+- Done: fixes from the rules review; art revision (every creature faces the viewer and has
+  wind-up, strike, recover and stagger frames).
 - Written and compiling offline, but never run: `Scripts/Presentation` (every screen, built in
   code) and the `Bootstrap` wiring that starts it. Expect import and layout problems on first run.
-- In progress: fixes from a rules review; art revision (creatures facing the viewer, attack poses).
+- Not done: the duel screen is not rebuilt for the new input or the new frames (it has an
+  interim mapping so the project compiles), and the app does not yet load `Spells.json`.
 - Not done: nothing has been run or seen in the Unity Editor and the game has not been played.
   Unity Test Runner run, first playtest and iOS device build wait on a licence.
-- Open decisions for the owner are listed in `DECISIONS.md` (combat balance, trait signal timing,
-  thresholds, unevolved runs, orientation, deleting the 3D code).
+- Open decisions for the owner are listed in `DECISIONS.md` (Ash Armour, trait signal timing,
+  thresholds, unevolved runs, orientation, deleting the 3D code, shrine placement, XP on a quiet
+  path, what forms do in combat, sound and haptics, the boss against a weak form, run length).
 - Bugs fixed on this branch: element derivation gave every seed the same element; dictionary
   configs loaded empty so no evolution could trigger; trait values were never written to the save.
-
-### Status note, 2026-12-11: combat rebuild
-
-This note is newer than the text above where the two differ.
-
-- Combat was rebuilt as defend then punish (directional slashes, parry, hidden patterns, spells,
-  run levels and XP, a 1-10 difficulty rating) and calibrated with the simulator.
-  `COMBAT_MODEL.md`, a draft, describes it.
-- `COMBAT_SYSTEM.md` now carries a note that its duel rules are superseded; element passives and
-  XP weights are still described there. `DESIGN_GAPS.md` is a review of the design documents.
-- The offline tests end at 294 passed, 0 failed.
-- Files added: `Scripts/Duel/DifficultyScale.cs`, `Scripts/Duel/Spells.cs`,
-  `StreamingAssets/Config/Spells.json`, the art generators `tools/art/wolf.py`, `poses.py` and
-  `emberlord.py`. Test files not in the lists above: `DeathClassifierTests`,
-  `DifficultyScaleTests`, `EnemyRosterTests`, `MatchupTests`, `SpellBookTests`.
-- Each creature has combat frames named `<id>_windup_left|center|right`,
-  `<id>_strike_left|center|right`, `<id>_recover` and `<id>_stagger`.
-- The trait event types are unchanged. A parry sends `CounterLandedEvent`, a jab or slash that
-  lands sends `LightAttackLandedEvent`, and a deflected attack sends nothing.
-- The fixes from the rules review and the art revision are finished. The duel screen has not been
-  rebuilt for the new input or frames, the app does not yet load `Spells.json`, and nothing has
-  been run in the Unity Editor.
 
 `PLAN.md` is the ticket-level source of truth; `ROADMAP.md` has the phase overview.

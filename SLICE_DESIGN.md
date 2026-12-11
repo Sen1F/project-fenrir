@@ -64,32 +64,67 @@ No currency, XP or levels in the slice; none has a designed source yet.
 
 ## Duel rules
 
-Timings and energy values are the ones in `COMBAT_SYSTEM.md` and `GameConfig.cs`.
+Defend, then punish. The enemy guards itself and attacks in short chains; the player earns an
+opening by answering those attacks well, then cuts into it. Swinging at a guarding enemy achieves
+almost nothing. Timings and energy values are the ones in `COMBAT_SYSTEM.md` and `GameConfig.cs`.
 
 | Input (touch) | Key (Editor) | Action |
 | --- | --- | --- |
-| Tap | J | Light attack |
-| Hold 0.5 s, release | K | Heavy attack; staggers the enemy and interrupts a wind-up |
-| Swipe left / right | A / D | Dodge to that side |
-| Swipe up, hold | W (hold) | Block |
-| Swipe down | S | Counter window (0.3 s) |
+| Tap | J | Jab: fast and light |
+| Swipe across the screen | Arrow keys | Slash in that direction. Also the parry (see below) |
+| Press and hold, release | K (hold) | Heavy attack: breaks an enemy's guard |
+| Dodge buttons, bottom left / right | A / D | Dodge to that side |
+| Guard button, bottom centre (hold) | S (hold) | Block |
 | Ability button | L | Elemental ability (50 energy) |
 
-- Every enemy attack is telegraphed: the enemy winds up, showing which side the strike
-  comes from, then strikes.
-- **Dodge:** any dodge is safe during its first 0.2 s. A dodge away from the strike's
-  side is safe for the whole 0.4 s. A centre strike is avoided by either side during
-  the invincibility window only.
-- **Block:** 60% damage reduction. A block raised within 0.2 s before impact is a
-  perfect block: no damage, enemy stunned 1.5 s.
-- **Counter:** if a strike lands inside the 0.3 s window, the strike is nullified, the
-  enemy is stunned 1.5 s and takes a counter hit.
-- **Unblockable strikes** (Emberlord's Meteor Plunge) ignore block and counter; dodge only.
+### The enemy's turn
+
+- Every strike is telegraphed: the enemy winds up, showing whether the strike comes from the
+  left, the right or overhead, then strikes. A chain is one to three strikes.
+- **Dodge:** any dodge is safe during its first 0.2 s. A dodge away from the strike's side is
+  safe for the whole 0.4 s. An overhead strike is avoided by either side during the
+  invincibility window only.
+- **Block:** 60% damage reduction. A block raised within 0.2 s before impact is a perfect
+  block: no damage, enemy stunned 1.5 s.
+- **Parry:** a slash *toward* the incoming strike (swipe left against a strike from the left,
+  right against one from the right, up against an overhead) in the last 0.3 s before impact
+  turns the strike aside: no damage, the enemy is stunned 1.5 s and takes a counter hit. A parry
+  that is early, late or in the wrong direction is just a slash at a guarding enemy, and the
+  strike lands in full.
+- **Unblockable strikes** (the Emberlord's Meteor Plunge) cannot be blocked or parried; dodge only.
+
+### The player's turn
+
+- An enemy is **open** while it is stunned, staggered, or recovering after its chain. If the
+  player took no clean hit during the chain, the recovery is a long opening; if they were hit, it
+  is brief.
+- **Jabs and slashes** into an open enemy do full damage. A jab is quicker and weaker than a
+  slash. What the player strings together matters: see Patterns.
+- A jab or slash into a **guarding** enemy (waiting or winding up) is deflected: a sliver of
+  damage, no energy, and a longer recovery that leaves the player exposed.
+- **Heavy attack:** hold to charge (0.5 s), release to strike. It breaks the guard: full damage
+  and the enemy is staggered, which is an opening. The player cannot defend while charging and a
+  clean hit interrupts the charge. An enemy cannot be staggered again for a short while.
 - Energy starts each fight at 0 and is built by acting. It does not carry between fights.
 - Element passives (Fire, Water, Earth, Air) apply as in `COMBAT_SYSTEM.md`.
 - Health carries between fights. Waystones restore it.
-- In a pack fight every living enemy attacks on its own timer; the player's attacks hit
-  the front enemy.
+- In a pack fight every living enemy attacks on its own timer; the player's attacks hit the
+  front enemy, and a parry or perfect block answers whichever enemy struck.
+
+### Patterns
+
+Inside one opening, the order of taps and swipes changes what they do. Patterns are never
+listed in the game; the player finds them. A clean hit taken, or the opening closing, clears
+the sequence.
+
+| Pattern | Name | Effect |
+| --- | --- | --- |
+| A slash, the opposite slash, the first again (left-right-left, up-down-up, and mirrors) | Rend | The third slash does double damage |
+| Up, then down | Cleave | The downward slash holds the enemy open a little longer (once per opening) |
+| Tap, tap, then any slash | Feint | That slash gives triple energy |
+| The same slash twice running | Read | The enemy reads it: the repeat does half damage |
+
+One slash can complete more than one pattern (up-down-up is a Cleave, then a Rend).
 
 ### Death
 

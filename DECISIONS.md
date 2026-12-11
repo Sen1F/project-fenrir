@@ -2,17 +2,12 @@
 
 Each item has a recommendation. Approve it, pick another option, or say what you want instead.
 
-## 1. Fights are too easy to win by tapping
+## 1. Fights are too easy to win by tapping (decided 2026-12-11)
 
-Tapping light attacks kills most enemies before their first strike lands (a wolf dies in about
-1.6 s; its first strike lands at 2.2 s). Dodge, block and counter are never needed.
-
-- **A (recommended): enemies guard.** Hits on an enemy that is neither winding up, recovering,
-  staggered nor stunned are mostly deflected. Damage comes from answering its attacks: dodge then
-  punish, counter, perfect block, or a heavy attack to break the guard.
-- B: keep the rules, raise enemy health and make enemies strike sooner. Simpler, but tapping
-  stays the best plan; it only takes longer.
-- C: leave it until the first playtest.
+Decided by the owner: combat is defend-then-punish. Enemies guard; the player dodges, blocks or
+parries the enemy's chain to earn an opening, then slashes into it. Rules are in
+`SLICE_DESIGN.md`, "Duel rules". Still open within it: the feel numbers (opening length, combo
+bonus, deflect penalty), to be settled from play.
 
 ## 2. Ash Armour on the Emberlord
 

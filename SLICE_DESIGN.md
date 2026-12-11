@@ -2,8 +2,9 @@
 
 Decided 2026-12-11. This document supersedes the 3D semi-open-world scope in `PLAN.md`
 and the free-movement parts of `WORLD_DESIGN.md` and `ARCHITECTURE.md`. The trait system
-(`HIDDEN_TRAIT_SYSTEM.md`), evolution rules (`EVOLUTION_SYSTEM.md`), combat actions and
-energy (`COMBAT_SYSTEM.md`), awakening (`AWAKENING_SYSTEM.md`) and lore are unchanged.
+(`HIDDEN_TRAIT_SYSTEM.md`), evolution rules (`EVOLUTION_SYSTEM.md`), awakening
+(`AWAKENING_SYSTEM.md`) and lore are unchanged. Combat is defined in `COMBAT_MODEL.md`, which
+replaces the duel rules of `COMBAT_SYSTEM.md`.
 
 ---
 
@@ -26,7 +27,8 @@ Decisions made by the owner:
 
 ## Run structure
 
-A run is a fixed sequence of stages. A fork offers two nodes; the player takes one.
+A run is a fixed sequence of stages. A fork offers two nodes; the player takes one. In the
+table, row 1 is the awakening, rows 2 to 13 are the 12-stage path and row 14 closes the run.
 
 | # | Zone | Stage |
 | --- | --- | --- |
@@ -58,18 +60,20 @@ A run is a fixed sequence of stages. A fork offers two nodes; the player takes o
 | Shrine | Touch | Evolution if a signature is met; otherwise a one-line journal hint |
 | Any repeat kill | — | `CreatureHuntedRepeatEvent` on the 3rd kill of one enemy type in a run |
 
-No currency, XP or levels in the slice; none has a designed source yet.
+No currency in the slice; it has no designed source yet. XP and levels last for one run (see
+"Level and difficulty").
 
 ---
 
 ## Duel rules
 
 `COMBAT_MODEL.md` is the full combat model (spells, levels, the difficulty scale, every
-number); this section is the short version.
+number); this section is the short version. The rules are built and tested outside Unity; the
+duel screen has not yet been rebuilt for this input.
 
 Defend, then punish. The enemy guards itself and attacks in short chains; the player earns an
 opening by answering those attacks well, then cuts into it. Swinging at a guarding enemy achieves
-almost nothing. Timings and energy values are the ones in `COMBAT_SYSTEM.md` and `GameConfig.cs`.
+almost nothing. Timings and energy values are the ones in `COMBAT_MODEL.md` and `GameConfig.cs`.
 
 | Input (touch) | Key (Editor) | Action |
 | --- | --- | --- |
@@ -78,7 +82,8 @@ almost nothing. Timings and energy values are the ones in `COMBAT_SYSTEM.md` and
 | Press and hold, release | K (hold) | Heavy attack: breaks an enemy's guard |
 | Dodge buttons, bottom left / right | A / D | Dodge to that side |
 | Guard button, bottom centre (hold) | S (hold) | Block |
-| Ability button | L | Elemental ability (50 energy) |
+| Spell buttons, right edge | 1 / 2 / 3 | Cast a spell |
+| Ultimate button (appears after evolving) | 4 | Ultimate |
 
 ### The enemy's turn
 
@@ -87,14 +92,16 @@ almost nothing. Timings and energy values are the ones in `COMBAT_SYSTEM.md` and
 - **Dodge:** any dodge is safe during its first 0.2 s. A dodge away from the strike's side is
   safe for the whole 0.4 s. An overhead strike is avoided by either side during the
   invincibility window only.
-- **Block:** 60% damage reduction. A block raised within 0.2 s before impact is a perfect
-  block: no damage, enemy stunned 1.5 s.
+- **Block:** 60% damage reduction (more against projectiles). A block raised within 0.2 s before
+  impact is a perfect block: no damage, enemy stunned 1.5 s.
 - **Parry:** a slash *toward* the incoming strike (swipe left against a strike from the left,
   right against one from the right, up against an overhead) in the last 0.3 s before impact
   turns the strike aside: no damage, the enemy is stunned 1.5 s and takes a counter hit. A parry
   that is early, late or in the wrong direction is just a slash at a guarding enemy, and the
   strike lands in full.
-- **Unblockable strikes** (the Emberlord's Meteor Plunge) cannot be blocked or parried; dodge only.
+- **Unblockable strikes** (the Emberlord's Meteor Plunge) cannot be blocked or parried; dodge
+  them. They never deliver the killing blow.
+- At higher difficulty some strikes are delayed to bait an early parry.
 
 ### The player's turn
 
@@ -106,10 +113,11 @@ almost nothing. Timings and energy values are the ones in `COMBAT_SYSTEM.md` and
 - A jab or slash into a **guarding** enemy (waiting or winding up) is deflected: a sliver of
   damage, no energy, and a longer recovery that leaves the player exposed.
 - **Heavy attack:** hold to charge (0.5 s), release to strike. It breaks the guard: full damage
-  and the enemy is staggered, which is an opening. The player cannot defend while charging and a
-  clean hit interrupts the charge. An enemy cannot be staggered again for a short while.
+  and the enemy is staggered, which is an opening. The player cannot block or parry while
+  charging, a dodge drops the charge and a clean hit interrupts it. An enemy cannot be staggered
+  again for a short while.
 - Energy starts each fight at 0 and is built by acting. It does not carry between fights.
-- Element passives (Fire, Water, Earth, Air) apply as in `COMBAT_SYSTEM.md`.
+- Element passives (Fire, Water, Earth, Air) are listed in `COMBAT_MODEL.md`, "Level and build".
 - Health carries between fights. Waystones restore it.
 - In a pack fight every living enemy attacks on its own timer; the player's attacks hit the
   front enemy, and a parry or perfect block answers whichever enemy struck.
@@ -129,6 +137,19 @@ the sequence.
 
 One slash can complete more than one pattern (up-down-up is a Cleave, then a Rend).
 
+### Spells
+
+Each element has three spells, unlocked at levels 1, 3 and 5, costing 30 to 60 energy, and one
+ultimate at 100 energy once the player has evolved. Spells work whether or not the enemy is
+guarding. The list is in `COMBAT_MODEL.md`, "Spells".
+
+### Level and difficulty
+
+Killing, discovering and reading give XP; a run starts at level 1 and level resets with it.
+Each enemy gets a rating from 1 to 10 from the level difference, its rank (pack member, lone
+creature, boss) and how the player's element and form match it. The rating sets the enemy's
+health, damage, pace and chain length. The player is never told it.
+
 ### Death
 
 Death is classified exactly as before (ambush, pattern failure, sacrifice, reckless,
@@ -140,8 +161,9 @@ health and the fight reset. Death does not end the run.
 
 Three phases at the health thresholds in `EnemyDefinitions.json`. Each phase adds 20%
 damage and 15% speed. **Ash Armour** (phase 1): 40% damage reduction until the player
-lands 3 hits in a row without being hit. **Meteor Plunge** (phase 3): unblockable,
-2 s telegraph. Ember Storm, the enrage window and Burn are not in the slice.
+lands 3 attacks in openings without taking a clean hit in between. **Meteor Plunge**
+(phase 3): unblockable, with the longest wind-up of any strike. Ember Storm, the enrage
+window and Burn are not in the slice.
 
 ---
 
@@ -176,8 +198,8 @@ records every form reached across runs.
 
 - Traits reset to neutral and session event counts reset at the start of each run.
 - The element seed, the one-reroll rule and the Keychain rules are unchanged.
-- The save holds the active run (stage, health, choices, deaths and kills per enemy)
-  and the codex. `SaveData.CurrentVersion` is bumped to `0.2.0`.
+- The save holds the active run (stage, health, level, XP, choices, deaths and kills per
+  enemy) and the codex. `SaveData.CurrentVersion` is bumped to `0.2.0`.
 
 ---
 
@@ -194,6 +216,7 @@ All sizes are powers of two.
 | --- | --- | --- |
 | `<enemy>_body.png` | 1024×1024 | Creature silhouette, facing the viewer, feet near the bottom edge |
 | `<enemy>_glow.png` | 1024×1024 | Eyes and other glowing parts, aligned to the body image |
+| `<enemy>_<frame>_body.png`, `_glow.png` | 1024×1024 | Combat frames: `windup_left`, `windup_center`, `windup_right`, `strike_left`, `strike_center`, `strike_right`, `recover`, `stagger`; the Emberlord adds `windup_plunge`, `strike_plunge` |
 | `shrine_body.png`, `shrine_glow.png` | 1024×1024 | Evolution shrine |
 | `waystone_body.png`, `waystone_glow.png` | 1024×1024 | Waystone |
 | `lore_tree.png`, `lore_camp.png`, `lore_doctrine.png` | 1024×1024 | Lore objects |
@@ -212,7 +235,7 @@ All sizes are powers of two.
 
 | Namespace | Folder | Content |
 | --- | --- | --- |
-| `Fenrir.Duel` | `Scripts/Duel/` | Engine-free combat simulation: `DuelEngine`, enemy attack library, results |
+| `Fenrir.Duel` | `Scripts/Duel/` | Engine-free combat simulation: `DuelEngine`, enemy attack library, spells, difficulty scale, results |
 | `Fenrir.Run` | `Scripts/Run/` | Engine-free run model: stages, node resolution, run state, codex |
 | `Fenrir.Presentation` | `Scripts/Presentation/` | Unity layer: screens, sprites, particles, input |
 
@@ -226,4 +249,6 @@ directly. The whole game runs from the Bootstrap scene; every screen is built in
 - Approve or change the twelve signature thresholds.
 - Should a player who meets no signature at the Sanctum Shrine receive the closest form
   instead of finishing unevolved?
-- Currency and XP have no designed source; both are left out of the slice.
+- Currency has no designed source and is left out of the slice.
+- Open combat questions are in `COMBAT_MODEL.md`; the full list of decisions is in
+  `DECISIONS.md`.

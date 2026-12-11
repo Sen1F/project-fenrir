@@ -1,7 +1,8 @@
 # Plan
 
-Ticket-level plan for the first-person run-based slice (`SLICE_DESIGN.md`). The earlier 3D
-ticket list was removed when the scope changed on 2026-12-11. Phase overview: `ROADMAP.md`.
+Ticket-level plan for the first-person run-based slice (`SLICE_DESIGN.md`; combat in
+`COMBAT_MODEL.md`). The earlier 3D ticket list was removed when the scope changed on
+2026-12-11. Phase overview: `ROADMAP.md`.
 
 ## Done
 
@@ -15,24 +16,28 @@ ticket list was removed when the scope changed on 2026-12-11. Phase overview: `R
 - S-08 Generated art images (`tools/art`, `Resources/Art`).
 - S-09 Fixes: element derivation from all 16 seed bytes; dictionary configs loading empty;
   trait values missing from the save; evolution candidates sorted best first.
-- S-10 EditMode tests for duel, run and config, run offline (127 passing at the time of writing).
-
+- S-10 EditMode tests for duel, run and config, run offline (294 passing at the time of writing).
 - S-11 Presentation layer (`Scripts/Presentation`): UI kit, forest backdrop and app shell.
 - S-12 Screens: title, codex, journal, awakening, path, encounter, duel, shrine, death, summary.
 - S-13 Touch gestures and Editor key mapping for the duel.
 - S-14 Trait signals routed through one sink to the accumulator; save after every stage.
 - S-15 `Bootstrap` loads configs with `ConfigLoader` and starts the slice.
-
-## In progress
-
 - S-21 Fixes from the rules review (timing independent of frame rate, save recovery, element
   balance, kill counting, enemy file validation).
-- S-22 Art revision: creatures face the viewer in a fighting stance, with an attack pose each.
+- S-22 Art revision: creatures face the viewer, with a frame for each wind-up, strike,
+  recovery and stagger.
+- S-24 Combat rules rebuilt as defend then punish: guard and openings, slashes, parry, patterns,
+  spells, run levels, the 1-10 difficulty rating and build matchup.
+- S-25 Difficulty calibrated with the simulator against a player who misses one reaction in five.
 
 ## To do
 
+- S-26 Rebuild the duel screen for the new input: slash directions, guard button, spell and
+  ultimate buttons, openings. It still has the earlier controls.
+- S-27 Load `Spells.json` in the app and pass it to the run; until then duels in the game have
+  no spells.
+- S-23 Use the combat frames in the duel screen.
 - S-16 Tune thresholds and duel timings from playtests. Open decisions are in `DECISIONS.md`.
-- S-23 Use the attack-pose images in the duel screen.
 
 ## Blocked on a Unity licence
 
@@ -51,4 +56,5 @@ Editor and the game has not been played.
 - Should a player who meets no signature at the final shrine receive the closest form?
 - Delete the superseded 3D scripts (`Entities`, `World`, `Input`, parts of `UI`) and the
   `EmberForest` scene, or keep them?
-- Currency and XP have no designed source and are left out of the slice.
+- Currency has no designed source and is left out of the slice.
+- Combat questions: `COMBAT_MODEL.md`, "Open questions for the owner".

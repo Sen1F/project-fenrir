@@ -8,15 +8,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 ### Added (first-person slice, branch `feature/first-person-slice`)
 
 - `SLICE_DESIGN.md`: design for a 2D, first-person, run-based slice
-- `Fenrir.Duel`: engine-free face-off duel simulation (telegraphed strikes, dodge,
-  block, perfect block, counter, energy and ability, packs, boss phases, Ash Armour)
+- `Fenrir.Duel`: engine-free face-off duel simulation, defend then punish (telegraphed
+  chains, dodge, block, perfect block, parry, openings, jabs and slashes, hidden patterns,
+  energy, packs, boss phases, Ash Armour)
+- `COMBAT_MODEL.md` (draft): the combat rules and their numbers. Spells in `Spells.json`
+  (three per element and an ultimate), run levels and XP, a 1-10 difficulty rating with
+  build matchup, calibrated with the simulator
+- `DESIGN_GAPS.md`: review of the design documents
 - `Fenrir.Run`: 12-stage run path with forks, waystones and two shrines, run controller,
   twelve draft evolution forms (three per Common element), codex
 - `ConfigLoader` and `JsonLite` for dictionary-based JSON configs
 - `tools/`: offline compile, test and run-simulation scripts using the compiler bundled
-  with Unity; generated silhouette-and-glow images in `Resources/Art`
+  with Unity; generated silhouette-and-glow images in `Resources/Art`, with combat frames
+  for every creature
 - `Fenrir.Presentation`: every screen built in code (written, not yet run in the Editor)
-- EditMode tests for duel, run and config loading; 127 passing offline at the time of writing
+- EditMode tests for duel, run, spells, difficulty and config loading; 294 passing offline at
+  the time of writing
 
 ### Changed (slice)
 
@@ -24,6 +31,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
   `SaveData.CurrentVersion` is now `0.2.0` and the save holds the active run and the codex
 - `PLAN.md`, `ROADMAP.md`, `README.md` and `CLAUDE.md` rewritten for the slice
 - Evolution candidates are returned best fit first
+- The single elemental ability is replaced by spells, and the counter by a directional parry.
+  `COMBAT_SYSTEM.md` is superseded for duel rules
 - The 3D gameplay scripts and the `EmberForest` scene are superseded but not yet deleted
 
 ### Fixed (slice)
@@ -37,6 +46,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 - Nothing has been run in the Unity Editor and the game has not been played: the Unity
   account is suspended. The Unity Test Runner suite and `SaveManagerTests` have not run
+- The duel screen has not been rebuilt for the new combat input, does not use the combat
+  frames, and the app does not yet load spells
 - The twelve evolution thresholds are first drafts awaiting approval
 
 ### Added (earlier)

@@ -292,4 +292,26 @@ Key test files:
 - Bugs fixed on this branch: element derivation gave every seed the same element; dictionary
   configs loaded empty so no evolution could trigger; trait values were never written to the save.
 
+### Status note, 2026-12-11: combat rebuild
+
+This note is newer than the text above where the two differ.
+
+- Combat was rebuilt as defend then punish (directional slashes, parry, hidden patterns, spells,
+  run levels and XP, a 1-10 difficulty rating) and calibrated with the simulator.
+  `COMBAT_MODEL.md`, a draft, describes it.
+- `COMBAT_SYSTEM.md` now carries a note that its duel rules are superseded; element passives and
+  XP weights are still described there. `DESIGN_GAPS.md` is a review of the design documents.
+- The offline tests end at 294 passed, 0 failed.
+- Files added: `Scripts/Duel/DifficultyScale.cs`, `Scripts/Duel/Spells.cs`,
+  `StreamingAssets/Config/Spells.json`, the art generators `tools/art/wolf.py`, `poses.py` and
+  `emberlord.py`. Test files not in the lists above: `DeathClassifierTests`,
+  `DifficultyScaleTests`, `EnemyRosterTests`, `MatchupTests`, `SpellBookTests`.
+- Each creature has combat frames named `<id>_windup_left|center|right`,
+  `<id>_strike_left|center|right`, `<id>_recover` and `<id>_stagger`.
+- The trait event types are unchanged. A parry sends `CounterLandedEvent`, a jab or slash that
+  lands sends `LightAttackLandedEvent`, and a deflected attack sends nothing.
+- The fixes from the rules review and the art revision are finished. The duel screen has not been
+  rebuilt for the new input or frames, the app does not yet load `Spells.json`, and nothing has
+  been run in the Unity Editor.
+
 `PLAN.md` is the ticket-level source of truth; `ROADMAP.md` has the phase overview.

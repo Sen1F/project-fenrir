@@ -25,9 +25,11 @@ played. The build is a consequence of behaviour, not a selection.
 
 In the current design a run takes 20–30 minutes: a 12-stage path through the Ember
 Forest with forks, waystones, two shrines and a boss, fought as face-off duels in which
-the enemy fills the screen. Traits reset each run, and each of the four Common elements
+the enemy fills the screen. Combat is defend, then punish: dodge, block or parry the
+enemy's strikes to earn an opening, then cut into it. Traits reset each run, and each of the four Common elements
 has three possible forms, so the next run can end differently. The art is silhouette and
-glow, generated in code. The design is in [SLICE_DESIGN.md](SLICE_DESIGN.md).
+glow, generated in code. The design is in [SLICE_DESIGN.md](SLICE_DESIGN.md), and
+combat in detail in [COMBAT_MODEL.md](COMBAT_MODEL.md) (a draft).
 
 Tier 1 evolution is **irreversible by design** — the interesting decision is the
 one you can't take back.
@@ -125,8 +127,9 @@ players for unfair deaths teaches them to distrust it.
 
 | Area | State |
 | --- | --- |
-| Duel simulation, run model, config loading, trait persistence | Written; covered by tests run outside Unity (127 passing at the time of writing) |
-| Presentation (screens built in code) | Written, never run |
+| Duel simulation, run model, config loading, trait persistence | Written; covered by tests run outside Unity (294 passing at the time of writing) |
+| Combat difficulty | Calibrated with a simulator; not yet tried by a person |
+| Presentation (screens built in code) | Written, never run. The duel screen has not been rebuilt for the current combat input |
 | Unity Editor | Not run. The Unity account is suspended, so the Editor has no licence |
 | Unity Test Runner suite | Not run. `SaveManagerTests` cannot run offline |
 | Playtest, iOS device build | Not started |
@@ -154,17 +157,19 @@ src/ProjectFenrir/          ← the Unity project (open this in Unity Hub)
       Awakening/            ← ElementSeedService, ElementDistribution
       Config/ Save/ Core/   ← config loading, save, bootstrap
     _Project/Resources/Art/ ← generated silhouette and glow images
-    StreamingAssets/Config/ ← TraitWeights.json, EvolutionSignatures.json
+    StreamingAssets/Config/ ← traits, evolutions, enemies and spells (JSON)
   Tests/EditMode/           ← NUnit suites
 tools/                      ← offline compile, test and simulation; art generator
 ```
 
 Design docs live at the repo root. [SLICE_DESIGN](SLICE_DESIGN.md) is the current
-source of truth; the rest are background or reference where it differs:
+source of truth, with [COMBAT_MODEL](COMBAT_MODEL.md) for combat; the rest are
+background or reference where they differ:
 [GDD](GDD.md) ·
 [Architecture](ARCHITECTURE.md) · [Hidden Traits](HIDDEN_TRAIT_SYSTEM.md) ·
-[Evolution](EVOLUTION_SYSTEM.md) · [Combat](COMBAT_SYSTEM.md) ·
-[World](WORLD_DESIGN.md) · [Awakening](AWAKENING_SYSTEM.md) · [Lore](LORE.md)
+[Evolution](EVOLUTION_SYSTEM.md) · [Combat (superseded duel rules)](COMBAT_SYSTEM.md) ·
+[World](WORLD_DESIGN.md) · [Awakening](AWAKENING_SYSTEM.md) · [Lore](LORE.md) ·
+[Design gap review](DESIGN_GAPS.md)
 
 Engineering process: [PLAN.md](PLAN.md) is ticket-level source of truth,
 [ROADMAP.md](ROADMAP.md) is the phase overview,
@@ -179,7 +184,8 @@ Unity 6 install (6000.4.9f1):
 
 - `tools/offline-compile.sh` compiles all three assemblies.
 - `tools/offline-test.sh` runs the EditMode tests on stand-ins for UnityEngine and NUnit.
-- `tools/offline-sim.sh` plays whole runs with scripted play styles.
+- `tools/offline-sim.sh` plays whole runs with scripted play styles;
+  `tools/offline-sim.sh calibrate` measures each difficulty rating.
 
 The Unity Test Runner (Window → General → Test Runner → EditMode) is the authoritative
 suite; it needs a licensed Editor. CI runs documentation linting only, because Unity

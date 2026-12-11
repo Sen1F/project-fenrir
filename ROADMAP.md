@@ -7,18 +7,21 @@ when a Unity licence is available.
 
 ## Phase 3 — Slice rules and tests (done, unverified in Unity)
 
-- [x] Duel simulation without UnityEngine (telegraphs, dodge, block, counter, energy, packs, boss)
+- [x] Duel simulation without UnityEngine: defend then punish (dodge, block, parry, openings,
+  patterns, spells, packs, boss)
+- [x] Run levels and a 1-10 difficulty rating, calibrated with the simulator
 - [x] Run model: 12-stage path, forks, waystones, two shrines, codex
 - [x] Twelve draft evolution forms
 - [x] Config loader for dictionary-based JSON; trait persistence in the save
 - [x] Offline compile, test and run simulation tools
-- [x] Generated silhouette-and-glow images
-- [x] Tests passing offline (127 at the time of writing)
+- [x] Generated silhouette-and-glow images, with combat frames for every creature
+- [x] Tests passing offline (294 at the time of writing)
 
 ## Phase 4 — Presentation (written, not yet run)
 
 - [ ] Screens built in code: awakening, path, duel, shrine, run summary, codex
-- [ ] Touch input and Editor key mapping for the duel
+- [ ] Rebuild the duel screen for the new input (slashes, guard, spells) and the combat frames
+- [ ] Load spells in the app
 - [ ] Wire the run model's trait sink to the accumulator and the save
 
 ## Phase 5 — In-Editor verification and first playtest (blocked on a Unity licence)
@@ -40,4 +43,4 @@ when a Unity licence is available.
 
 ## Not planned for the slice
 
-Currency, XP, levels, free movement, and the day/night clock.
+Currency, free movement, and the day/night clock.

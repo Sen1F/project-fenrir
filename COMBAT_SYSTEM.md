@@ -1,5 +1,10 @@
 # Project Fenrir — Combat System Design v0.1
 
+> **Superseded for duel rules** by `COMBAT_MODEL.md`: input, actions, spells, hit states,
+> enemies, the boss and levelling there replace what is written here. This file remains the
+> reference for element passives and XP weights. One correction to the passives: a Water dodge
+> gives +10 energy.
+>
 > **Status:** Draft  
 > **Last Updated:** 2026-06-01  
 > **Depends on:** GDD.md §7 (Combat), EVOLUTION_SYSTEM.md

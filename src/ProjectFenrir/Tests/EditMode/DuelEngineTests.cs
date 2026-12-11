@@ -545,8 +545,12 @@ namespace Fenrir.Tests.EditMode
             DamageBossTo(engine, 0.29f);
             Assert.AreEqual(2, engine.Front.Phase);
 
-            _events.Clear();
+            // A pattern begun before the phase change still ends with its blockable strikes.
             engine.SetBlock(true);
+            for (int i = 0; i < 2000 && !(engine.Front.State == EnemyState.Telegraph && engine.Front.CurrentStrike.Unblockable); i++)
+                engine.Tick(Step);
+
+            _events.Clear();
             for (int i = 0; i < 2000 && !Has(DuelEventType.StrikeHitPlayer) && !Has(DuelEventType.StrikeBlocked); i++)
             {
                 engine.SetBlock(true);
@@ -573,7 +577,11 @@ namespace Fenrir.Tests.EditMode
             int guard = 0;
             while (engine.Outcome == DuelOutcome.Ongoing && engine.Front.HpFraction > hpFraction && guard++ < 200000)
             {
-                Light(engine);
+                // Stop attacking ahead of a blockable strike, so the recovery is over before the block is needed.
+                bool blockableIncoming = engine.Front.State == EnemyState.Telegraph
+                                         && !engine.Front.CurrentStrike.Unblockable
+                                         && engine.Front.TelegraphProgress > 0.6f;
+                if (!blockableIncoming) Light(engine);
                 engine.Tick(Step);
                 // Perfect-block everything so the player survives the long fight.
                 if (engine.Front.State == EnemyState.Telegraph && !engine.Front.CurrentStrike.Unblockable
@@ -585,6 +593,224 @@ namespace Fenrir.Tests.EditMode
                     && engine.Front.TelegraphProgress > 0.95f && engine.CanDodge)
                     engine.Dodge(StrikeSide.Left);
             }
+        }
+
+        // ── Step size ─────────────────────────────────────────────────────────
+
+        private static void TickFor(DuelEngine engine, float step, float seconds)
+        {
+            for (float t = 0f; t < seconds; t += step) engine.Tick(step);
+        }
+
+        private static float TimeToImpact(DuelEngine engine, int enemy)
+        {
+            DuelEnemy target = engine.Enemies[enemy];
+            return (1f - target.TelegraphProgress) * target.CurrentStrike.TelegraphSeconds;
+        }
+
+        /// <summary>Ticks in steps of the given size, then lands exactly <paramref name="lead"/> seconds before impact.</summary>
+        private static void TickToLead(DuelEngine engine, float step, float lead, int enemy = 0)
+        {
+            for (int guard = 0; guard < 20000; guard++)
+            {
+                if (engine.Enemies[enemy].State == EnemyState.Telegraph)
+                {
+                    float left = TimeToImpact(engine, enemy);
+                    if (left - step < lead)
+                    {
+                        Assert.GreaterOrEqual(left, lead, "wind-up shorter than the lead");
+                        engine.Tick(left - lead);
+                        return;
+                    }
+                }
+                engine.Tick(step);
+            }
+            Assert.IsTrue(false, "enemy never attacked");
+        }
+
+        [TestCase(1f / 60f)]
+        [TestCase(0.04f)]
+        [TestCase(0.05f)]
+        public void Counter_PressedJustInsideTheWindow_LandsAtAnyStepSize(float step)
+        {
+            DuelEngine engine = Engine();
+            TickToLead(engine, step, GameConfig.CounterWindowSeconds - 0.01f);
+            Assert.IsTrue(engine.Counter());
+            TickFor(engine, step, 0.4f);
+
+            Assert.IsTrue(Has(DuelEventType.StrikeCountered));
+            Assert.AreEqual(GameConfig.PlayerMaxHp, engine.PlayerHp, 0.001f);
+        }
+
+        [TestCase(1f / 60f)]
+        [TestCase(0.05f)]
+        public void BlockThatEngagesJustAfterImpact_DoesNotCatchTheStrike(float step)
+        {
+            DuelEngine engine = Engine(Element.Water, Wolf(hp: 1000f));
+            // The light attack's recovery ends 0.04 s after the impact, with block already held.
+            TickToLead(engine, step, GameConfig.LightRecoverSeconds - 0.04f);
+            Light(engine);
+            engine.SetBlock(true);
+            TickFor(engine, step, 0.3f);
+
+            Assert.IsTrue(Has(DuelEventType.StrikeHitPlayer));
+            Assert.IsFalse(Has(DuelEventType.StrikePerfectBlocked));
+            Assert.IsFalse(Has(DuelEventType.StrikeBlocked));
+        }
+
+        [TestCase(1f / 60f)]
+        [TestCase(0.04f)]
+        public void BlockHeldThroughARecovery_StartsItsPerfectWindowWhenTheRecoveryEnds(float step)
+        {
+            DuelEngine engine = Engine(Element.Water, Wolf(hp: 1000f));
+            // The block engages just outside the perfect window before impact.
+            TickToLead(engine, step, GameConfig.LightRecoverSeconds + GameConfig.PerfectBlockWindow + 0.01f);
+            Light(engine);
+            engine.SetBlock(true);
+            TickFor(engine, step, 0.7f);
+
+            Assert.IsTrue(Has(DuelEventType.StrikeBlocked));
+            Assert.IsFalse(Has(DuelEventType.StrikePerfectBlocked));
+        }
+
+        private List<float> TelegraphTimes(float step, float seconds, int enemyIndex, params EnemyDefinition[] enemies)
+        {
+            DuelEngine engine = Engine(Element.Water, enemies);
+            var times = new List<float>();
+            engine.OnEvent += e =>
+            {
+                if (e.Type == DuelEventType.TelegraphStarted && e.Enemy == enemyIndex) times.Add(engine.Time);
+            };
+            TickFor(engine, step, seconds);
+            return times;
+        }
+
+        [Test]
+        public void EnemyPace_DoesNotDependOnStepSize()
+        {
+            List<float> fine   = TelegraphTimes(1f / 60f, 15f, 0, Wolf(hp: 1000f, attack: 0f));
+            List<float> coarse = TelegraphTimes(0.05f,    15f, 0, Wolf(hp: 1000f, attack: 0f));
+
+            Assert.GreaterOrEqual(fine.Count, 5);
+            Assert.AreEqual(fine.Count, coarse.Count);
+            for (int i = 0; i < fine.Count; i++)
+                Assert.AreEqual(fine[i], coarse[i], 0.002f, $"wind-up {i} drifted");
+        }
+
+        // ── Packs ─────────────────────────────────────────────────────────────
+
+        [Test]
+        public void PackFight_FrontMovesToTheNextLivingEnemy_AndTakesThePlayersAttacks()
+        {
+            DuelEngine engine = Engine(Element.Water, Wolf(hp: 20f), Dummy(hp: 1000f));
+            Heavy(engine);
+
+            Assert.IsTrue(engine.Enemies[0].IsDead);
+            Assert.AreEqual(1, engine.FrontIndex);
+            Assert.IsTrue(_events.Exists(e => e.Type == DuelEventType.FrontChanged && e.Enemy == 1));
+
+            Advance(engine, GameConfig.HeavyRecoverSeconds + Step * 2);
+            Light(engine);
+            Assert.AreEqual(1000f - GameConfig.LightAttackDamage, engine.Enemies[1].Hp, 0.001f);
+        }
+
+        [Test]
+        public void PackFight_CounterAgainstAnEnemyBehindTheFront_StunsAndHitsThatEnemy()
+        {
+            DuelEngine engine = Engine(Element.Water, Dummy(), Wolf());
+            AdvanceToBeforeImpact(engine, 0.15f, enemy: 1);
+            Assert.IsTrue(engine.Counter());
+            Advance(engine, 0.25f);
+
+            Assert.IsTrue(_events.Exists(e => e.Type == DuelEventType.StrikeCountered && e.Enemy == 1));
+            Assert.AreEqual(EnemyState.Stunned, engine.Enemies[1].State);
+            Assert.AreEqual(80f - GameConfig.CounterDamage, engine.Enemies[1].Hp, 0.001f);
+            Assert.AreEqual(5000f, engine.Enemies[0].Hp, 0.001f, "the front enemy is untouched");
+            Assert.AreEqual(GameConfig.PlayerMaxHp, engine.PlayerHp, 0.001f);
+        }
+
+        [Test]
+        public void PackFight_PerfectBlockAgainstAnEnemyBehindTheFront_StunsThatEnemy()
+        {
+            DuelEngine engine = Engine(Element.Water, Dummy(), Wolf());
+            AdvanceToBeforeImpact(engine, 0.1f, enemy: 1);
+            engine.SetBlock(true);
+            Advance(engine, 0.2f);
+
+            Assert.IsTrue(_events.Exists(e => e.Type == DuelEventType.StrikePerfectBlocked && e.Enemy == 1));
+            Assert.AreEqual(EnemyState.Stunned, engine.Enemies[1].State);
+            Assert.AreNotEqual(EnemyState.Stunned, engine.Enemies[0].State);
+            Assert.AreEqual(GameConfig.PlayerMaxHp, engine.PlayerHp, 0.001f);
+        }
+
+        [Test]
+        public void PackFight_EachEnemyAttacksOnItsOwnTimer()
+        {
+            List<float> first  = TelegraphTimes(Step, 12f, 0, Wolf(hp: 1000f, attack: 0f), Wolf(hp: 1000f, attack: 0f));
+            List<float> second = TelegraphTimes(Step, 12f, 1, Wolf(hp: 1000f, attack: 0f), Wolf(hp: 1000f, attack: 0f));
+
+            Assert.GreaterOrEqual(first.Count, 3);
+            Assert.GreaterOrEqual(second.Count, 3);
+            Assert.AreEqual(GameConfig.PackAttackOffsetSeconds, second[0] - first[0], 0.002f);
+        }
+
+        // ── Boss rules in the slice ───────────────────────────────────────────
+
+        private static EnemyDefinition SinglePhaseBoss(float hp, float attack, params string[] behaviours) => new EnemyDefinition
+        {
+            Id = "emberlord", DisplayName = "The Emberlord", Element = Element.Fire,
+            MaxHealth = hp, BaseAttack = attack, MoveSpeed = 3f, IsBoss = true,
+            Phases = new[] { new EnemyPhase { PhaseIndex = 0, HealthThreshold = 1.0f, Behaviours = behaviours } },
+        };
+
+        [Test]
+        public void Boss_DoesNotEnrage_EvenWhenItsPhaseListsBerserk()
+        {
+            DuelEngine engine = Engine(Element.Water, SinglePhaseBoss(100f, 0f, AttackLibrary.Berserk, "Lunge"));
+            for (int guard = 0; guard < 20000 && engine.Front.HpFraction > GameConfig.EnrageHpFraction; guard++)
+            {
+                Light(engine);
+                engine.Tick(Step);
+            }
+            Assert.LessOrEqual(engine.Front.HpFraction, GameConfig.EnrageHpFraction);
+
+            var times = new List<float>();
+            engine.OnEvent += e => { if (e.Type == DuelEventType.TelegraphStarted) times.Add(engine.Time); };
+            for (int guard = 0; guard < 20000 && times.Count < 2; guard++) engine.Tick(Step);
+            Assert.AreEqual(2, times.Count);
+
+            float calmGap = GameConfig.EnemyAttackGapSeconds * (GameConfig.EnemyReferenceMoveSpeed / 3f);
+            float expected = 0.60f + GameConfig.EnemyStrikeRecoverSeconds + calmGap;   // Lunge wind-up, recovery, gap
+            Assert.AreEqual(expected, times[1] - times[0], 0.01f);
+        }
+
+        [Test]
+        public void MeteorPlunge_NeverKillsThePlayer()
+        {
+            var setup = new DuelSetup { PlayerElement = Element.Water, Seed = 7, PlayerHp = 5f };
+            setup.Enemies.Add(SinglePhaseBoss(1200f, 35f, "MeteorPlunge"));
+            var engine = new DuelEngine(setup, _emitted.Add);
+            engine.OnEvent += _events.Add;
+            Advance(engine, 30f);
+
+            Assert.GreaterOrEqual(_events.FindAll(e => e.Type == DuelEventType.StrikeHitPlayer).Count, 2);
+            Assert.AreEqual(DuelOutcome.Ongoing, engine.Outcome);
+            Assert.AreEqual(GameConfig.UnblockableSurvivalHp, engine.PlayerHp, 0.001f);
+        }
+
+        // ── Death classification in a duel ────────────────────────────────────
+
+        [Test]
+        public void DodgingOnce_ThenTakingCleanHits_IsNotReckless()
+        {
+            DuelEngine engine = Engine(Element.Water, Wolf(hp: 5000f, attack: 30f));
+            Assert.IsTrue(engine.Dodge(StrikeSide.Left));
+            Advance(engine, 60f);
+
+            Assert.AreEqual(DuelOutcome.Lost, engine.Outcome);
+            Assert.AreEqual(PlayerDeathType.Overwhelmed, engine.Result.DeathType);
+            Assert.AreEqual(0, Count<DeathRecklessEvent>());
+            Assert.AreEqual(1, Count<DeathOverwhelmedEvent>());
         }
 
         [Test]

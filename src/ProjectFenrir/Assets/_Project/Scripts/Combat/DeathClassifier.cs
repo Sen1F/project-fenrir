@@ -11,11 +11,12 @@ namespace Fenrir.Combat
         public readonly int   PriorDeathsToThisEnemy;
         public readonly bool  AttackedWhileLowHp;
         public readonly int   UnblockedHitsTaken;
+        public readonly bool  DodgedThisFight;
         public readonly int   AwareEnemyCount;
         public readonly float MaxDamageFractionDealt;
 
         public DeathContext(bool inCombat, float secondsSinceCombatStart, int priorDeathsToThisEnemy,
-                            bool attackedWhileLowHp, int unblockedHitsTaken,
+                            bool attackedWhileLowHp, int unblockedHitsTaken, bool dodgedThisFight,
                             int awareEnemyCount, float maxDamageFractionDealt)
         {
             InCombat                = inCombat;
@@ -23,6 +24,7 @@ namespace Fenrir.Combat
             PriorDeathsToThisEnemy  = priorDeathsToThisEnemy;
             AttackedWhileLowHp      = attackedWhileLowHp;
             UnblockedHitsTaken      = unblockedHitsTaken;
+            DodgedThisFight         = dodgedThisFight;
             AwareEnemyCount         = awareEnemyCount;
             MaxDamageFractionDealt  = maxDamageFractionDealt;
         }
@@ -46,7 +48,8 @@ namespace Fenrir.Combat
             if (ctx.AttackedWhileLowHp && IsSacrifice(ctx))
                 return PlayerDeathType.Sacrifice;
 
-            if (ctx.UnblockedHitsTaken >= GameConfig.DeathRecklessHitsMin)
+            // Reckless is taking clean hits without ever dodging, not merely taking clean hits.
+            if (ctx.UnblockedHitsTaken >= GameConfig.DeathRecklessHitsMin && !ctx.DodgedThisFight)
                 return PlayerDeathType.Reckless;
 
             return PlayerDeathType.Overwhelmed;

@@ -1,0 +1,87 @@
+using System;
+using System.IO;
+using System.Runtime.CompilerServices;
+using NUnit.Framework;
+using Fenrir.Duel;
+
+namespace Fenrir.Tests.EditMode
+{
+    public class EnemyRosterTests
+    {
+        private static string ShippedFilePath([CallerFilePath] string thisFile = "")
+            => Path.Combine(Path.GetDirectoryName(thisFile), "..", "..", "Assets", "StreamingAssets",
+                            "Config", "EnemyDefinitions.json");
+
+        private const string Valid =
+            "{\"Id\":\"ash_wolf\",\"DisplayName\":\"Ash Wolf\",\"Element\":\"Fire\",\"MaxHealth\":80,"
+          + "\"BaseAttack\":12,\"MoveSpeed\":4.5,\"Behaviours\":[\"Patrol\",\"Lunge\"]}";
+
+        private static string Roster(params string[] enemies) => "{\"Enemies\":[" + string.Join(",", enemies) + "]}";
+
+        private static FormatException AssertThrows(string json)
+            => Assert.Throws<FormatException>(() => EnemyRoster.Parse(json));
+
+        [Test]
+        public void ShippedFile_Loads()
+        {
+            EnemyRoster roster = EnemyRoster.Parse(File.ReadAllText(ShippedFilePath()));
+
+            Assert.AreEqual(6, roster.Count);
+            EnemyDefinition boss = roster.Get("emberlord");
+            Assert.IsTrue(boss.IsBoss);
+            Assert.AreEqual(3, boss.Phases.Length);
+        }
+
+        [Test]
+        public void ValidEntry_Loads()
+            => Assert.AreEqual(1, EnemyRoster.Parse(Roster(Valid)).Count);
+
+        [Test]
+        public void ZeroMaxHealth_Throws_NamingTheEnemyAndField()
+        {
+            FormatException ex = AssertThrows(Roster(Valid.Replace("\"MaxHealth\":80", "\"MaxHealth\":0")));
+            Assert.IsTrue(ex.Message.Contains("ash_wolf") && ex.Message.Contains("MaxHealth"), ex.Message);
+        }
+
+        [Test]
+        public void ZeroMoveSpeed_Throws_NamingTheEnemyAndField()
+        {
+            FormatException ex = AssertThrows(Roster(Valid.Replace("\"MoveSpeed\":4.5", "\"MoveSpeed\":0")));
+            Assert.IsTrue(ex.Message.Contains("ash_wolf") && ex.Message.Contains("MoveSpeed"), ex.Message);
+        }
+
+        [Test]
+        public void MisspelledBehaviour_Throws_NamingTheEnemyAndBehaviour()
+        {
+            FormatException ex = AssertThrows(Roster(Valid.Replace("\"Lunge\"", "\"Lunj\"")));
+            Assert.IsTrue(ex.Message.Contains("ash_wolf") && ex.Message.Contains("Lunj"), ex.Message);
+        }
+
+        [Test]
+        public void MisspelledPhaseBehaviour_Throws()
+        {
+            string boss = "{\"Id\":\"emberlord\",\"DisplayName\":\"E\",\"Element\":\"Fire\",\"MaxHealth\":1200,"
+                        + "\"BaseAttack\":35,\"MoveSpeed\":3,\"Phases\":[{\"PhaseIndex\":0,\"HealthThreshold\":1,"
+                        + "\"Behaviours\":[\"HeavySlamm\"]}]}";
+            FormatException ex = AssertThrows("{\"Bosses\":[" + boss + "]}");
+            Assert.IsTrue(ex.Message.Contains("emberlord") && ex.Message.Contains("HeavySlamm"), ex.Message);
+        }
+
+        [Test]
+        public void DuplicateId_Throws()
+        {
+            FormatException ex = AssertThrows(Roster(Valid, Valid));
+            Assert.IsTrue(ex.Message.Contains("ash_wolf"), ex.Message);
+        }
+
+        [Test]
+        public void EveryBehaviourInTheShippedFile_IsKnown()
+        {
+            foreach (string name in new[] { "Patrol", "Chase", "Graze", "Float", "Enrage", "Berserk", "Lunge",
+                                            "RangedBurst", "Charge", "SlowCombo", "SpiralBurst", "HeavySlam",
+                                            "BurningSwipe", "InfernoAura", "MeteorPlunge" })
+                Assert.IsTrue(AttackLibrary.IsKnownBehaviour(name), name);
+            Assert.IsFalse(AttackLibrary.IsKnownBehaviour("Lunj"));
+        }
+    }
+}

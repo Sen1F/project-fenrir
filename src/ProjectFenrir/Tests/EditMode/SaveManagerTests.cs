@@ -27,6 +27,25 @@ namespace Fenrir.Tests.EditMode
         public void TearDown()
         {
             if (File.Exists(_tempPath)) File.Delete(_tempPath);
+            if (File.Exists(_tempPath + ".tmp")) File.Delete(_tempPath + ".tmp");
+        }
+
+        [Test]
+        public async Task LoadAsync_RecoversTheTempFile_WhenKilledBetweenDeleteAndMove()
+        {
+            _manager.Current.Character.Name = "Fenrir";
+            _manager.MarkDirty();
+            await _manager.SaveAsync();
+            // The state a kill leaves behind: the old save deleted, the new one not yet moved in.
+            File.Move(_tempPath, _tempPath + ".tmp");
+
+            var freshManager = new SaveManager(overridePath: _tempPath);
+            bool loaded = await freshManager.LoadAsync();
+
+            Assert.IsTrue(loaded);
+            Assert.AreEqual("Fenrir", freshManager.Current.Character.Name);
+            Assert.IsTrue(File.Exists(_tempPath), "the recovered save should be back in place");
+            Assert.IsFalse(File.Exists(_tempPath + ".tmp"));
         }
 
         [Test]

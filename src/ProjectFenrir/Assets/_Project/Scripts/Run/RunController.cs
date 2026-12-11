@@ -137,7 +137,9 @@ namespace Fenrir.Run
         /// <summary>Lore object: reading fires the signal; walking on does nothing.</summary>
         public void ResolveLore(bool read)
         {
-            if (read) _emit(new LoreObjectReadEvent());
+            RunNode node = PendingNode;
+            bool alreadyRead = node != null && node.ReadOnEntry;
+            if (read && !alreadyRead) _emit(new LoreObjectReadEvent());
             Advance();
         }
 
@@ -182,14 +184,15 @@ namespace Fenrir.Run
         /// </summary>
         public void CompleteDuel(DuelResult result)
         {
-            foreach (string id in result.KilledEnemyIds)
-            {
-                int kills = Increment(Run.Kills, id);
-                if (kills == GameConfig.KillsForHuntedRepeat) _emit(new CreatureHuntedRepeatEvent());
-            }
-
             if (result.Outcome == DuelOutcome.Won)
             {
+                // Only a won fight counts its kills: a lost one resets, and its enemies return.
+                foreach (string id in result.KilledEnemyIds)
+                {
+                    int kills = Increment(Run.Kills, id);
+                    if (kills == GameConfig.KillsForHuntedRepeat) _emit(new CreatureHuntedRepeatEvent());
+                }
+
                 Run.PlayerHp = result.PlayerHp;
                 // Winning clears the pattern-failure count for everything beaten in this fight.
                 foreach (string id in result.KilledEnemyIds) Reset(Run.Deaths, id);

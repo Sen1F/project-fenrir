@@ -50,9 +50,39 @@ namespace Fenrir.Duel
                 throw new FormatException("EnemyDefinitions: root must be an object.");
 
             var roster = new EnemyRoster();
-            foreach (object entry in ListOf(root, "Enemies")) roster.Add(ReadDefinition(entry, isBoss: false));
-            foreach (object entry in ListOf(root, "Bosses"))  roster.Add(ReadDefinition(entry, isBoss: true));
+            foreach (object entry in ListOf(root, "Enemies")) AddUnique(roster, ReadDefinition(entry, isBoss: false));
+            foreach (object entry in ListOf(root, "Bosses"))  AddUnique(roster, ReadDefinition(entry, isBoss: true));
             return roster;
+        }
+
+        private static void AddUnique(EnemyRoster roster, EnemyDefinition definition)
+        {
+            if (roster._byId.ContainsKey(definition.Id))
+                throw new FormatException($"EnemyDefinitions: duplicate Id '{definition.Id}'.");
+            roster.Add(definition);
+        }
+
+        /// <summary>Rejects values that would break the duel: health fractions divide by MaxHealth, the attack gap by MoveSpeed.</summary>
+        private static void Validate(EnemyDefinition definition)
+        {
+            string id = definition.Id;
+            if (id.Length == 0)
+                throw new FormatException("EnemyDefinitions: an entry has an empty 'Id'.");
+            if (!(definition.MaxHealth > 0f))
+                throw new FormatException($"EnemyDefinitions: 'MaxHealth' in '{id}' must be above 0.");
+            if (!(definition.MoveSpeed > 0f))
+                throw new FormatException($"EnemyDefinitions: 'MoveSpeed' in '{id}' must be above 0.");
+
+            CheckBehaviours(definition.Behaviours, id, "Behaviours");
+            foreach (EnemyPhase phase in definition.Phases)
+                CheckBehaviours(phase.Behaviours, id, $"Phases[{phase.PhaseIndex}].Behaviours");
+        }
+
+        private static void CheckBehaviours(string[] behaviours, string id, string field)
+        {
+            foreach (string behaviour in behaviours)
+                if (!AttackLibrary.IsKnownBehaviour(behaviour))
+                    throw new FormatException($"EnemyDefinitions: unknown behaviour '{behaviour}' in '{field}' of '{id}'.");
         }
 
         private static EnemyDefinition ReadDefinition(object entry, bool isBoss)
@@ -89,6 +119,7 @@ namespace Fenrir.Duel
             }
             phases.Sort((a, b) => a.PhaseIndex.CompareTo(b.PhaseIndex));
             definition.Phases = phases.ToArray();
+            Validate(definition);
             return definition;
         }
 

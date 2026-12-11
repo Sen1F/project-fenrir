@@ -69,6 +69,31 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void CommonElements_EachTakeAQuarter_IncludingTheFallbackFromRarerBands()
+        {
+            // Regression: rolls in the rarer bands all fell back to Air, giving it about 30%.
+            const int Samples = 40000;
+            var rng    = new Random(20261211);
+            var bytes  = new byte[16];
+            var counts = new Dictionary<Element, int>();
+            for (int i = 0; i < Samples; i++)
+            {
+                rng.NextBytes(bytes);
+                Element element = ElementDistribution.Derive(new Guid(bytes));
+                counts.TryGetValue(element, out int count);
+                counts[element] = count + 1;
+            }
+
+            Assert.AreEqual(4, counts.Count, "only Common elements are expected");
+            foreach (Element element in new[] { Element.Fire, Element.Water, Element.Earth, Element.Air })
+            {
+                counts.TryGetValue(element, out int count);
+                double share = (double)count / Samples;
+                Assert.AreEqual(0.25, share, 0.015, $"{element} share");
+            }
+        }
+
+        [Test]
         public void KnownSeeds_KeepTheirElementForever()
         {
             // A seed's element is the player's identity. These pins fail if the mapping ever changes.

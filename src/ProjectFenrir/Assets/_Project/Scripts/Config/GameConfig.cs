@@ -20,6 +20,7 @@ namespace Fenrir.Config
         public const float VeryRareWeight        = 0.009f;  // 0.9%
         public const float RareWeight            = 0.060f;  // 6.0%
         // Common fills remainder ~93%
+        public const double CommonBandTop        = 0.930;   // rolls below this are Common
 
         // ── Combat ───────────────────────────────────────────────────────────
         public const float EnergyMax             = 100f;
@@ -81,6 +82,8 @@ namespace Fenrir.Config
         public const float PackAttackOffsetSeconds = 0.9f;
         public const float EnrageHpFraction       = 0.30f;
         public const float EnrageGapMultiplier    = 0.6f;
+        /// <summary>Shortest slice of a duel tick; keeps the step loop finite if a state ends early.</summary>
+        public const float DuelMinSubstepSeconds  = 0.001f;
 
         // ── Boss ─────────────────────────────────────────────────────────────
         public const float BossPhaseDamageBonus   = 0.20f;  // per phase transition

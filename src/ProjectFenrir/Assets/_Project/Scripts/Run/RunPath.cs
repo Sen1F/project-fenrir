@@ -31,6 +31,8 @@ namespace Fenrir.Run
         public bool     IsNight;
         /// <summary>Trait signals fired the moment the player commits to this node.</summary>
         public Func<BehaviorEvent>[] OnChosen = Array.Empty<Func<BehaviorEvent>>();
+        /// <summary>Lore: the read signal is among the entry signals, so reading does not repeat it.</summary>
+        public bool ReadOnEntry;
     }
 
     /// <summary>A step on the path. One option is a fixed encounter; two is a fork.</summary>
@@ -130,7 +132,13 @@ namespace Fenrir.Run
                            + "This is what they erased. This is what we preserve. If you are reading this, "
                            + "you found us before we found you.\"",
                     AcceptLabel = "Read the fragment", DeclineLabel = "Leave it",
-                    OnChosen = new Func<BehaviorEvent>[] { () => new SecretAreaDiscoveredEvent() },
+                    // SLICE_DESIGN.md, Node types: taking the hidden path is both a discovery and a read.
+                    OnChosen = new Func<BehaviorEvent>[]
+                    {
+                        () => new SecretAreaDiscoveredEvent(),
+                        () => new LoreObjectReadEvent(),
+                    },
+                    ReadOnEntry = true,
                 },
                 Fight("fields_pack", "The direct path", "Three Ash Wolves hold the way through.",
                       WolfId, WolfId, WolfId)),

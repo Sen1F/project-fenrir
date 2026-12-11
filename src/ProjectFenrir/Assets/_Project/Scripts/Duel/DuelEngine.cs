@@ -31,6 +31,8 @@ namespace Fenrir.Duel
         private bool  _blockHeld;
         private bool  _blocking;
         private float _blockStart = Never;
+        private float _blockHeldSince = Never;
+        private float _readySince = Never;
         private float _dodgeStart = Never;
         private StrikeSide _dodgeSide;
         private float _dodgeReadyAt;
@@ -116,6 +118,7 @@ namespace Fenrir.Duel
 
             _action      = PlayerAction.Ready;
             _actionTimer = 0f;
+            _readySince  = Time;
         }
 
         public bool Dodge(StrikeSide side)
@@ -124,6 +127,7 @@ namespace Fenrir.Duel
 
             _action       = PlayerAction.Ready;   // a dodge cancels a charge or a recovery
             _actionTimer  = 0f;
+            _readySince   = Time;
             _counterArmed = false;
             _dodgeStart   = Time;
             _dodgeSide    = side;
@@ -141,6 +145,7 @@ namespace Fenrir.Duel
 
         public void SetBlock(bool held)
         {
+            if (held && !_blockHeld) _blockHeldSince = Time;
             _blockHeld = held;
             RefreshBlock();
         }
@@ -185,11 +190,27 @@ namespace Fenrir.Duel
         {
             if (Outcome != DuelOutcome.Ongoing || dt <= 0f) return;
 
-            Time += dt;
-            TickPlayer(dt);
+            // Advance from one enemy state change to the next, so each strike meets the player's
+            // block, counter and dodge as they stand at its impact, whatever the frame rate.
+            float remaining = dt;
+            while (remaining > 0f && Outcome == DuelOutcome.Ongoing)
+            {
+                float step = Math.Min(remaining, Math.Max(NextEnemyChangeIn(), GameConfig.DuelMinSubstepSeconds));
+                Time      += step;
+                remaining -= step;
+                TickPlayer(step);
 
-            for (int i = 0; i < _enemies.Count && Outcome == DuelOutcome.Ongoing; i++)
-                TickEnemy(i, dt);
+                for (int i = 0; i < _enemies.Count && Outcome == DuelOutcome.Ongoing; i++)
+                    TickEnemy(i, step);
+            }
+        }
+
+        private float NextEnemyChangeIn()
+        {
+            float next = float.PositiveInfinity;
+            foreach (DuelEnemy enemy in _enemies)
+                if (!enemy.IsDead) next = Math.Min(next, enemy.StateTimer);
+            return next;
         }
 
         private void TickPlayer(float dt)
@@ -203,7 +224,11 @@ namespace Fenrir.Duel
                 case PlayerAction.Recovering:
                 case PlayerAction.HitStun:
                     _actionTimer -= dt;
-                    if (_actionTimer <= 0f) _action = PlayerAction.Ready;
+                    if (_actionTimer <= 0f)
+                    {
+                        _action     = PlayerAction.Ready;
+                        _readySince = Time + _actionTimer;
+                    }
                     break;
             }
 
@@ -218,6 +243,9 @@ namespace Fenrir.Duel
 
             enemy.StateTimer -= dt;
             if (enemy.StateTimer > 0f) return;
+
+            // The state ended part-way through the step; the next one starts at that instant.
+            float overshoot = enemy.StateTimer;
 
             switch (enemy.State)
             {
@@ -247,6 +275,8 @@ namespace Fenrir.Duel
                     SetState(enemy, EnemyState.Idle, GapFor(enemy));
                     break;
             }
+
+            if (!enemy.IsDead && Outcome == DuelOutcome.Ongoing) enemy.StateTimer += overshoot;
         }
 
         private void BeginTelegraph(int index)
@@ -285,6 +315,7 @@ namespace Fenrir.Duel
                 _counterArmed = false;
                 _action       = PlayerAction.Ready;
                 _actionTimer  = 0f;
+                _readySince   = impactTime;
                 GainEnergy(GameConfig.EnergyGainCounter);
                 _emit(new CounterLandedEvent());
                 Raise(new DuelEvent(DuelEventType.StrikeCountered, index, strike.Side));
@@ -296,7 +327,7 @@ namespace Fenrir.Duel
             float damage = enemy.Definition.BaseAttack * strike.DamageMultiplier
                          * (1f + enemy.Phase * GameConfig.BossPhaseDamageBonus);
 
-            if (!strike.Unblockable && _blocking)
+            if (!strike.Unblockable && _blocking && impactTime >= _blockStart)
             {
                 if (impactTime - _blockStart <= GameConfig.PerfectBlockWindow)
                 {
@@ -358,6 +389,7 @@ namespace Fenrir.Duel
                 priorDeathsToThisEnemy: priorDeaths,
                 attackedWhileLowHp: _attackedWhileLowHp,
                 unblockedHitsTaken: _unblockedHitsTaken,
+                dodgedThisFight: _dodgedThisFight,
                 awareEnemyCount: living,
                 maxDamageFractionDealt: maxFraction));
 
@@ -495,7 +527,9 @@ namespace Fenrir.Duel
                 : definition.Behaviours;
 
             enemy.Patterns  = AttackLibrary.PatternsFor(behaviours);
-            enemy.CanEnrage = AttackLibrary.HasEnrage(behaviours);
+            // SLICE_DESIGN.md: the Emberlord's enrage window is not in the slice, even though
+            // its last phase lists Berserk.
+            enemy.CanEnrage = !definition.IsBoss && AttackLibrary.HasEnrage(behaviours);
         }
 
         // ── Hit states ────────────────────────────────────────────────────────
@@ -559,12 +593,17 @@ namespace Fenrir.Duel
         private void GainEnergy(float amount)
             => Energy = Math.Min(GameConfig.EnergyMax, Energy + amount);
 
-        /// <summary>Block only counts while the player is free to act; the perfect window starts when it engages.</summary>
+        /// <summary>
+        /// Block only counts while the player is free to act; the perfect window starts when it
+        /// engages: the latest of the hold, the end of the recovery and the end of the dodge.
+        /// </summary>
         private void RefreshBlock()
         {
             bool now = _blockHeld && _action == PlayerAction.Ready && !IsDodging
                        && Outcome == DuelOutcome.Ongoing;
-            if (now && !_blocking) _blockStart = Time;
+            if (now && !_blocking)
+                _blockStart = Math.Max(_blockHeldSince,
+                              Math.Max(_readySince, _dodgeStart + GameConfig.DodgeDurationSeconds));
             _blocking = now;
         }
 

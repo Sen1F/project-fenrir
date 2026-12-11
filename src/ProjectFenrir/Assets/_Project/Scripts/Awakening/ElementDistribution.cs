@@ -20,8 +20,9 @@ namespace Fenrir.Awakening
 
             Element element = RollElement(roll);
 
+            // The rarer bands are rescaled before falling back, so each Common element keeps an equal share.
             if (MvpCommonOnly && element.GetTier() != ElementTier.Common)
-                element = RollCommon(roll);
+                element = CommonQuarter((roll - GameConfig.CommonBandTop) / (1.0 - GameConfig.CommonBandTop));
 
             return element;
         }
@@ -64,14 +65,16 @@ namespace Fenrir.Awakening
             // Very Rare: next 0.9%
             if (roll >= 0.990) return RollVeryRare(roll);
             // Rare: next 6%
-            if (roll >= 0.930) return RollRare(roll);
+            if (roll >= GameConfig.CommonBandTop) return RollRare(roll);
             // Common: bottom 93%
             return RollCommon(roll);
         }
 
         private static Element RollCommon(double roll)
+            => CommonQuarter(roll / GameConfig.CommonBandTop); // normalise into [0,1) within Common band
+
+        private static Element CommonQuarter(double r)
         {
-            double r = roll / 0.930; // normalise into [0,1) within Common band
             if (r < 0.25) return Element.Fire;
             if (r < 0.50) return Element.Water;
             if (r < 0.75) return Element.Earth;
@@ -80,7 +83,7 @@ namespace Fenrir.Awakening
 
         private static Element RollRare(double roll)
         {
-            double r = (roll - 0.930) / 0.060;
+            double r = (roll - GameConfig.CommonBandTop) / 0.060;
             if (r < 0.25) return Element.Lightning;
             if (r < 0.50) return Element.Metal;
             if (r < 0.75) return Element.Ice;

@@ -57,6 +57,22 @@ namespace Fenrir.Save
 
         public async Task<bool> LoadAsync()
         {
+            // A kill between deleting the old save and moving the new one in leaves only the
+            // temp file; it was written in full before the delete, so it is the latest save.
+            string temp = _savePath + TempSuffix;
+            if (!File.Exists(_savePath) && File.Exists(temp))
+            {
+                try
+                {
+                    File.Move(temp, _savePath);
+                    Debug.LogWarning("[SaveManager] Recovered an interrupted save.");
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError($"[SaveManager] Could not recover the interrupted save: {ex}");
+                }
+            }
+
             if (!File.Exists(_savePath))
             {
                 Debug.Log("[SaveManager] No save file found — starting fresh.");

@@ -257,6 +257,26 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(1, Count<SecretAreaDiscoveredEvent>());
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void HiddenPath_CountsAsReadOnEntry_AndReadingDoesNotRepeatIt(bool read)
+        {
+            Enter("lore_doctrine");
+            Assert.AreEqual(1, Count<LoreObjectReadEvent>());
+
+            _run.ResolveLore(read);
+            Assert.AreEqual(1, Count<LoreObjectReadEvent>());
+            Assert.AreEqual(1, Count<SecretAreaDiscoveredEvent>());
+        }
+
+        [Test]
+        public void DirectPath_FiresNoHiddenPathSignals()
+        {
+            Enter("fields_pack");
+            Assert.AreEqual(0, Count<SecretAreaDiscoveredEvent>());
+            Assert.AreEqual(0, Count<LoreObjectReadEvent>());
+        }
+
         [Test]
         public void Resting_RestoresHealth()
         {
@@ -335,6 +355,21 @@ namespace Fenrir.Tests.EditMode
             Enter("fields_pack");
             _run.CompleteDuel(Win(70f, RunPath.WolfId, RunPath.WolfId, RunPath.WolfId));
             Assert.AreEqual(1, Count<CreatureHuntedRepeatEvent>());
+        }
+
+        [Test]
+        public void LostFights_DoNotCountTheirKills()
+        {
+            Enter("fields_pack");
+            for (int i = 0; i < 3; i++)
+            {
+                DuelResult loss = Loss(RunPath.WolfId);
+                loss.KilledEnemyIds.AddRange(new[] { RunPath.WolfId, RunPath.WolfId });
+                _run.CompleteDuel(loss);
+            }
+
+            Assert.AreEqual(0, Count<CreatureHuntedRepeatEvent>());
+            Assert.IsFalse(_save.Current.Run.Kills.Exists(t => t.Count > 0), "a lost fight resets, so nothing died");
         }
 
         // ── Shrine ────────────────────────────────────────────────────────────

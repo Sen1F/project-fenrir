@@ -77,6 +77,16 @@ namespace Fenrir.Duel
                                    new Strike(StrikeSide.Center, 2.00f, 2.5f, unblockable: true)),
         };
 
+        /// <summary>Behaviours the file may list that deliberately have no attack pattern.</summary>
+        private static readonly HashSet<string> NonAttackBehaviours = new()
+        {
+            "Patrol", "Chase", "Graze", "Float", Enrage, Berserk,
+        };
+
+        /// <summary>True for every behaviour name the duel understands, attacking or not.</summary>
+        public static bool IsKnownBehaviour(string behaviour)
+            => Patterns.ContainsKey(behaviour) || NonAttackBehaviours.Contains(behaviour);
+
         /// <summary>Used when a definition lists no attacking behaviour, so every enemy can fight.</summary>
         private static readonly AttackPattern Fallback = Patterns["Lunge"];
 

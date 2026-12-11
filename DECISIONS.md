@@ -101,3 +101,26 @@ readability.
   opening, each strike side, parry, pattern, spell, hit taken), haptics are built in code, and
   sound waits until there are audio files.
 - B: leave it until the first playtest.
+
+## 12. A form that is weak against the boss makes it a 10
+
+Found by the simulator after the matchup rule went in. The Emberlord is a Brute. A character
+whose form is weak against Brutes (Verdant Growth, Galeform) meets it at rating 9 or 10 and dies
+to it about five times in a run; other characters die to it about once. On the quiet path Earth
+always becomes Verdant Growth, so that path always ends this way.
+
+- **A (recommended):** against a boss, the form's weakness counts +1 instead of +3 (and its
+  strength −1 instead of −2). The boss stays the hardest fight for everyone, between 6 and 8,
+  and no form walks into a near-certain loss it was never warned about.
+- B: keep it. Some forms are simply bad against this boss, and finding out is part of the game.
+- Also depends on decision 9: equal XP per stage removes the extra step the quiet path adds.
+
+## 13. Runs are short
+
+The simulator finishes a run in 7 to 9 minutes of fight time against the 20 to 30 minutes the
+slice aims for. Reading, choosing and walking between stages add time the simulator does not
+count, so the real figure is unknown until the game is played.
+
+- **A (recommended):** leave it until the first playtest gives a real number, then lengthen
+  fights or add stages.
+- B: lengthen fights now (more openings to kill at every rating).

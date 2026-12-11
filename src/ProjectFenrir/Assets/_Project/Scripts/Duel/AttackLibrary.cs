@@ -1,0 +1,100 @@
+using System.Collections.Generic;
+
+namespace Fenrir.Duel
+{
+    public enum StrikeSide { Left, Center, Right }
+
+    /// <summary>One telegraphed strike inside an attack pattern.</summary>
+    public readonly struct Strike
+    {
+        public readonly StrikeSide Side;
+        public readonly float TelegraphSeconds;
+        public readonly float DamageMultiplier;
+        public readonly bool  Unblockable;
+        public readonly bool  Projectile;
+
+        public Strike(StrikeSide side, float telegraphSeconds, float damageMultiplier,
+                      bool unblockable = false, bool projectile = false)
+        {
+            Side             = side;
+            TelegraphSeconds = telegraphSeconds;
+            DamageMultiplier = damageMultiplier;
+            Unblockable      = unblockable;
+            Projectile       = projectile;
+        }
+    }
+
+    /// <summary>A named sequence of strikes an enemy performs without pausing.</summary>
+    public sealed class AttackPattern
+    {
+        public readonly string   Name;
+        public readonly Strike[] Strikes;
+
+        public AttackPattern(string name, params Strike[] strikes)
+        {
+            Name    = name;
+            Strikes = strikes;
+        }
+    }
+
+    /// <summary>
+    /// Maps the behaviour names used in EnemyDefinitions.json to concrete attack patterns.
+    /// Movement behaviours (Patrol, Chase, Graze, Float) have no pattern in a face-off.
+    /// Telegraph lengths and multipliers are first-pass feel values.
+    /// </summary>
+    public static class AttackLibrary
+    {
+        public const string Enrage  = "Enrage";
+        public const string Berserk = "Berserk";
+
+        private static readonly Dictionary<string, AttackPattern> Patterns = new()
+        {
+            ["Lunge"]        = new AttackPattern("Lunge",
+                                   new Strike(StrikeSide.Center, 0.60f, 1.0f)),
+            ["RangedBurst"]  = new AttackPattern("RangedBurst",
+                                   new Strike(StrikeSide.Left,   0.55f, 0.6f, projectile: true),
+                                   new Strike(StrikeSide.Right,  0.45f, 0.6f, projectile: true),
+                                   new Strike(StrikeSide.Left,   0.45f, 0.6f, projectile: true)),
+            ["Charge"]       = new AttackPattern("Charge",
+                                   new Strike(StrikeSide.Center, 1.00f, 1.5f)),
+            ["SlowCombo"]    = new AttackPattern("SlowCombo",
+                                   new Strike(StrikeSide.Left,   0.80f, 1.0f),
+                                   new Strike(StrikeSide.Right,  0.80f, 1.0f)),
+            ["SpiralBurst"]  = new AttackPattern("SpiralBurst",
+                                   new Strike(StrikeSide.Left,   0.45f, 0.7f, projectile: true),
+                                   new Strike(StrikeSide.Right,  0.40f, 0.7f, projectile: true),
+                                   new Strike(StrikeSide.Left,   0.40f, 0.7f, projectile: true)),
+            ["HeavySlam"]    = new AttackPattern("HeavySlam",
+                                   new Strike(StrikeSide.Center, 1.20f, 1.5f)),
+            ["BurningSwipe"] = new AttackPattern("BurningSwipe",
+                                   new Strike(StrikeSide.Right,  0.70f, 1.0f),
+                                   new Strike(StrikeSide.Left,   0.70f, 1.0f)),
+            ["InfernoAura"]  = new AttackPattern("InfernoAura",
+                                   new Strike(StrikeSide.Left,   0.50f, 0.6f),
+                                   new Strike(StrikeSide.Center, 0.50f, 0.6f),
+                                   new Strike(StrikeSide.Right,  0.50f, 0.6f)),
+            ["MeteorPlunge"] = new AttackPattern("MeteorPlunge",
+                                   new Strike(StrikeSide.Center, 2.00f, 2.5f, unblockable: true)),
+        };
+
+        /// <summary>Used when a definition lists no attacking behaviour, so every enemy can fight.</summary>
+        private static readonly AttackPattern Fallback = Patterns["Lunge"];
+
+        public static List<AttackPattern> PatternsFor(IEnumerable<string> behaviours)
+        {
+            var result = new List<AttackPattern>();
+            foreach (string behaviour in behaviours)
+                if (Patterns.TryGetValue(behaviour, out AttackPattern pattern)) result.Add(pattern);
+
+            if (result.Count == 0) result.Add(Fallback);
+            return result;
+        }
+
+        public static bool HasEnrage(IEnumerable<string> behaviours)
+        {
+            foreach (string behaviour in behaviours)
+                if (behaviour == Enrage || behaviour == Berserk) return true;
+            return false;
+        }
+    }
+}

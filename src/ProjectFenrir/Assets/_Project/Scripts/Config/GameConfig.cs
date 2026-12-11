@@ -32,6 +32,63 @@ namespace Fenrir.Config
         public const float DodgeCooldownSeconds  = 0.6f;
         public const float HeavyAttackChargeSeconds = 0.5f;
         public const float BaseBlockDamageReduction = 0.60f;
+        public const float DodgeDurationSeconds  = 0.4f;    // travel time; i-frames cover the first DodgeInvincibilitySeconds
+        public const float AbilityEnergyCost     = 50f;
+
+        // ── Energy gains (COMBAT_SYSTEM.md, Energy System) ───────────────────
+        public const float EnergyGainLightHit     = 8f;
+        public const float EnergyGainHeavyHit     = 15f;
+        public const float EnergyGainDodge        = 5f;
+        public const float EnergyGainBlock        = 10f;
+        public const float EnergyGainPerfectBlock = 20f;
+        public const float EnergyGainCounter      = 25f;
+        public const float EnergyGainDamageTaken  = 3f;
+
+        // ── Hit states (COMBAT_SYSTEM.md, Hit States) ────────────────────────
+        public const float StaggerSeconds        = 0.8f;    // heavy attack lands
+        public const float StunSeconds           = 1.5f;    // counter landed / perfect block
+
+        // ── Element passives (COMBAT_SYSTEM.md, Element × Combat) ────────────
+        public const float FireLightDamageBonus   = 0.10f;
+        public const float FireDamageTakenPenalty = 0.10f;
+        public const float WaterDodgeEnergyGain   = 10f;
+        public const float EarthBlockReduction    = 0.70f;
+        public const float AirDodgeInvincibilitySeconds = 0.25f;
+
+        // ── Duel: player ─────────────────────────────────────────────────────
+        public const float PlayerMaxHp            = 100f;
+        public const float LightAttackDamage      = 15f;
+        public const float HeavyAttackDamage      = 35f;
+        public const float AbilityDamage          = 50f;
+        public const float CounterDamage          = 35f;
+        public const float ProjectileBlockReduction = 0.80f;
+        // First-pass feel values; not specified by the design docs.
+        public const float LightRecoverSeconds    = 0.30f;
+        public const float HeavyRecoverSeconds    = 0.50f;
+        public const float AbilityRecoverSeconds  = 0.50f;
+        public const float CounterWhiffRecoverSeconds = 0.45f;
+        public const float PlayerHitStunSeconds   = 0.20f;
+
+        // ── Duel: enemies (first-pass feel values) ───────────────────────────
+        /// <summary>Pause between an enemy's attack patterns at the reference move speed.</summary>
+        public const float EnemyAttackGapSeconds  = 1.6f;
+        /// <summary>MoveSpeed at which the gap above applies; faster enemies attack sooner.</summary>
+        public const float EnemyReferenceMoveSpeed = 4.5f;
+        public const float EnemyStrikeRecoverSeconds = 0.4f;
+        /// <summary>After a stagger ends the enemy cannot be staggered again for this long (prevents stun-lock).</summary>
+        public const float StaggerImmunitySeconds = 2.5f;
+        /// <summary>Delay added to each extra pack member's first attack so strikes do not stack.</summary>
+        public const float PackAttackOffsetSeconds = 0.9f;
+        public const float EnrageHpFraction       = 0.30f;
+        public const float EnrageGapMultiplier    = 0.6f;
+
+        // ── Boss ─────────────────────────────────────────────────────────────
+        public const float BossPhaseDamageBonus   = 0.20f;  // per phase transition
+        public const float BossPhaseSpeedBonus    = 0.15f;
+        public const float AshArmourReduction     = 0.40f;
+        public const int   AshArmourHitsToBreak   = 3;
+        /// <summary>Health an unblockable strike always leaves the player with.</summary>
+        public const float UnblockableSurvivalHp  = 1f;
 
         // ── Day / Night ──────────────────────────────────────────────────────
         public const float DayNightCycleDurationSeconds = 1200f; // 20 minutes
@@ -56,6 +113,17 @@ namespace Fenrir.Config
         public const float SacrificeMinorDamageMax   = 0.25f;
         /// <summary>Minimum enemy count in the encounter to qualify as a group fight for Sacrifice detection.</summary>
         public const int   SacrificeGroupEnemyMin    = 2;
+        /// <summary>Dying this soon after combat starts counts as an ambush (no trait shift).</summary>
+        public const float DeathAmbushWindowSeconds  = 5f;
+        /// <summary>Prior deaths to the same enemy type at which the next death is a pattern failure.</summary>
+        public const int   DeathPatternFailPriorDeaths = 2;
+        public const int   DeathRecklessHitsMin      = 3;
+        public const float DeathFadeSeconds          = 1.5f;
+        public const float DeathHoldSeconds          = 3f;
+
+        // ── Run ──────────────────────────────────────────────────────────────
+        public const int   KillsForHuntedRepeat  = 3;
+        public const int   MaxNameLength         = 24;
 
         // ── Elemental Resistance ─────────────────────────────────────────────
         public const float ElementalResistanceMod  = -0.25f; // same element

@@ -22,60 +22,110 @@ namespace Fenrir.Config
         // Common fills remainder ~93%
         public const double CommonBandTop        = 0.930;   // rolls below this are Common
 
-        // ── Combat ───────────────────────────────────────────────────────────
+        // ── Combat (COMBAT_MODEL.md) ─────────────────────────────────────────
         public const float EnergyMax             = 100f;
         public const float EnergyLowThreshold   = 0.25f;   // bar colour shifts below 25%
         public const float EnergyDecayDelay      = 3f;      // seconds before out-of-combat decay
         public const float EnergyDecayRate       = 5f;      // per second
-        public const float CounterWindowSeconds  = 0.3f;
+        /// <summary>A slash toward a strike no more than this long before impact parries it.</summary>
+        public const float ParryWindowSeconds    = 0.3f;
         public const float PerfectBlockWindow    = 0.2f;
         public const float DodgeInvincibilitySeconds = 0.2f;
         public const float DodgeCooldownSeconds  = 0.6f;
         public const float HeavyAttackChargeSeconds = 0.5f;
         public const float BaseBlockDamageReduction = 0.60f;
         public const float DodgeDurationSeconds  = 0.4f;    // travel time; i-frames cover the first DodgeInvincibilitySeconds
-        public const float AbilityEnergyCost     = 50f;
 
-        // ── Energy gains (COMBAT_SYSTEM.md, Energy System) ───────────────────
-        public const float EnergyGainLightHit     = 8f;
+        // ── Energy gains (COMBAT_MODEL.md §4; COMBAT_SYSTEM.md, Energy System) ─
+        public const float EnergyGainJab          = 5f;
+        public const float EnergyGainSlash        = 8f;
         public const float EnergyGainHeavyHit     = 15f;
         public const float EnergyGainDodge        = 5f;
         public const float EnergyGainBlock        = 10f;
         public const float EnergyGainPerfectBlock = 20f;
-        public const float EnergyGainCounter      = 25f;
+        public const float EnergyGainCounter      = 25f;    // a parry's counter hit
         public const float EnergyGainDamageTaken  = 3f;
 
-        // ── Hit states (COMBAT_SYSTEM.md, Hit States) ────────────────────────
-        public const float StaggerSeconds        = 0.8f;    // heavy attack lands
-        public const float StunSeconds           = 1.5f;    // counter landed / perfect block
+        // ── Hit states and openings (COMBAT_MODEL.md §4) ─────────────────────
+        public const float StaggerSeconds        = 0.8f;    // heavy attack breaks the guard
+        public const float StunSeconds           = 1.5f;    // parry / perfect block
+        public const float OpeningAfterCleanChainSeconds = 1.4f;
+        public const float OpeningAfterHitChainSeconds   = 0.4f;
 
         // ── Element passives (COMBAT_SYSTEM.md, Element × Combat) ────────────
-        public const float FireLightDamageBonus   = 0.10f;
+        public const float FireLightDamageBonus   = 0.10f;   // jabs and slashes
         public const float FireDamageTakenPenalty = 0.10f;
         public const float WaterDodgeEnergyGain   = 10f;
         public const float EarthBlockReduction    = 0.70f;
         public const float AirDodgeInvincibilitySeconds = 0.25f;
 
-        // ── Duel: player ─────────────────────────────────────────────────────
-        public const float PlayerMaxHp            = 100f;
-        public const float LightAttackDamage      = 15f;
-        public const float HeavyAttackDamage      = 35f;
-        public const float AbilityDamage          = 50f;
-        public const float CounterDamage          = 35f;
+        // ── Duel: player attacks (COMBAT_MODEL.md §4, multiples of a slash) ──
+        public const float PlayerMaxHp            = 100f;   // at level 1
+        public const float BaseSlashDamage        = 15f;    // at level 1
+        public const float JabDamageMultiplier    = 0.55f;
+        public const float HeavyDamageMultiplier  = 2.3f;
+        public const float CounterDamageMultiplier = 2.3f;
+        /// <summary>Fraction of an attack's damage that gets through a guard.</summary>
+        public const float DeflectedDamageFraction = 0.10f;
         public const float ProjectileBlockReduction = 0.80f;
-        // First-pass feel values; not specified by the design docs.
-        public const float LightRecoverSeconds    = 0.30f;
-        public const float HeavyRecoverSeconds    = 0.50f;
-        public const float AbilityRecoverSeconds  = 0.50f;
-        public const float CounterWhiffRecoverSeconds = 0.45f;
+        public const float JabRecoverSeconds      = 0.20f;
+        public const float SlashRecoverSeconds    = 0.30f;
+        public const float HeavyRecoverSeconds    = 0.60f;
+        public const float DeflectRecoverSeconds  = 0.45f;
+        public const float SpellCastSeconds       = 0.30f;
         public const float PlayerHitStunSeconds   = 0.20f;
 
+        // ── Duel: patterns inside one opening (COMBAT_MODEL.md §4) ───────────
+        public const float RendDamageMultiplier   = 2f;
+        public const float ReadDamageMultiplier   = 0.5f;
+        public const float FeintEnergyMultiplier  = 3f;
+        public const float CleaveExtraSeconds     = 0.5f;
+
+        // ── Level and build (COMBAT_MODEL.md §6) ─────────────────────────────
+        public const int   PlayerStartLevel       = 1;
+        public const float SlashDamagePerLevel    = 0.06f;  // fraction of the base, per level above 1
+        public const float PlayerMaxHpPerLevel    = 5f;
+        /// <summary>XP to the next level is XpToNextBase + XpToNextPerLevel × (level − 1).</summary>
+        public const float XpToNextBase           = 1f;
+        public const float XpToNextPerLevel       = 0.5f;
+        public const float XpEnemyKill            = 1f;
+
+        // ── Difficulty scale (COMBAT_MODEL.md §7) ────────────────────────────
+        public const int   RatingEven             = 4;
+        public const int   RatingMin              = 1;
+        public const int   RatingMax              = 10;
+        public const int   RankModifierMinion     = -1;
+        public const int   RankModifierStandard   = 0;
+        public const int   RankModifierBoss       = 3;
+        // Matchup (COMBAT_MODEL.md §7): how the build meets this enemy.
+        public const int   MatchupElementOpposite = -1;
+        public const int   MatchupElementSame     = 1;
+        public const int   MatchupFormStrong      = -2;
+        public const int   MatchupFormWeak        = 2;
+        public const int   MatchupFormWeakAllTags = 3;
+        public const int   MatchupMin             = -2;
+        public const int   MatchupMax             = 4;
+        /// <summary>Slashes in the standard opening a reference build is assumed to land.</summary>
+        public const int   ReferenceSlashesPerOpening = 4;
+        public const float BossHealthMultiplier   = 1.5f;   // model draft: 2.5; calibrated
+        /// <summary>
+        /// Indexed by rating − 1. Calibrated with tools/offline-sim.sh calibrate against a reference
+        /// player who misses one reaction in five (COMBAT_MODEL.md §7, "How the 4 is tested").
+        /// </summary>
+        public static readonly float[] OpeningsToKillByRating  = { 2.5f, 3f, 3.5f, 4f, 4.5f, 5f, 5.5f, 6f, 7f, 9f };
+        public static readonly float[] CleanHitsToKillByRating = { 8.25f, 7.5f, 6.75f, 6f, 5.25f, 4.5f, 3.75f, 3f, 2.25f, 1.5f };
+        public static readonly float[] WindupScaleByRating     = { 1.18f, 1.12f, 1.06f, 1.00f, 0.94f, 0.88f, 0.82f, 0.76f, 0.70f, 0.64f };
+        public static readonly int[]   LongestChainByRating    = { 1, 1, 1, 2, 2, 2, 3, 3, 3, 3 };
+        public const int   DelayedStrikesFromRating = 6;
+        public const double DelayedStrikeChance   = 0.3;
+        /// <summary>Extra beat a delayed strike holds at the top of its wind-up.</summary>
+        public const float DelayedStrikeExtraSeconds = 0.35f;
+
         // ── Duel: enemies (first-pass feel values) ───────────────────────────
-        /// <summary>Pause between an enemy's attack patterns at the reference move speed.</summary>
+        /// <summary>Pause between an enemy's chains at the reference move speed.</summary>
         public const float EnemyAttackGapSeconds  = 1.6f;
-        /// <summary>MoveSpeed at which the gap above applies; faster enemies attack sooner.</summary>
+        /// <summary>MoveSpeed at which the gap above applies; faster enemies attack sooner (unscaled duels only).</summary>
         public const float EnemyReferenceMoveSpeed = 4.5f;
-        public const float EnemyStrikeRecoverSeconds = 0.4f;
         /// <summary>After a stagger ends the enemy cannot be staggered again for this long (prevents stun-lock).</summary>
         public const float StaggerImmunitySeconds = 2.5f;
         /// <summary>Delay added to each extra pack member's first attack so strikes do not stack.</summary>
@@ -89,6 +139,7 @@ namespace Fenrir.Config
         public const float BossPhaseDamageBonus   = 0.20f;  // per phase transition
         public const float BossPhaseSpeedBonus    = 0.15f;
         public const float AshArmourReduction     = 0.40f;
+        /// <summary>Attacks landed in openings, with no clean hit taken in between, that break Ash Armour.</summary>
         public const int   AshArmourHitsToBreak   = 3;
         /// <summary>Health an unblockable strike always leaves the player with.</summary>
         public const float UnblockableSurvivalHp  = 1f;

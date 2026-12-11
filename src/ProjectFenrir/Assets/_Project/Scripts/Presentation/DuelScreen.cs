@@ -67,7 +67,7 @@ namespace Fenrir.Presentation
         private const float ChargeAlpha       = 0.55f;
         private const float ChargeReadyPulseRate = 12f;
         private const float ChargeReadyPulse  = 0.12f;
-        private const float CounterDecay      = 1f / GameConfig.CounterWindowSeconds;
+        private const float CounterDecay      = 1f / GameConfig.ParryWindowSeconds;
         private const float CounterAlpha      = 0.6f;
 
         // ── HUD ───────────────────────────────────────────────────────────────
@@ -491,12 +491,12 @@ namespace Fenrir.Presentation
             bool keyBlock = false;
             if (keys != null)
             {
-                if (keys.jKey.wasPressedThisFrame) { _engine.AttackPress(); _engine.AttackRelease(); }
+                if (keys.jKey.wasPressedThisFrame)  _engine.Jab();
                 if (keys.kKey.wasPressedThisFrame)  _engine.AttackPress();
                 if (keys.kKey.wasReleasedThisFrame) _engine.AttackRelease();
                 if (keys.aKey.wasPressedThisFrame)  _engine.Dodge(StrikeSide.Left);
                 if (keys.dKey.wasPressedThisFrame)  _engine.Dodge(StrikeSide.Right);
-                if (keys.sKey.wasPressedThisFrame)  _engine.Counter();
+                if (keys.sKey.wasPressedThisFrame)  _engine.Slash(SlashDirection.Up);
                 if (keys.lKey.wasPressedThisFrame)  TryAbility();
                 keyBlock = keys.wKey.isPressed;
             }
@@ -512,10 +512,17 @@ namespace Fenrir.Presentation
         // ── Touch ─────────────────────────────────────────────────────────────
 
         private void OnPadPressed()  { if (InputLive) _engine.AttackPress(); }
-        private void OnPadReleased() { if (InputLive) _engine.AttackRelease(); }
+        // Interim mapping until the screen is rebuilt for the new input: a short press is a jab.
+        private void OnPadReleased()
+        {
+            if (!InputLive) return;
+            if (_engine.IsChargeReady) { _engine.AttackRelease(); return; }
+            _engine.AttackCancel();
+            _engine.Jab();
+        }
         private void OnPadLeft()     { if (CancelForSwipe()) _engine.Dodge(StrikeSide.Left); }
         private void OnPadRight()    { if (CancelForSwipe()) _engine.Dodge(StrikeSide.Right); }
-        private void OnPadDown()     { if (CancelForSwipe()) _engine.Counter(); }
+        private void OnPadDown()     { if (CancelForSwipe()) _engine.Slash(SlashDirection.Up); }
         private void OnPadUp()       { if (CancelForSwipe()) _touchBlock = true; }
         private void OnPadBlockEnded() => _touchBlock = false;
 
@@ -534,7 +541,7 @@ namespace Fenrir.Presentation
 
         private void TryAbility()
         {
-            if (!_engine.Ability()) _abilityDeny = 1f;
+            if (!_engine.CastSpell(0)) _abilityDeny = 1f;
         }
 
         // ── Events ────────────────────────────────────────────────────────────
@@ -580,7 +587,7 @@ namespace Fenrir.Presentation
                     Burst(GuardPoint(e.Side), accent, SparksParry, BurstParry);
                     break;
 
-                case DuelEventType.StrikeCountered:
+                case DuelEventType.StrikeParried:
                     view?.Recoil();
                     _counterLevel = 1f;
                     _hitStop = Mathf.Max(_hitStop, HitStopParry);
@@ -605,13 +612,14 @@ namespace Fenrir.Presentation
                     break;
                 }
 
-                case DuelEventType.PlayerLightHit:
+                case DuelEventType.PlayerJabHit:
+                case DuelEventType.PlayerSlashHit:
                     PlayerHit(view, HitWeightLight, Ui.Bone, 0f, HitStopLight);
                     break;
                 case DuelEventType.PlayerHeavyHit:
                     PlayerHit(view, HitWeightHeavy, Ui.Bone, ShakeHeavy, HitStopHeavy);
                     break;
-                case DuelEventType.PlayerAbilityHit:
+                case DuelEventType.PlayerSpellHit:
                     PlayerHit(view, HitWeightAbility, accent, ShakeAbility, HitStopAbility);
                     BackdropFlash(accent, FlashAbilitySeconds);
                     break;
@@ -623,10 +631,6 @@ namespace Fenrir.Presentation
                     App.Backdrop?.Nudge(new Vector2(away * NudgeAmount, 0f));
                     break;
                 }
-
-                case DuelEventType.CounterOpened:
-                    _counterLevel = 1f;
-                    break;
 
                 case DuelEventType.EnemyStaggered:
                     Shake(ShakeSmall, StrikeSide.Center);
@@ -795,7 +799,7 @@ namespace Fenrir.Presentation
             if (_ghostHp < _engine.PlayerHp) _ghostHp = _engine.PlayerHp;
             _healthGhost.fillAmount = _ghostHp / _engine.PlayerMaxHp;
 
-            bool ready = _engine.CanUseAbility;
+            bool ready = _engine.CanCastSpell(0);
             _energy.fillAmount = _engine.Energy / GameConfig.EnergyMax;
             _energy.color = ready ? accent : Ui.WithAlpha(Ui.Bone, EnergyIdleAlpha);
 

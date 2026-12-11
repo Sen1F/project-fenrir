@@ -29,6 +29,9 @@ namespace Fenrir.Save
         /// <summary>Node committed to but not yet resolved; lets a resumed run re-enter it without choosing again.</summary>
         public string PendingNodeId = "";
         public float  PlayerHp   = GameConfig.PlayerMaxHp;
+        /// <summary>Level and XP within this run (COMBAT_MODEL.md §6); both reset with the run.</summary>
+        public int    Level      = GameConfig.PlayerStartLevel;
+        public float  Xp         = 0f;
         public List<EnemyTally> Kills   = new();
         public List<EnemyTally> Deaths  = new();
         /// <summary>Ids of the nodes taken, in order. Read by the run summary.</summary>

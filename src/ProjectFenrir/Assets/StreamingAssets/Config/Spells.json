@@ -1,0 +1,41 @@
+{
+  "Spells": [
+    { "Id": "fire_surge", "Name": "Fire Surge", "Element": "Fire", "UnlockLevel": 1, "Cost": 50,
+      "Effects": [ { "Type": "Interrupt" }, { "Type": "Damage", "Amount": 2.5 } ] },
+    { "Id": "kindle", "Name": "Kindle", "Element": "Fire", "UnlockLevel": 3, "Cost": 30,
+      "Effects": [ { "Type": "Empower", "Amount": 0.5, "Hits": 3 } ] },
+    { "Id": "backdraft", "Name": "Backdraft", "Element": "Fire", "UnlockLevel": 5, "Cost": 40,
+      "Effects": [ { "Type": "Reflect", "Amount": 2.3, "Hits": 1 } ] },
+
+    { "Id": "water_jet", "Name": "Water Jet", "Element": "Water", "UnlockLevel": 1, "Cost": 50,
+      "Effects": [ { "Type": "Damage", "Amount": 1.5 }, { "Type": "Slow", "Amount": 0.5, "Seconds": 4 } ] },
+    { "Id": "mend", "Name": "Mend", "Element": "Water", "UnlockLevel": 3, "Cost": 40,
+      "Effects": [ { "Type": "Heal", "Amount": 0.2, "Seconds": 3 } ] },
+    { "Id": "undertow", "Name": "Undertow", "Element": "Water", "UnlockLevel": 5, "Cost": 60,
+      "Effects": [ { "Type": "Stun", "Seconds": 1.2 } ] },
+
+    { "Id": "stone_slam", "Name": "Stone Slam", "Element": "Earth", "UnlockLevel": 1, "Cost": 60,
+      "Effects": [ { "Type": "Stun", "Seconds": 1.5 }, { "Type": "Damage", "Amount": 1.5 } ] },
+    { "Id": "stoneskin", "Name": "Stoneskin", "Element": "Earth", "UnlockLevel": 3, "Cost": 40,
+      "Effects": [ { "Type": "Shield", "Amount": 0.7, "Hits": 2 } ] },
+    { "Id": "faultline", "Name": "Faultline", "Element": "Earth", "UnlockLevel": 5, "Cost": 50,
+      "Effects": [ { "Type": "ExtendOpening", "Amount": 0.5 } ] },
+
+    { "Id": "wind_dash", "Name": "Wind Dash", "Element": "Air", "UnlockLevel": 1, "Cost": 40,
+      "Effects": [ { "Type": "Evade", "Seconds": 0.5 }, { "Type": "Damage", "Amount": 1.5 } ] },
+    { "Id": "tailwind", "Name": "Tailwind", "Element": "Air", "UnlockLevel": 3, "Cost": 30,
+      "Effects": [ { "Type": "Haste", "Amount": 0.4, "Seconds": 5 } ] },
+    { "Id": "stillness", "Name": "Stillness", "Element": "Air", "UnlockLevel": 5, "Cost": 50,
+      "Effects": [ { "Type": "Interrupt", "AffectsBoss": true } ] }
+  ],
+  "Ultimates": [
+    { "Id": "fire_ultimate", "Name": "Ultimate", "Element": "Fire", "Cost": 100,
+      "Effects": [ { "Type": "Stun", "Seconds": 1.5 }, { "Type": "Damage", "Amount": 5 } ] },
+    { "Id": "water_ultimate", "Name": "Ultimate", "Element": "Water", "Cost": 100,
+      "Effects": [ { "Type": "Stun", "Seconds": 1.5 }, { "Type": "Damage", "Amount": 5 } ] },
+    { "Id": "earth_ultimate", "Name": "Ultimate", "Element": "Earth", "Cost": 100,
+      "Effects": [ { "Type": "Stun", "Seconds": 1.5 }, { "Type": "Damage", "Amount": 5 } ] },
+    { "Id": "air_ultimate", "Name": "Ultimate", "Element": "Air", "Cost": 100,
+      "Effects": [ { "Type": "Stun", "Seconds": 1.5 }, { "Type": "Damage", "Amount": 5 } ] }
+  ]
+}

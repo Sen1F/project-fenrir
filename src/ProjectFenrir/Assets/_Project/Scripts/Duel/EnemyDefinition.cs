@@ -12,6 +12,9 @@ namespace Fenrir.Duel
         public string[] Behaviours      = Array.Empty<string>();
     }
 
+    /// <summary>What a form family can be strong or weak against (COMBAT_MODEL.md §7, Matchup).</summary>
+    public enum EnemyTag { Swift, Ranged, Brute, Armoured }
+
     /// <summary>An enemy or boss as described in StreamingAssets/Config/EnemyDefinitions.json.</summary>
     public sealed class EnemyDefinition
     {
@@ -24,6 +27,15 @@ namespace Fenrir.Duel
         public string[] Behaviours  = Array.Empty<string>();
         public bool     IsBoss;
         public EnemyPhase[] Phases  = Array.Empty<EnemyPhase>();
+
+        // COMBAT_MODEL.md §7: the level it usually fights at, and three factors that keep its
+        // character on the difficulty scale. Health and BaseAttack apply only to unscaled duels.
+        public int      Level        = 1;
+        public float    HealthFactor = 1f;
+        public float    DamageFactor = 1f;
+        /// <summary>Above 1 is quicker: wind-ups and the gap between chains are divided by it.</summary>
+        public float    TempoFactor  = 1f;
+        public EnemyTag[] Tags       = Array.Empty<EnemyTag>();
     }
 
     /// <summary>Lookup of every enemy and boss by id.</summary>
@@ -72,6 +84,14 @@ namespace Fenrir.Duel
                 throw new FormatException($"EnemyDefinitions: 'MaxHealth' in '{id}' must be above 0.");
             if (!(definition.MoveSpeed > 0f))
                 throw new FormatException($"EnemyDefinitions: 'MoveSpeed' in '{id}' must be above 0.");
+            if (definition.Level < 1)
+                throw new FormatException($"EnemyDefinitions: 'Level' in '{id}' must be at least 1.");
+            if (!(definition.HealthFactor > 0f))
+                throw new FormatException($"EnemyDefinitions: 'HealthFactor' in '{id}' must be above 0.");
+            if (!(definition.DamageFactor > 0f))
+                throw new FormatException($"EnemyDefinitions: 'DamageFactor' in '{id}' must be above 0.");
+            if (!(definition.TempoFactor > 0f))
+                throw new FormatException($"EnemyDefinitions: 'TempoFactor' in '{id}' must be above 0.");
 
             CheckBehaviours(definition.Behaviours, id, "Behaviours");
             foreach (EnemyPhase phase in definition.Phases)
@@ -104,6 +124,11 @@ namespace Fenrir.Duel
                 MoveSpeed   = Number(map, "MoveSpeed", id),
                 Behaviours  = Strings(map, "Behaviours"),
                 IsBoss      = isBoss,
+                Level        = (int)Optional(map, "Level", id, 1f),
+                HealthFactor = Optional(map, "HealthFactor", id, 1f),
+                DamageFactor = Optional(map, "DamageFactor", id, 1f),
+                TempoFactor  = Optional(map, "TempoFactor", id, 1f),
+                Tags         = TagsOf(map, id),
             };
 
             var phases = new List<EnemyPhase>();
@@ -135,6 +160,26 @@ namespace Fenrir.Duel
             => map.TryGetValue(key, out object value) && value is double number
                 ? (float)number
                 : throw new FormatException($"EnemyDefinitions: missing number '{key}' in '{owner}'.");
+
+        private static float Optional(Dictionary<string, object> map, string key, string owner, float fallback)
+        {
+            if (!map.TryGetValue(key, out object value)) return fallback;
+            return value is double number ? (float)number
+                : throw new FormatException($"EnemyDefinitions: '{key}' in '{owner}' must be a number.");
+        }
+
+        private static EnemyTag[] TagsOf(Dictionary<string, object> map, string owner)
+        {
+            var tags = new List<EnemyTag>();
+            foreach (object item in ListOf(map, "Tags"))
+            {
+                // The name must round-trip: Enum.TryParse also accepts "0".
+                if (item is not string text || !Enum.TryParse(text, false, out EnemyTag tag) || tag.ToString() != text)
+                    throw new FormatException($"EnemyDefinitions: unknown tag '{item}' in '{owner}'.");
+                if (!tags.Contains(tag)) tags.Add(tag);
+            }
+            return tags.ToArray();
+        }
 
         private static string[] Strings(Dictionary<string, object> map, string key)
         {

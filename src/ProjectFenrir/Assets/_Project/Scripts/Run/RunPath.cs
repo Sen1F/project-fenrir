@@ -26,6 +26,8 @@ namespace Fenrir.Run
         public string   AcceptLabel = "";
         public string   DeclineLabel = "";
         public string[] EnemyIds    = Array.Empty<string>();
+        /// <summary>Level the enemies fight at here; 0 uses each definition's own level.</summary>
+        public int      EnemyLevel;
         /// <summary>Image name (without suffix) under Resources/Art for the presentation layer.</summary>
         public string   Art         = "";
         public bool     IsNight;
@@ -63,6 +65,9 @@ namespace Fenrir.Run
         public const string RevenantId = "ash_revenant";
         public const string WispId     = "inferno_wisp";
         public const string BossId     = "emberlord";
+
+        /// <summary>COMBAT_MODEL.md §7: the wolf pack at the Ember Fields fights at level 4.</summary>
+        public const int FieldsPackLevel = 4;
 
         public static RunStage[] Build() => new[]
         {
@@ -140,8 +145,8 @@ namespace Fenrir.Run
                     },
                     ReadOnEntry = true,
                 },
-                Fight("fields_pack", "The direct path", "Three Ash Wolves hold the way through.",
-                      WolfId, WolfId, WolfId)),
+                FightAtLevel(FieldsPackLevel, "fields_pack", "The direct path",
+                      "Three Ash Wolves hold the way through.", WolfId, WolfId, WolfId)),
 
             Fixed(ZoneRavine, Shrine("shrine_ravine", "The Ravine Shrine")),
 
@@ -169,6 +174,13 @@ namespace Fenrir.Run
                 Id = id, Kind = NodeKind.Fight, Title = title, Prompt = prompt,
                 EnemyIds = enemyIds, Art = enemyIds[0],
             };
+
+        private static RunNode FightAtLevel(int level, string id, string title, string prompt, params string[] enemyIds)
+        {
+            RunNode node = Fight(id, title, prompt, enemyIds);
+            node.EnemyLevel = level;
+            return node;
+        }
 
         private static RunNode Waystone(string id)
             => new RunNode

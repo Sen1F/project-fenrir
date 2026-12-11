@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Fenrir.Config;
+using Fenrir.Duel;
 
 namespace Fenrir.Run
 {
@@ -10,48 +11,72 @@ namespace Fenrir.Run
     /// </summary>
     public static class FormLibrary
     {
+        /// <summary>Forms grouped by the traits that lead to them (COMBAT_MODEL.md §7, Matchup).</summary>
+        public enum Family { Force, Insight, Endurance, Wandering }
+
         public readonly struct Form
         {
             public readonly Element Element;
             public readonly string  Name;
             public readonly string  JournalLine;
+            public readonly Family  Family;
 
-            public Form(Element element, string name, string journalLine)
+            public Form(Element element, string name, Family family, string journalLine)
             {
                 Element     = element;
                 Name        = name;
+                Family      = family;
                 JournalLine = journalLine;
             }
         }
 
+        private static readonly Dictionary<Family, EnemyTag[]> StrongTags = new()
+        {
+            [Family.Force]     = new[] { EnemyTag.Brute },
+            [Family.Insight]   = new[] { EnemyTag.Swift },
+            [Family.Endurance] = new[] { EnemyTag.Armoured },
+            [Family.Wandering] = new[] { EnemyTag.Ranged },
+        };
+
+        private static readonly Dictionary<Family, EnemyTag[]> WeakTags = new()
+        {
+            [Family.Force]     = new[] { EnemyTag.Swift },
+            [Family.Insight]   = new[] { EnemyTag.Armoured },
+            [Family.Endurance] = new[] { EnemyTag.Ranged },
+            [Family.Wandering] = new[] { EnemyTag.Brute },
+        };
+
+        public static EnemyTag[] StrongAgainst(Family family) => StrongTags[family];
+        public static EnemyTag[] WeakAgainst(Family family)   => WeakTags[family];
+
         private static readonly Dictionary<string, Form> Forms = new()
         {
-            ["inferno"]         = new Form(Element.Fire, "Inferno",
+            ["inferno"]         = new Form(Element.Fire, "Inferno", Family.Force,
                 "The fire feels different. Less like something I carry. More like something that knows me."),
-            ["phoenix_flame"]   = new Form(Element.Fire, "Phoenix Flame",
+            ["phoenix_flame"]   = new Form(Element.Fire, "Phoenix Flame", Family.Endurance,
                 "I burned for something other than myself today. It did not hurt the way I expected."),
-            ["plasma"]          = new Form(Element.Fire, "Plasma",
+            ["plasma"]          = new Form(Element.Fire, "Plasma", Family.Insight,
                 "I wanted to know what was inside the flame. Now it wants to know what is inside me."),
 
-            ["abyssal_current"] = new Form(Element.Water, "Abyssal Current",
+            ["abyssal_current"] = new Form(Element.Water, "Abyssal Current", Family.Insight,
                 "I noticed something in the water today. It moved before I did."),
-            ["tidal_wrath"]     = new Form(Element.Water, "Tidal Wrath",
+            ["tidal_wrath"]     = new Form(Element.Water, "Tidal Wrath", Family.Force,
                 "I thought water was patient. It was only waiting for me to stop being."),
-            ["mirror_surface"]  = new Form(Element.Water, "Mirror Surface",
+            ["mirror_surface"]  = new Form(Element.Water, "Mirror Surface", Family.Endurance,
                 "The water shows me who is standing behind me now. I find I do not mind."),
 
-            ["bedrock"]         = new Form(Element.Earth, "Bedrock",
+            ["bedrock"]         = new Form(Element.Earth, "Bedrock", Family.Endurance,
                 "I don't move the same way anymore. The ground doesn't resist me. It remembers."),
-            ["verdant_growth"]  = new Form(Element.Earth, "Verdant Growth",
+            ["verdant_growth"]  = new Form(Element.Earth, "Verdant Growth", Family.Wandering,
                 "Something green came up where I rested. I did not plant it."),
-            ["seismic"]         = new Form(Element.Earth, "Seismic",
+            ["seismic"]         = new Form(Element.Earth, "Seismic", Family.Force,
                 "The ground used to hold me up. Now it follows me."),
 
-            ["galeform"]        = new Form(Element.Air, "Galeform",
+            ["galeform"]        = new Form(Element.Air, "Galeform", Family.Wandering,
                 "I reached the other side before I decided to."),
-            ["tempest"]         = new Form(Element.Air, "Tempest",
+            ["tempest"]         = new Form(Element.Air, "Tempest", Family.Force,
                 "The wind stopped going around things. So did I."),
-            ["whisper"]         = new Form(Element.Air, "Whisper",
+            ["whisper"]         = new Form(Element.Air, "Whisper", Family.Insight,
                 "I was in the clearing a long time before anything noticed. I think I prefer it."),
         };
 

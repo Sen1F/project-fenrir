@@ -313,7 +313,8 @@ namespace Fenrir.Tests.EditMode
             _run.CompleteDuel(Win(63f, RunPath.WolfId));
 
             Assert.AreEqual(stage + 1, _run.StageIndex);
-            Assert.AreEqual(63f, _run.PlayerHp, 0.001f);
+            // The first kill is also the first level, which adds its health on top.
+            Assert.AreEqual(63f + GameConfig.PlayerMaxHpPerLevel, _run.PlayerHp, 0.001f);
         }
 
         [Test]
@@ -424,6 +425,230 @@ namespace Fenrir.Tests.EditMode
 
             Assert.AreEqual(ShrineOutcome.AlreadyAnswered, second.Outcome);
             Assert.AreEqual("inferno", _save.Current.Character.CurrentEvolution);
+        }
+
+        // ── Level and XP ──────────────────────────────────────────────────────
+
+        [Test]
+        public void ANewRun_StartsAtLevelOne_WithNoXp()
+        {
+            _save.Current.Run.Level = 5;
+            _save.Current.Run.Xp = 8f;
+            _run.StartNewRun(seed: 12);
+
+            Assert.AreEqual(1, _run.PlayerLevel);
+            Assert.AreEqual(0f, _run.Xp, 0.0001f);
+            Assert.AreEqual(GameConfig.PlayerMaxHp, _run.PlayerHp, 0.001f);
+        }
+
+        [Test]
+        public void KillingAnEnemy_GivesOneXp_AndTheFirstLevel()
+        {
+            Enter("threshold_wolf");
+            _run.CompleteDuel(Win(80f, RunPath.WolfId));
+
+            Assert.AreEqual(1f, _run.Xp, 0.0001f);
+            Assert.AreEqual(2, _run.PlayerLevel);
+            Assert.AreEqual(80f + GameConfig.PlayerMaxHpPerLevel, _run.PlayerHp, 0.001f, "the level's health arrives with it");
+            Assert.AreEqual(GameConfig.PlayerMaxHp + GameConfig.PlayerMaxHpPerLevel, _run.PlayerMaxHp, 0.001f);
+        }
+
+        [Test]
+        public void KillingTheBoss_GivesFiveXp()
+        {
+            Enter("boss_emberlord");
+            _run.CompleteDuel(Win(50f, RunPath.BossId));
+            Assert.AreEqual(GameConfig.XpMultiplierBossKill, _run.Xp, 0.0001f);
+        }
+
+        [Test]
+        public void LostFights_GiveNoXp()
+        {
+            Enter("threshold_wolf");
+            _run.CompleteDuel(Loss(RunPath.WolfId));
+            Assert.AreEqual(0f, _run.Xp, 0.0001f);
+        }
+
+        [Test]
+        public void ReadingLore_GivesHalfAnXp_WalkingOnGivesNone()
+        {
+            Enter("lore_tree");
+            _run.ResolveLore(read: false);
+            Assert.AreEqual(0f, _run.Xp, 0.0001f);
+
+            Enter("lore_tree");
+            _run.ResolveLore(read: true);
+            Assert.AreEqual(GameConfig.XpMultiplierLoreRead, _run.Xp, 0.0001f);
+        }
+
+        [Test]
+        public void HiddenPath_GivesSecretAndLoreXp_Once()
+        {
+            Enter("lore_doctrine");
+            _run.ResolveLore(read: true);
+            Assert.AreEqual(GameConfig.XpMultiplierSecretArea + GameConfig.XpMultiplierLoreRead, _run.Xp, 0.0001f);
+        }
+
+        [Test]
+        public void TheStag_GivesRareCreatureXp_SparedOrHunted()
+        {
+            Enter("creature_stag");
+            _run.SpareCreature();
+            Assert.AreEqual(GameConfig.XpMultiplierRareCreature, _run.Xp, 0.0001f);
+
+            _run.StartNewRun(seed: 2);
+            Enter("creature_stag");
+            _run.CompleteDuel(Win(90f, RunPath.StagId));
+            Assert.AreEqual(GameConfig.XpMultiplierRareCreature + GameConfig.XpEnemyKill, _run.Xp, 0.0001f);
+        }
+
+        [Test]
+        public void LevelThresholds_AreOneTwoAndAHalfFourAndAHalfSevenTen()
+        {
+            var reached = new List<float>();
+            _run.LeveledUp += level => reached.Add(_run.Xp);
+            for (int i = 0; i < 27; i++) _run.AwardXp(0.5f);
+
+            CollectionAssertAreEqual(new[] { 1f, 2.5f, 4.5f, 7f, 10f }, reached.GetRange(0, 5));
+            Assert.AreEqual(7, _run.PlayerLevel, "13.5 XP is the seventh level");
+        }
+
+        private static void CollectionAssertAreEqual(float[] expected, List<float> actual)
+        {
+            Assert.AreEqual(expected.Length, actual.Count);
+            for (int i = 0; i < expected.Length; i++) Assert.AreEqual(expected[i], actual[i], 0.0001f);
+        }
+
+        [Test]
+        public void Losing_RestoresTheLevelsFullHealth()
+        {
+            _run.AwardXp(4.5f);   // level 4
+            Enter("threshold_wolf");
+            _run.CompleteDuel(Loss(RunPath.WolfId));
+            Assert.AreEqual(PlayerBuild.MaxHp(4), _run.PlayerHp, 0.001f);
+        }
+
+        [Test]
+        public void Resting_RestoresTheLevelsFullHealth()
+        {
+            _run.AwardXp(2.5f);   // level 3
+            _save.Current.Run.PlayerHp = 7f;
+            Enter("waystone_ashwood");
+            _run.Rest();
+            Assert.AreEqual(PlayerBuild.MaxHp(3), _run.PlayerHp, 0.001f);
+        }
+
+        /// <summary>Walks the whole path with every fight won; returns the level on reaching the boss.</summary>
+        private int LevelAtTheBoss(bool takeEveryFight)
+        {
+            while (!_run.IsComplete)
+            {
+                RunStage stage = _run.CurrentStage;
+                int option = 0;
+                if (stage.IsFork)
+                {
+                    for (int i = 0; i < stage.Options.Length; i++)
+                    {
+                        RunNode candidate = stage.Options[i];
+                        // The stag is met either way: hunted on the fighting path, spared on the quiet one.
+                        bool wanted = candidate.Kind == NodeKind.Creature
+                                   || (candidate.Kind == NodeKind.Fight) == takeEveryFight;
+                        if (wanted) { option = i; break; }
+                    }
+                }
+
+                RunNode node = _run.Choose(option);
+                switch (node.Kind)
+                {
+                    case NodeKind.Boss:     return _run.PlayerLevel;
+                    case NodeKind.Lore:     _run.ResolveLore(true); break;
+                    case NodeKind.Waystone: _run.Rest(); break;
+                    case NodeKind.Shrine:   _run.ResolveShrine(); break;
+                    case NodeKind.Creature:
+                        if (takeEveryFight) _run.CompleteDuel(Win(_run.PlayerHp, node.EnemyIds));
+                        else _run.SpareCreature();
+                        break;
+                    default: _run.CompleteDuel(Win(_run.PlayerHp, node.EnemyIds)); break;
+                }
+            }
+            return -1;
+        }
+
+        [Test]
+        public void TakingEveryFight_MeetsTheEmberlordAtLevelSix_AsARatingSeven()
+        {
+            Assert.AreEqual(6, LevelAtTheBoss(takeEveryFight: true));
+            Assert.AreEqual(7, DifficultyScale.Rating(6, _run.PlayerLevel, EnemyRank.Boss));
+        }
+
+        [Test]
+        public void AvoidingOptionalFights_MeetsTheEmberlordAtLevelFive_AsARatingEight()
+        {
+            Assert.AreEqual(5, LevelAtTheBoss(takeEveryFight: false));
+            Assert.AreEqual(8, DifficultyScale.Rating(6, _run.PlayerLevel, EnemyRank.Boss));
+        }
+
+        [Test]
+        public void BuildDuel_PassesLevelFormAndScaling()
+        {
+            _run.AwardXp(4.5f);   // level 4
+            _save.Current.Character.CurrentEvolution = "inferno";
+            DuelSetup setup = _run.BuildDuel(Enter("threshold_wolf"));
+
+            Assert.AreEqual(4, setup.PlayerLevel);
+            Assert.AreEqual("inferno", setup.PlayerForm);
+            Assert.AreEqual(PlayerBuild.MaxHp(4), setup.PlayerMaxHp, 0.001f);
+            Assert.IsTrue(setup.ScaleToBuild);
+            Assert.AreEqual(1, setup.EnemyLevels[0]);
+            Assert.AreEqual(EnemyRank.Standard, setup.EnemyRanks[0]);
+        }
+
+        [Test]
+        public void BuildDuel_PassesTheFormFamilysTags_AndNoneWhenUnevolved()
+        {
+            DuelSetup plain = _run.BuildDuel(Enter("threshold_wolf"));
+            Assert.AreEqual(0, plain.StrongAgainst.Count);
+            Assert.AreEqual(0, plain.WeakAgainst.Count);
+
+            _save.Current.Character.CurrentEvolution = "plasma";
+            DuelSetup insight = _run.BuildDuel(Enter("threshold_wolf"));
+            Assert.AreEqual("Swift", string.Join(",", insight.StrongAgainst));
+            Assert.AreEqual("Armoured", string.Join(",", insight.WeakAgainst));
+        }
+
+        [Test]
+        public void BuildDuel_PackMembersAreMinions_AndTheFieldsPackFightsAtLevelFour()
+        {
+            DuelSetup setup = _run.BuildDuel(Enter("fields_pack"));
+            Assert.AreEqual(3, setup.Enemies.Count);
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.AreEqual(RunPath.FieldsPackLevel, setup.EnemyLevels[i]);
+                Assert.AreEqual(EnemyRank.Minion, setup.EnemyRanks[i]);
+            }
+
+            DuelSetup boss = _run.BuildDuel(Enter("boss_emberlord"));
+            Assert.AreEqual(EnemyRank.Boss, boss.EnemyRanks[0]);
+        }
+
+        [Test]
+        public void BuildDuel_GivesTheElementsSpells_AndItsUltimate()
+        {
+            var book = SpellBook.Parse(
+                "{\"Spells\":[{\"Id\":\"fire_surge\",\"Name\":\"Fire Surge\",\"Element\":\"Fire\",\"UnlockLevel\":1,"
+              + "\"Cost\":50,\"Effects\":[{\"Type\":\"Damage\",\"Amount\":2.5}]},"
+              + "{\"Id\":\"water_jet\",\"Name\":\"Water Jet\",\"Element\":\"Water\",\"UnlockLevel\":1,"
+              + "\"Cost\":50,\"Effects\":[{\"Type\":\"Damage\",\"Amount\":1.5}]}],"
+              + "\"Ultimates\":[{\"Id\":\"fire_ultimate\",\"Name\":\"U\",\"Element\":\"Fire\",\"Cost\":100,"
+              + "\"Effects\":[{\"Type\":\"Stun\",\"Seconds\":1.5}]}]}");
+            var run = new RunController(_save, _accumulator, Roster(), null, spells: book);
+            run.StartNewRun(seed: 3);
+
+            _save.Current.Run.StageIndex = 0;
+            DuelSetup setup = run.BuildDuel(run.Choose(0));
+            Assert.AreEqual(1, setup.Spells.Count);
+            Assert.AreEqual("fire_surge", setup.Spells[0].Id);
+            Assert.AreEqual("fire_ultimate", setup.Ultimate.Id);
         }
 
         [Test]

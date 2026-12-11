@@ -75,6 +75,65 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void ShippedFile_CarriesLevelsAndFactors()
+        {
+            EnemyRoster roster = EnemyRoster.Parse(File.ReadAllText(ShippedFilePath()));
+            EnemyDefinition revenant = roster.Get("ash_revenant");
+            Assert.AreEqual(4, revenant.Level);
+            Assert.AreEqual(1.0f, revenant.HealthFactor, 0.001f);
+            Assert.AreEqual(0.8f, revenant.DamageFactor, 0.001f);
+            Assert.AreEqual(0.75f, revenant.TempoFactor, 0.001f);
+            Assert.AreEqual(6, roster.Get("emberlord").Level);
+            Assert.AreEqual(1, roster.Get("ash_wolf").Level);
+        }
+
+        [Test]
+        public void ShippedFile_TagsEveryCreature()
+        {
+            EnemyRoster roster = EnemyRoster.Parse(File.ReadAllText(ShippedFilePath()));
+            Assert.AreEqual("Swift", string.Join(",", roster.Get("ash_wolf").Tags));
+            Assert.AreEqual("Swift,Ranged", string.Join(",", roster.Get("flame_sprite").Tags));
+            Assert.AreEqual("Brute", string.Join(",", roster.Get("ember_stag").Tags));
+            Assert.AreEqual("Swift,Ranged", string.Join(",", roster.Get("inferno_wisp").Tags));
+            Assert.AreEqual("Brute,Armoured", string.Join(",", roster.Get("ash_revenant").Tags));
+            Assert.AreEqual("Brute,Armoured", string.Join(",", roster.Get("emberlord").Tags));
+        }
+
+        [Test]
+        public void MissingTags_MeansNone()
+            => Assert.AreEqual(0, EnemyRoster.Parse(Roster(Valid)).Get("ash_wolf").Tags.Length);
+
+        [TestCase("\"Tags\":[\"Fast\"]")]
+        [TestCase("\"Tags\":[\"0\"]")]
+        [TestCase("\"Tags\":[3]")]
+        public void UnknownTag_Throws_NamingTheEnemy(string field)
+        {
+            FormatException ex = AssertThrows(Roster(Valid.Replace("\"MaxHealth\":80", field + ",\"MaxHealth\":80")));
+            Assert.IsTrue(ex.Message.Contains("ash_wolf"), ex.Message);
+        }
+
+        [Test]
+        public void MissingLevelAndFactors_DefaultToTheBaseline()
+        {
+            EnemyDefinition wolf = EnemyRoster.Parse(Roster(Valid)).Get("ash_wolf");
+            Assert.AreEqual(1, wolf.Level);
+            Assert.AreEqual(1f, wolf.HealthFactor, 0.001f);
+            Assert.AreEqual(1f, wolf.DamageFactor, 0.001f);
+            Assert.AreEqual(1f, wolf.TempoFactor, 0.001f);
+        }
+
+        [TestCase("\"HealthFactor\":0")]
+        [TestCase("\"DamageFactor\":-1")]
+        [TestCase("\"TempoFactor\":0")]
+        [TestCase("\"Level\":0")]
+        [TestCase("\"Level\":\"four\"")]
+        public void BadLevelOrFactor_Throws_NamingTheEnemy(string field)
+        {
+            FormatException ex = AssertThrows(Roster(Valid.Replace("\"MaxHealth\":80", field + ",\"MaxHealth\":80")));
+            Assert.IsTrue(ex.Message.Contains("ash_wolf"), ex.Message);
+        }
+
+        [Test]
         public void EveryBehaviourInTheShippedFile_IsKnown()
         {
             foreach (string name in new[] { "Patrol", "Chase", "Graze", "Float", "Enrage", "Berserk", "Lunge",

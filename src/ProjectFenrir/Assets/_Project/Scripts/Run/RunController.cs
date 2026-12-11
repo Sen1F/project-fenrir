@@ -36,15 +36,21 @@ namespace Fenrir.Run
         private readonly EnemyRoster _roster;
         private readonly Action<BehaviorEvent> _emit;
         private readonly RunStage[] _stages;
+        private readonly SpellBook _spells;
 
+        /// <summary>Raised with the new level each time the run gains one.</summary>
+        public event Action<int> LeveledUp;
+
+        /// <param name="spells">Spells.json; without it duels have no spells.</param>
         public RunController(ISaveManager save, ITraitAccumulator accumulator, EnemyRoster roster,
-                             Action<BehaviorEvent> emit, RunStage[] stages = null)
+                             Action<BehaviorEvent> emit, RunStage[] stages = null, SpellBook spells = null)
         {
             _save        = save;
             _accumulator = accumulator;
             _roster      = roster;
             _emit        = emit ?? (_ => { });
             _stages      = stages ?? RunPath.Build();
+            _spells      = spells;
         }
 
         private RunData       Run       => _save.Current.Run;
@@ -57,6 +63,11 @@ namespace Fenrir.Run
         public RunStage CurrentStage => Run.StageIndex < _stages.Length ? _stages[Run.StageIndex] : null;
         public float    PlayerHp     => Run.PlayerHp;
         public bool     HasEvolved   => !string.IsNullOrEmpty(Character.CurrentEvolution);
+        public int      PlayerLevel  => Run.Level;
+        public float    Xp           => Run.Xp;
+        public float    PlayerMaxHp  => PlayerBuild.MaxHp(Run.Level);
+        /// <summary>Total XP at which the next level arrives.</summary>
+        public float    XpForNextLevel => PlayerBuild.XpForLevel(Run.Level + 1);
 
         // ── Run lifecycle ─────────────────────────────────────────────────────
 
@@ -72,7 +83,9 @@ namespace Fenrir.Run
             run.Seed       = seed;
             run.StageIndex = 0;
             run.PendingNodeId = "";
-            run.PlayerHp   = GameConfig.PlayerMaxHp;
+            run.Level      = GameConfig.PlayerStartLevel;
+            run.Xp         = 0f;
+            run.PlayerHp   = PlayerBuild.MaxHp(run.Level);
             run.Kills.Clear();
             run.Deaths.Clear();
             run.Choices.Clear();
@@ -127,7 +140,13 @@ namespace Fenrir.Run
             RunNode node = stage.Options[optionIndex];
             Run.PendingNodeId = node.Id;
             Run.Choices.Add(node.Id);
-            foreach (Func<BehaviorEvent> signal in node.OnChosen) _emit(signal());
+            foreach (Func<BehaviorEvent> signal in node.OnChosen)
+            {
+                BehaviorEvent evt = signal();
+                _emit(evt);
+                if (evt is SecretAreaDiscoveredEvent) AwardXp(GameConfig.XpMultiplierSecretArea);
+                else if (evt is LoreObjectReadEvent) AwardXp(GameConfig.XpMultiplierLoreRead);
+            }
             _save.MarkDirty();
             return node;
         }
@@ -139,7 +158,11 @@ namespace Fenrir.Run
         {
             RunNode node = PendingNode;
             bool alreadyRead = node != null && node.ReadOnEntry;
-            if (read && !alreadyRead) _emit(new LoreObjectReadEvent());
+            if (read && !alreadyRead)
+            {
+                _emit(new LoreObjectReadEvent());
+                AwardXp(GameConfig.XpMultiplierLoreRead);
+            }
             Advance();
         }
 
@@ -147,12 +170,13 @@ namespace Fenrir.Run
         public void SpareCreature()
         {
             _emit(new CreatureSparedEvent());
+            AwardXp(GameConfig.XpMultiplierRareCreature);
             Advance();
         }
 
         public void Rest()
         {
-            Run.PlayerHp = GameConfig.PlayerMaxHp;
+            Run.PlayerHp = PlayerMaxHp;
             _emit(new ExtendedSafeZoneEvent());
             Advance();
         }
@@ -161,19 +185,37 @@ namespace Fenrir.Run
 
         public DuelSetup BuildDuel(RunNode node)
         {
+            Element element = Character.CurrentElement;
             var setup = new DuelSetup
             {
-                PlayerElement = Character.CurrentElement,
+                PlayerElement = element,
+                PlayerLevel   = Run.Level,
+                PlayerForm    = Character.CurrentEvolution ?? "",
                 PlayerHp      = Run.PlayerHp,
-                PlayerMaxHp   = GameConfig.PlayerMaxHp,
+                PlayerMaxHp   = PlayerMaxHp,
+                ScaleToBuild  = true,
                 // Varies by stage and by attempt so a retried fight does not replay identically.
                 Seed          = unchecked(Run.Seed * 31 + Run.StageIndex * 7 + TotalDeaths()),
             };
 
             foreach (string id in node.EnemyIds)
             {
-                setup.Enemies.Add(_roster.Get(id));
+                EnemyDefinition definition = _roster.Get(id);
+                int level = node.EnemyLevel > 0 ? node.EnemyLevel : definition.Level;
+                setup.AddEnemy(definition, level, DifficultyScale.DefaultRank(definition, node.EnemyIds.Length));
                 setup.PriorDeathsByEnemyId[id] = Tally(Run.Deaths, id);
+            }
+
+            if (FormLibrary.TryGet(setup.PlayerForm, out FormLibrary.Form form))
+            {
+                setup.StrongAgainst.AddRange(FormLibrary.StrongAgainst(form.Family));
+                setup.WeakAgainst.AddRange(FormLibrary.WeakAgainst(form.Family));
+            }
+
+            if (_spells != null)
+            {
+                setup.Spells.AddRange(_spells.ForElement(element));
+                setup.Ultimate = _spells.UltimateFor(element);
             }
             return setup;
         }
@@ -186,14 +228,19 @@ namespace Fenrir.Run
         {
             if (result.Outcome == DuelOutcome.Won)
             {
+                // Set first: a level gained from these kills adds its health on top.
+                Run.PlayerHp = result.PlayerHp;
                 // Only a won fight counts its kills: a lost one resets, and its enemies return.
                 foreach (string id in result.KilledEnemyIds)
                 {
                     int kills = Increment(Run.Kills, id);
                     if (kills == GameConfig.KillsForHuntedRepeat) _emit(new CreatureHuntedRepeatEvent());
+                    bool boss = _roster.TryGet(id, out EnemyDefinition definition) && definition.IsBoss;
+                    AwardXp(boss ? GameConfig.XpMultiplierBossKill : GameConfig.XpEnemyKill);
                 }
+                // A hunted rare creature is met as well as killed.
+                if (PendingNode?.Kind == NodeKind.Creature) AwardXp(GameConfig.XpMultiplierRareCreature);
 
-                Run.PlayerHp = result.PlayerHp;
                 // Winning clears the pattern-failure count for everything beaten in this fight.
                 foreach (string id in result.KilledEnemyIds) Reset(Run.Deaths, id);
                 Advance();
@@ -203,7 +250,7 @@ namespace Fenrir.Run
             if (result.Outcome == DuelOutcome.Lost)
             {
                 Increment(Run.Deaths, result.KilledById);
-                Run.PlayerHp = GameConfig.PlayerMaxHp;
+                Run.PlayerHp = PlayerMaxHp;
                 _save.MarkDirty();
             }
         }
@@ -247,6 +294,23 @@ namespace Fenrir.Run
 
             Advance();
             return result;
+        }
+
+        // ── Level ─────────────────────────────────────────────────────────────
+
+        /// <summary>Adds XP and applies any levels it completes; each level's extra health arrives with it.</summary>
+        public void AwardXp(float amount)
+        {
+            if (amount <= 0f) return;
+            Run.Xp += amount;
+            while (Run.Xp >= PlayerBuild.XpForLevel(Run.Level + 1))
+            {
+                float before = PlayerMaxHp;
+                Run.Level++;
+                Run.PlayerHp += PlayerMaxHp - before;
+                LeveledUp?.Invoke(Run.Level);
+            }
+            _save.MarkDirty();
         }
 
         // ── Helpers ───────────────────────────────────────────────────────────

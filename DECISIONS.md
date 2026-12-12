@@ -87,8 +87,9 @@ the mercy and exploration forms come from, and the levelling rule already locked
 
 Raised by the design review (C5). Eight of the twelve forms have no combat design at all.
 
-- **A (recommended):** I draft one passive and one changed spell for each of the twelve, fitted
-  to its trait family, for you to approve as a single table.
+- **A (recommended):** approve the drafted table in `COMBAT_MODEL.md`, "Forms in combat
+  (proposal)": one passive and one changed spell for each of the twelve, fitted to its trait
+  family. Nothing is built from it until you approve it.
 - B: forms change only the matchup for now.
 
 ## 11. Sound and touch feedback
@@ -97,9 +98,9 @@ Raised by the design review (C1). No document says what the player hears or feel
 design, no haptics. In a duel that depends on reading a strike on a phone, this is half of
 readability.
 
-- **A (recommended):** I draft a short feedback sheet (what is seen, heard and felt for guard,
-  opening, each strike side, parry, pattern, spell, hit taken), haptics are built in code, and
-  sound waits until there are audio files.
+- **A (recommended):** approve the drafted sheet in `COMBAT_MODEL.md`, "Feedback sheet
+  (proposal)" (what is seen, heard and felt for each combat event); haptics are then built in
+  code, and sound waits until there are audio files.
 - B: leave it until the first playtest.
 
 ## 12. A form that is weak against the boss makes it a 10

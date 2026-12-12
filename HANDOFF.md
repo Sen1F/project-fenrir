@@ -28,6 +28,8 @@ without asking. The ones that block the most work:
 - Items 9 and 12: XP on a quiet path, and a boss that rates 10 against a weak form.
 - Item 3, when combat feeds the hidden traits; the twelve evolution thresholds (item 4) are
   re-sized from the simulator only after that.
+- Item 14, what death does: the code retries the fight at full health; the design says wake at
+  the last waystone.
 - Whether to push the branch and open a pull request.
 
 ## Next work that needs no decision
@@ -43,7 +45,8 @@ without asking. The ones that block the most work:
    (58% at rating 7, 28% at 8) assume full-length wind-ups in every phase, so applying the bonus
    to wind-ups makes phases 2 and 3 harder and needs the boss recalibrated. Ask the owner which
    he wants before changing it.
-4. Documents still disagree in places listed in `DESIGN_GAPS.md`, section 4 (for example the
+4. In progress (2026-12-12): a documentation session is applying the settled rows of
+   `DESIGN_GAPS.md` section 4 and section 5; rows that need the owner stay open. Documents still disagree in places listed in `DESIGN_GAPS.md`, section 4 (for example the
    stage count: 12 in `CLAUDE.md` and `README.md`, 13 in `SLICE_DESIGN.md`; and death: the docs
    say the player wakes at the last waystone, the code retries the same stage).
 

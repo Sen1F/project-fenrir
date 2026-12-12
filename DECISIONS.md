@@ -11,11 +11,13 @@ bonus, deflect penalty), to be settled from play.
 
 ## 2. Ash Armour on the Emberlord
 
-The design says the armour breaks after three hits in a row without being hit. Three quick taps do
-that before the boss has attacked once.
+The old design broke the armour after three hits in a row without being hit, which three quick
+taps did before the boss had attacked once. The combat rebuild already changed this
+(`COMBAT_MODEL.md`, "Ash Armour"): only attacks landed in openings count, deflected hits do not,
+and a clean hit taken resets the count. Tapping can no longer break it.
 
-- **A (recommended):** only heavy attacks and counters count toward breaking it.
-- B: leave as is.
+- **A (recommended):** keep the rebuilt rule.
+- B: something else; say what.
 
 ## 3. When combat changes the hidden traits
 
@@ -125,3 +127,16 @@ count, so the real figure is unknown until the game is played.
 - **A (recommended):** leave it until the first playtest gives a real number, then lengthen
   fights or add stages.
 - B: lengthen fights now (more openings to kill at every rating).
+
+## 14. What happens when the player dies
+
+Raised by the design review (`DESIGN_GAPS.md`, C11). `SLICE_DESIGN.md` says the player wakes at
+the last waystone with full health. The code instead retries the same fight at full health. Either
+way death costs only time, so a hard fight has no stakes, and dying refills health that limping on
+would not.
+
+- **A (recommended):** retry the same fight at the health the player entered it with, keep
+  death's trait signal, and leave waystones as the only full heal.
+- B: return to the last waystone at full health and replay the stages since, as the design text
+  says.
+- C: keep what the code does now (same fight, full health).

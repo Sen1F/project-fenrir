@@ -39,8 +39,10 @@ without asking. The ones that block the most work:
 2. The engine does not expose which attack is winding up, so the Emberlord's plunge frames are
    chosen by "the strike is unblockable". Expose the attack id if a second unblockable is added.
 3. The boss's per-phase speed bonus shortens only the gap between chains, not the wind-ups.
-   Confirm that is intended against the boss definition before changing it; the calibration
-   assumed the current behaviour.
+   This was carried over from the old engine, not chosen. The Emberlord's measured results
+   (58% at rating 7, 28% at 8) assume full-length wind-ups in every phase, so applying the bonus
+   to wind-ups makes phases 2 and 3 harder and needs the boss recalibrated. Ask the owner which
+   he wants before changing it.
 4. Documents still disagree in places listed in `DESIGN_GAPS.md`, section 4 (for example the
    stage count: 12 in `CLAUDE.md` and `README.md`, 13 in `SLICE_DESIGN.md`; and death: the docs
    say the player wakes at the last waystone, the code retries the same stage).

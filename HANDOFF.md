@@ -1,0 +1,63 @@
+# Project Fenrir — current state
+
+Updated 2026-12-12. Read `CLAUDE.md` first; this file says only what is in flight and what comes
+next. Branch `feature/first-person-slice`, all work committed locally, **nothing pushed**: pushing
+waits for the owner's yes, and has been asked once without an answer.
+
+## Where things stand
+
+- The slice is written end to end and has never been run: the Unity Editor has no licence on the
+  development machine. The only checks are `tools/offline-test.sh` (301 passed, 0 failed),
+  `tools/offline-compile.sh` (all three assemblies compile) and `tools/offline-sim.sh`.
+- Combat is rebuilt as defend then punish and calibrated against the targets in
+  `COMBAT_MODEL.md`, "How the 4 is tested". An independent review of the rebuild found five rule
+  gaps; all five are fixed with tests.
+- The duel screen is rebuilt for the new input and the new creature frames, and the app loads
+  `Spells.json`. None of it has been seen running.
+- `COMBAT_MODEL.md` holds two proposals that are **not built**: "Forms in combat" and "Feedback
+  sheet".
+
+## Waiting on the owner
+
+Everything in `DECISIONS.md`. Design choices, numbers and UX are his to make; code bugs are fixed
+without asking. The ones that block the most work:
+
+- Item 8, shrine placement: evolving comes too late to fight as the new form, so build matchup
+  barely matters until this moves.
+- Item 10, forms in combat: approve or change the proposal table, then it can be built.
+- Items 9 and 12: XP on a quiet path, and a boss that rates 10 against a weak form.
+- Item 3, when combat feeds the hidden traits; the twelve evolution thresholds (item 4) are
+  re-sized from the simulator only after that.
+- Whether to push the branch and open a pull request.
+
+## Next work that needs no decision
+
+1. When the Editor has a licence: run the Unity Test Runner suite, then the first playtest. Check
+   first: guard held with one thumb while the other swipes; whether quick jabs are dropped by the
+   0.22 s tap limit; controls overlapping the creature on a phone; whether guarding and open look
+   different enough.
+2. The engine does not expose which attack is winding up, so the Emberlord's plunge frames are
+   chosen by "the strike is unblockable". Expose the attack id if a second unblockable is added.
+3. The boss's per-phase speed bonus shortens only the gap between chains, not the wind-ups.
+   Confirm that is intended against the boss definition before changing it; the calibration
+   assumed the current behaviour.
+4. Documents still disagree in places listed in `DESIGN_GAPS.md`, section 4 (for example the
+   stage count: 12 in `CLAUDE.md` and `README.md`, 13 in `SLICE_DESIGN.md`; and death: the docs
+   say the player wakes at the last waystone, the code retries the same stage).
+
+## Known and left alone
+
+- An ordinary spell cast can send the low-energy trait signal (it fires when 25% or less is left
+  after paying). Part of item 3.
+- Quitting mid-fight keeps that fight's trait signals and replays the fight. Part of item 3.
+- A simulated run takes 7 to 9 minutes of fight time against the 20 to 30 aimed for (item 13).
+- The stag's art is the weakest of the six creatures; the wolf's lunge rears up more than a wolf
+  would.
+
+## How work is done here
+
+- Verify, then commit in small logical commits, `type(scope): subject`, with no tool or
+  assistant attribution. Audit the diff before each commit.
+- Heavy local jobs (the test script, the simulator) run one at a time.
+- Rules code in `Scripts/Duel` and `Scripts/Run` stays free of `UnityEngine`; every screen is
+  built in code in `Scripts/Presentation`; the new Input System only.

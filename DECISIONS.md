@@ -64,7 +64,7 @@ The scripts and scene of the dropped 3D game are still in the repository and sti
 
 ## 8. Evolving comes too late to matter in a fight
 
-Raised by the design review (`DESIGN_GAPS.md`, C5). The shrines are at stages 10 and 13 of 13.
+Raised by the design review (`DESIGN_GAPS.md`, C5). The shrines are at stages 9 and 12 of the 12-stage path.
 A player who evolves at the first shrine has one fight left (the boss); at the second, none. The
 build matchup in `COMBAT_MODEL.md` only works if the player fights as their new form.
 

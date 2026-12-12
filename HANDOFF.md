@@ -45,10 +45,11 @@ without asking. The ones that block the most work:
    (58% at rating 7, 28% at 8) assume full-length wind-ups in every phase, so applying the bonus
    to wind-ups makes phases 2 and 3 harder and needs the boss recalibrated. Ask the owner which
    he wants before changing it.
-4. In progress (2026-12-12): a documentation session is applying the settled rows of
-   `DESIGN_GAPS.md` section 4 and section 5; rows that need the owner stay open. Documents still disagree in places listed in `DESIGN_GAPS.md`, section 4 (for example the
-   stage count: 12 in `CLAUDE.md` and `README.md`, 13 in `SLICE_DESIGN.md`; and death: the docs
-   say the player wakes at the last waystone, the code retries the same stage).
+4. Documents: the settled contradictions in `DESIGN_GAPS.md` section 4 are resolved and its
+   section 5 dead sections are marked superseded (2026-12-12). The rows still open there wait on
+   the owner. Still to do: `EVOLUTION_SYSTEM.md`'s evolution sequence needs a first-person
+   rewrite (design work, not started), and deleting the three superseded copies in `docs/` is the
+   owner's call.
 
 ## Known and left alone
 

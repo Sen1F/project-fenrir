@@ -8,7 +8,8 @@ Context file for Claude Code. Read this before touching any file in the repo.
 
 **Project Fenrir** is a 2D, first-person, run-based action game for iOS, built in Unity 6 LTS (URP).
 A run takes 20–30 minutes: the player awakens with an element fixed by their slot seed, walks one
-12-stage path through the Ember Forest (forks, waystones, two shrines, a boss), and fights face-off
+12-stage path through the Ember Forest (forks, waystones, two shrines, a boss; the awakening comes
+before it and the run summary after), and fights face-off
 duels in which the enemy fills the screen. There is no free movement.
 
 The core mechanic is a **hidden trait system**: the player's behaviour shapes 10 invisible traits
@@ -26,8 +27,8 @@ Status: early prototype, not yet playable. See "Current phase".
 ## Design documents
 
 `SLICE_DESIGN.md` is the **source of truth** for what is being built. Read it first. For combat,
-`COMBAT_MODEL.md` is the full model and wins where the two differ; it is a draft whose numbers
-are starting values.
+`COMBAT_MODEL.md` is the full model and wins where the two differ (it also wins over
+`COMBAT_SYSTEM.md`); it is a draft whose numbers are starting values.
 
 | Document | Status |
 | --- | --- |
@@ -205,8 +206,9 @@ All constants live in `GameConfig.cs`. Never hardcode floats or strings inline.
 - Checked via `IEvolutionChecker.Check(TraitProfile, Element) → EvolutionCandidate[]`, best fit first.
 - Multiple candidates → highest `FitScore` wins.
 - Element must match exactly: a Fire player can only reach Fire forms.
-- Twelve forms, three per Common element (list in `SLICE_DESIGN.md`). Shrines are at stages 10
-  and 13. A player who meets no signature finishes the run unevolved.
+- Twelve forms, three per Common element (list in `SLICE_DESIGN.md`). The two shrines are the
+  Ravine Shrine and the Sanctum Shrine (rows 10 and 13 of the "Run structure" table, where the
+  awakening is row 1). A player who meets no signature finishes the run unevolved.
 - The twelve thresholds in `EvolutionSignatures.json` are **first drafts awaiting the owner's
   approval**. Do not treat them as tuned.
 

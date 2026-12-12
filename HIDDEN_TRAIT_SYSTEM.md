@@ -3,6 +3,11 @@
 > **Status:** Draft  
 > **Last Updated:** 2026-06-01  
 > **Depends on:** GDD.md §8 (Hidden Trait System), AWAKENING_SYSTEM.md
+>
+> This file was written for the open-world game. In the slice (`SLICE_DESIGN.md`) the trait list, the
+> signal map for combat and creatures, and frequency dampening still apply. The economic, world and
+> NPC signals, map-percentage and safe-zone time signals, decay, shrine placement, the 8 to 15 hour
+> target and the Swift architecture do not; each is marked below.
 
 ---
 
@@ -22,7 +27,7 @@ The world reacts. The element changes. The player figures it out.
 - **All inputs are passive** — traits accumulate as a side effect of normal play, never through dedicated "trait actions"
 - **No single behavior dominates** — a player cannot grind one action repeatedly to force an evolution
 - **Multiple valid paths** — for each element, multiple evolutions must be reachable through genuinely different playstyles
-- **Decay exists** — trait values shift over time based on continued behavior, not just early choices
+- **Decay exists** — trait values shift over time based on continued behavior, not just early choices (superseded in the slice: decay is disabled and traits reset each run)
 
 ---
 
@@ -69,6 +74,10 @@ Ten traits are tracked per character. Each value is a float in **[0.0, 100.0]**.
 | **Ambush death** (died within 5s of entering new area) | No trait shift |
 | 10-combat kill streak without dying | Dominance ↑, Wisdom ↑ |
 
+> **Superseded in the slice:** "Fled combat" does not exist (there is no fleeing from a face-off). Death
+> handling is unchanged (`DeathClassifier`). Which combat signals fire, and when, is open
+> (`DECISIONS.md`, item 3).
+
 ### Creature Signals
 
 | Behavior | Trait(s) Modified |
@@ -81,7 +90,14 @@ Ten traits are tracked per character. Each value is a float in **[0.0, 100.0]**.
 | Discover a rare/hidden creature | Exploration ↑, Curiosity ↑ |
 | Kill boss without taking damage | Dominance ↑, Wisdom ↑, Recklessness ↓ |
 
+> **Superseded in the slice:** "Kill every creature in an area" has no meaning on a fixed path; the
+> repeat-kill signal is `CreatureHuntedRepeatEvent` (see `SLICE_DESIGN.md`, "Node types and their trait
+> signals").
+
 ### World / NPC Signals
+
+> **Superseded in the slice:** dialogue, NPC, village, shortcut and revisit signals do not exist. Lore objects and
+> secret areas are nodes on the run path (`SLICE_DESIGN.md`, "Node types and their trait signals").
 
 | Behavior | Trait(s) Modified |
 | --- | --- |
@@ -97,6 +113,8 @@ Ten traits are tracked per character. Each value is a float in **[0.0, 100.0]**.
 
 ### Economic Signals
 
+> **Superseded in the slice:** the whole section. There is no currency in the slice (`SLICE_DESIGN.md`, "Node types").
+
 | Behavior | Trait(s) Modified |
 | --- | --- |
 | Spend primarily on offensive upgrades | Aggression ↑ |
@@ -106,6 +124,10 @@ Ten traits are tracked per character. Each value is a float in **[0.0, 100.0]**.
 | Spend immediately upon earning | Recklessness ↑ |
 
 ### Exploration / Area Signals
+
+> **Superseded in the slice:** map-percentage and safe-zone time signals do not exist. The slice's night fork,
+> hidden path and waystone nodes carry the equivalent signals (`SLICE_DESIGN.md`, "Node types and
+> their trait signals").
 
 | Behavior | Trait(s) Modified |
 | --- | --- |
@@ -134,12 +156,15 @@ newValue = clamp(currentValue + (delta × weight × recencyMultiplier), 0.0, 100
 
 ### Frequency Dampening
 
-For any repeatable action, the delta halves after the 5th occurrence in a session and again after the 10th. This prevents a player from spamming dodge or spare actions to force a trait value.
+For any repeatable action, the first 5 occurrences in a session count in full, and the delta then halves for every further block of 5 (occurrences 6 to 10 at ×0.5, 11 to 15 at ×0.25, and so on, with no end). This prevents a player from spamming dodge or spare actions to force a trait value.
 
 ```text
-effectiveDelta = baseDelta × (0.5 ^ max(0, occurrenceCount - 5) / 5)
+prior = occurrences already counted this session
+effectiveDelta = prior < 5 ? baseDelta : baseDelta × 0.5 ^ (floor((prior − 5) / 5) + 1)
 ```text
 ### Decay
+
+> **Superseded in the slice:** decay is disabled and traits reset at the start of each run (`CLAUDE.md`, "Traits").
 
 Traits decay toward 50.0 (neutral) over real time when not actively played. Decay rate is slow — not enough to punish short sessions, but enough that a player who completely changes their style over weeks will see their traits shift.
 
@@ -226,6 +251,10 @@ The player receives no explanation of what caused the evolution. The shift simpl
 
 ### Shrine Placement (Ember Forest — MVP)
 
+> **Superseded in the slice:** the slice has two evolution shrines on the run path, the Ravine Shrine and the
+> Sanctum Shrine, not one per sub-zone. See `SLICE_DESIGN.md`, "Run structure". The Doctrine Shrine is a
+> lore node (see `WORLD_DESIGN.md`).
+
 - **One shrine** per major sub-zone (3 in Ember Forest)
 - Shrines are visible from a distance but require exploration to reach
 - The regional boss area contains the most powerful shrine — activating it post-boss kill carries extra weight (the kill counts as a high-significance event immediately before evolution)
@@ -233,6 +262,9 @@ The player receives no explanation of what caused the evolution. The shift simpl
 ---
 
 ## Engineering Architecture
+
+> **Superseded in the slice:** this section is written in Swift; the game is C# in Unity. The real contracts are in
+> `src/ProjectFenrir/Assets/_Project/Scripts/Traits/` and `ARCHITECTURE.md`.
 
 ### Data Model
 
@@ -322,6 +354,9 @@ The specific threshold values (e.g. Aggression ≥ 70 for Inferno) and delta wei
 This allows threshold tuning without a code change. In Phase 4 (Polish), run playtesting sessions with logging enabled to observe real trait distributions and adjust thresholds so evolutions trigger at the right pace — not too early (trivialises the system), not so late that players never see one.
 
 **Target:** A focused player should see their first evolution between 8–15 hours of play in a single region.
+
+> **Superseded in the slice:** the slice targets one evolution within a 20 to 30 minute run (`SLICE_DESIGN.md`). The
+> 8 to 15 hour target is dropped.
 
 ---
 

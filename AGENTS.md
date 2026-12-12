@@ -2,6 +2,11 @@
 
 Context file for Codex. Read this before touching any file in the repo.
 
+> **Superseded.** This file describes the dropped 3D open-world game (phases, currency loss, the
+> day/night cycle, save version 0.1.0). The current project guide is `CLAUDE.md`, and the design is
+> `SLICE_DESIGN.md`. Where this file differs from `CLAUDE.md`, `CLAUDE.md` wins. The sections marked
+> below are kept as history.
+
 ---
 
 ## What this project is
@@ -158,6 +163,8 @@ Five death types emit different trait events:
 
 Currency loss on death: 15–25% of current currency (`GameConfig.DeathCurrencyLossMin/Max`).
 
+> **Superseded in the slice:** there is no currency, so no loss on death. See `SLICE_DESIGN.md`, "Death".
+
 ### Elemental resistances
 
 Ability hits only (non-ability hits ignore element). Same element: −25%. Opposite: +25%.
@@ -169,9 +176,11 @@ Implemented in `AttackResolver.Resolve()` + `ElementExtensions.AreOpposites()`.
 - JSON via `JsonUtility` (not Newtonsoft) to `Application.persistentDataPath/save.json`.
 - `SaveManager(overridePath)` constructor for test isolation — use this in EditMode tests.
 - `MarkDirty()` + `SaveAsync()` pattern — never auto-save on every frame.
-- `SaveData.CurrentVersion = "0.1.0"` — bump on breaking schema changes.
+- `SaveData.CurrentVersion = "0.1.0"` — bump on breaking schema changes. (Superseded: the version is `0.2.0`; see `CLAUDE.md`.)
 
 ### Day/Night cycle
+
+> **Superseded in the slice:** no clock; night is a fork choice on the run path (`SLICE_DESIGN.md`).
 
 20-minute real-time cycle (`GameConfig.DayNightCycleDurationSeconds = 1200f`).
 Phases: Dawn (0–15%), Day (15–50%), Dusk (50–70%), Night (70–100%).
@@ -213,6 +222,8 @@ Key test files:
 ---
 
 ## Current phase
+
+> **Superseded in the slice:** see `CLAUDE.md`, "Current phase", and `HANDOFF.md`.
 
 **Phase 2 — Architecture** merged to `main` (PR #3, #4). **Phase 3 — MVP Gameplay** starting.
 

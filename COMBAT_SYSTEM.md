@@ -5,6 +5,9 @@
 > reference for element passives and XP weights. One correction to the passives: a Water dodge
 > gives +10 energy.
 >
+> Sections marked "Superseded in the slice" below are dead for the face-off game; the text is kept
+> as history. Only "Energy System" (gains) and "Element × Combat Interactions" still apply.
+>
 > **Status:** Draft  
 > **Last Updated:** 2026-06-01  
 > **Depends on:** GDD.md §7 (Combat), EVOLUTION_SYSTEM.md
@@ -20,6 +23,10 @@ Every combat encounter should be readable, fair, and punishing when ignored.
 ---
 
 ## Input Scheme
+
+> **Superseded in the slice:** the slice is a first-person face-off with buttons for dodge and guard and swipes for
+> attacks and parry. See `SLICE_DESIGN.md`, "Duel rules", and `COMBAT_MODEL.md`. The joystick and
+> third-person camera below do not exist.
 
 **Platform:** iOS — third-person over-the-shoulder camera
 
@@ -69,10 +76,13 @@ Swipe-based actions (dodge, block, counter) require intentional inputs — they 
 - Held input (swipe up, hold)
 - Reduces incoming damage by 60%
 - Generates 10% energy on successful block
-- Perfect Block (block within 0.2s of impact): full damage nullification + 20% energy + staggers enemy
+- Perfect Block (block within 0.2s of impact): full damage nullification + 20% energy + staggers enemy (in the slice: the enemy is stunned 1.5 s, as under "Hit States"; see `SLICE_DESIGN.md`)
 - Trait signal: blocking increments Patience, Sacrifice
 
 ### Counter
+
+> **Superseded in the slice:** the counter is the parry: a slash toward the incoming strike in the last 0.3 s before
+> impact, not a swipe down. See `SLICE_DESIGN.md`, "The enemy's turn", and `COMBAT_MODEL.md`.
 
 - Available for 0.3s after enemy telegraphs a heavy attack (visual: enemy glows red)
 - Requires swipe down input within the window
@@ -81,6 +91,9 @@ Swipe-based actions (dodge, block, counter) require intentional inputs — they 
 - Trait signal: counter landed increments Dominance, Wisdom
 
 ### Elemental Ability
+
+> **Superseded in the slice:** each element has three spells at 30 to 60 energy each, not one base ability. See
+> `COMBAT_MODEL.md`, "Spells", and `Spells.json`. The costs in the table below are not used.
 
 - Energy-gated (requires minimum threshold, varies by ability)
 - See EVOLUTION_SYSTEM.md for per-evolution ability specs
@@ -119,6 +132,8 @@ Energy is a shared resource pool — the same bar fuels both abilities and ultim
 | Damage taken (no block) | +3 |
 | Out of combat decay | −5/sec after 3s (resets to 0 before next fight) |
 
+> **Superseded in the slice:** there is no out-of-combat decay; energy simply starts each fight at 0.
+
 Energy does not persist between combat encounters. Each fight starts at 0, forcing players to build through the engagement before using abilities.
 
 **Design note:** Out-of-combat decay prevents players from building energy on weak enemies then using ultimate on a boss immediately. Boss fights should be earned within the encounter.
@@ -142,6 +157,9 @@ Player can also enter hit states (same system applies to the player from enemy a
 ---
 
 ## Enemy Design Principles
+
+> **Superseded in the slice:** the movement and positioning lines of the archetypes below do not apply to a face-off.
+> Enemy numbers and behaviour are in `COMBAT_MODEL.md` and `EnemyDefinitions.json`.
 
 All enemies follow three rules:
 
@@ -199,6 +217,10 @@ The Emberlord is the gatekeeper of Ember Forest. Defeating it unlocks the elemen
 
 ### Design Principles
 
+> **Superseded in the slice:** the Emberlord's phases change at health thresholds (60% and 30%); see
+> `SLICE_DESIGN.md`, "The Emberlord", and `EnemyDefinitions.json`. The "element-responsive" line is
+> dropped for the slice.
+
 - **Three-phase fight** — each phase introduces a new mechanic
 - **No damage sponge** — phases are marked by behavioral shifts, not HP bars
 - **Element-responsive** — the Emberlord reacts differently to each of the four starting elements
@@ -206,7 +228,7 @@ The Emberlord is the gatekeeper of Ember Forest. Defeating it unlocks the elemen
 
 ### Phase 1 — The Ash Crown
 
-HP range: 100% → 65%
+HP range: 100% → 60% (`EnemyDefinitions.json`; this file originally said 65%)
 
 Emberlord uses a small moveset: heavy charge, ember swipe, and fire breath cone. All telegraphed clearly. Teaching phase — players learn the timing windows.
 
@@ -214,7 +236,7 @@ Mechanic: **Ash Armour** — the Emberlord is coated in ash that reduces all dam
 
 ### Phase 2 — The Burning Reveal
 
-HP range: 65% → 30%
+HP range: 60% → 30%
 
 Ash Armour permanently removed. Emberlord gains speed. Adds a new attack: **Ember Storm** — summons a ring of Flame Sprites. Player must decide: kill sprites (fast but splits attention) or ignore sprites and stay on boss (risky, doable with good dodging).
 
@@ -225,6 +247,10 @@ Mechanic: **Enrage Window** — at 50% HP, the Emberlord enters 10 seconds of in
 HP range: 30% → 0%
 
 Emberlord's fire becomes plasma-hot — all flame attacks now apply a Burn status. Player must manage Burn while finishing the fight.
+
+> **Superseded in the slice:** the unblockable Meteor Plunge is used throughout phase 3, not only at 15%.
+> It never delivers the killing blow. Ember Storm, the enrage window and Burn are not in the slice. See
+> `SLICE_DESIGN.md`, "The Emberlord".
 
 Mechanic: **Last Stand** — at 15% HP, Emberlord uses its only unblockable attack (clearly telegraphed 2s in advance with full-screen audio/visual cue). Player must dodge. If they do: finish the fight. If they don't: take massive damage but the fight continues (no instant death).
 
@@ -239,7 +265,7 @@ Elements are not just cosmetic. They affect how combat plays at base level and h
 | Element | Passive combat effect (Tier 0) |
 | --- | --- |
 | Fire | Light attacks deal +10% damage but player takes +10% damage (no natural resistance) |
-| Water | Dodge costs −10 energy instead of +5 (refunded, not charged) |
+| Water | Dodge gives +10 energy instead of +5 |
 | Earth | Block damage reduction increased to 70% (vs base 60%) |
 | Air | Dodge has one extra invincibility frame (0.25s instead of 0.20s) |
 
@@ -248,6 +274,10 @@ These are baseline differentiators — not so large they define the experience, 
 ---
 
 ## Death and Respawn
+
+> **Superseded in the slice:** there is no currency, so step 1 does not apply. Step 2, the death trait signal,
+> still applies. Where the player wakes and at what health is an open decision (`DECISIONS.md`, item 14);
+> see `SLICE_DESIGN.md`, "Death".
 
 On player death:
 
@@ -263,6 +293,8 @@ On player death:
 
 ## Camera System
 
+> **Superseded in the slice:** the whole section. The slice has a fixed first-person view, no lock-on and no camera.
+
 **Type:** Third-person over-the-shoulder, fixed follow  
 **Lock-on:** Available — tap enemy to lock; camera pivots to maintain enemy in frame  
 **Lock-on break:** Swipe away from locked target, or target dies  
@@ -272,6 +304,9 @@ On player death:
 ---
 
 ## Elemental Resistance System (Locked)
+
+> **Superseded in the slice:** `COMBAT_MODEL.md` does not use element resistance, and every enemy in the slice is
+> Fire. Whether to apply it is open (`DESIGN_GAPS.md`, C6).
 
 Full resistance system applies across all regions.
 
@@ -288,6 +323,9 @@ Resistance affects ability damage only — not light/heavy attack physical damag
 
 ## XP and Levelling System (Locked)
 
+> **Superseded in the slice:** XP and levels last for one run, and the level curve is defined in `COMBAT_MODEL.md`,
+> "Level and build". The XP weights below remain the reference.
+
 **Action XP** — kills, discoveries, and quests all contribute.
 
 | Action | XP weight |
@@ -301,7 +339,7 @@ Resistance affects ability damage only — not light/heavy attack physical damag
 
 XP distribution reinforces the Discovery Over Grinding pillar — a player who explores and completes quests levels at the same pace as one who only farms enemies.
 
-Level count and unlock cadence: to be defined in ARCHITECTURE.md during Phase 2.
+Level count and unlock cadence: defined in `COMBAT_MODEL.md`, "Level and build".
 
 ## Energy Bar (Locked)
 
@@ -318,7 +356,7 @@ Bar changes colour at thresholds — no numbers, no text labels.
 - [x] Elemental resistances: full system, ability damage only
 - [x] XP: action-based (kills + discoveries + quests)
 - [x] Energy bar: colour-threshold, no numbers
-- [x] Counter and parry: same input (swipe down within 0.3s window)
+- [x] Counter and parry: same input (swipe down within 0.3s window) — superseded: the parry is a slash toward the strike (`SLICE_DESIGN.md`)
 
 ## Open Questions
 

@@ -92,8 +92,8 @@ read those three things.
 - **Gap.** `EVOLUTION_SYSTEM.md` "MVP Evolutions — Tier 1" specifies abilities for four forms
   (Inferno, Abyssal Current, Bedrock, Galeform); the other eight are names only. The four specs
   are written for the 3D game: radius, movement speed, dodge distance, cooldowns, "passes through
-  enemies". `COMBAT_MODEL.md` leaves it as open question 2. The shrines are at stages 10 and 13
-  (`SLICE_DESIGN.md` "Run structure"); only the boss comes after stage 10.
+  enemies". `COMBAT_MODEL.md` leaves it as open question 2. The shrines are at rows 10 and 13
+  of `SLICE_DESIGN.md` "Run structure" (stages 9 and 12 of the path); only the boss comes after the first.
 - **Why it matters.** The player cannot feel a form they never fight with. The codex then records
   a name, not an experience.
 - **Recommend.** Move the first evolution shrine earlier (after stage 6) so two or three fights
@@ -242,34 +242,34 @@ It should also say plainly that it replaces `COMBAT_SYSTEM.md` and the "no XP or
 
 ## 4. Contradictions
 
-| Statement A | Where | Statement B | Where | Should win |
-| --- | --- | --- | --- | --- |
-| `SLICE_DESIGN.md` is the source of truth | `CLAUDE.md` "Design documents" | `COMBAT_MODEL.md` "wins where the two differ" | `COMBAT_MODEL.md` header | The model, for combat, once approved; update `CLAUDE.md` |
-| No currency, XP or levels in the slice | `SLICE_DESIGN.md` "Node types"; `ROADMAP.md` "Not planned" | Levels 1-6 and XP per run | `COMBAT_MODEL.md` "Level and build" | Owner decides (C4) |
-| XP "Locked"; level count "to be defined in ARCHITECTURE.md" | `COMBAT_SYSTEM.md` "XP and Levelling" | Level curve defined | `COMBAT_MODEL.md` | The model |
-| One ability, key L, 50 energy | `SLICE_DESIGN.md` "Duel rules"; `GameConfig` | Three spells, 30-60 energy, keys 1-3 | `COMBAT_MODEL.md` "Spells" | The model |
-| Base ability costs 40/50/60 by element | `COMBAT_SYSTEM.md` "Elemental Ability" | Flat 50 | `SLICE_DESIGN.md`; `GameConfig` | The model (per spell) |
-| Counter = swipe down within 0.3 s after a telegraph (locked) | `COMBAT_SYSTEM.md` "Counter", "Locked Decisions" | Parry = swipe toward the strike in the last 0.3 s | `SLICE_DESIGN.md`; `COMBAT_MODEL.md` | Slice and model |
-| Dodge by swipe, block by swipe up, joystick | `COMBAT_SYSTEM.md` "Input Scheme" | Buttons for dodge and guard; swipes attack | `SLICE_DESIGN.md`; `COMBAT_MODEL.md` | Slice and model |
-| Ash Armour breaks on 3 hits in a row | `SLICE_DESIGN.md`; `COMBAT_SYSTEM.md` "Phase 1" | Only heavy and counters count (rec.) / only hits in openings (rec.) | `DECISIONS.md` #2 / `COMBAT_MODEL.md` Q5 | One answer, recorded in `DECISIONS.md` |
-| Boss phases at 65% and 30% | `COMBAT_SYSTEM.md` "Phase 1-3" | 60% and 30% | `EnemyDefinitions.json` | The JSON |
-| "No damage sponge — phases by behaviour, not HP" | `COMBAT_SYSTEM.md` "Design Principles" | Phases at health thresholds | `SLICE_DESIGN.md` "The Emberlord" | Slice |
-| Unblockable only at 15% health ("Last Stand") | `COMBAT_SYSTEM.md` "Phase 3" | Meteor Plunge throughout phase 3 (from 30%) | `SLICE_DESIGN.md`; JSON | Slice |
-| Ash Wolf "guards nothing" | `COMBAT_SYSTEM.md` "Ash Wolf" | Every enemy guards | `SLICE_DESIGN.md`; `COMBAT_MODEL.md` "The loop" | Decide per creature (C7) |
-| Stag: counter window 0.5 s, stun 2.5 s | `COMBAT_SYSTEM.md` "Ember Stag" | 0.3 s and 1.5 s for all | `SLICE_DESIGN.md`; `COMBAT_MODEL.md` | Decide per creature (C7) |
-| Revenant has three-strike chains | `COMBAT_MODEL.md` creature table | Chain cap 2 at ratings 4-5 | `COMBAT_MODEL.md` rating table | Decide (C2) |
-| Perfect block "staggers enemy" | `COMBAT_SYSTEM.md` "Block" | Stun 1.5 s | `COMBAT_SYSTEM.md` "Hit States"; slice | Slice |
-| Water: "Dodge costs −10 energy instead of +5 (refunded, not charged)" | `COMBAT_SYSTEM.md` "Element × Combat" | +10 energy per dodge | `GameConfig` | Rewrite the doc line as "+10" |
-| Ability signal: "used below 30% energy" | `HIDDEN_TRAIT_SYSTEM.md` "Combat Signals" | "Ended at or below 25%" | `GameConfig`; code | Replace both (C10) |
-| Dampening halves "after the 5th and again after the 10th" | `HIDDEN_TRAIT_SYSTEM.md` "Frequency Dampening" | Halves every further 5, no end | `CLAUDE.md` "Traits" | `CLAUDE.md`; fix the doc formula |
-| First evolution after 8-15 hours | `HIDDEN_TRAIT_SYSTEM.md` "Tuning"; `WORLD_DESIGN.md` "Size" | Within a 20-30 minute run | `SLICE_DESIGN.md` | Slice |
-| Three evolution shrines, one per sub-zone | `HIDDEN_TRAIT_SYSTEM.md` "Shrine Placement" | Two evolution shrines | `SLICE_DESIGN.md` | Slice |
-| Doctrine Shrine is "lore only" | `WORLD_DESIGN.md` "Shrine Placement Summary" | It "is an Evolution Shrine in dormant state" | `WORLD_DESIGN.md` "The Doctrine Shrine" | Slice (lore node) |
-| One evolution per element | `GDD.md` "MVP Scope" | Three per element | `SLICE_DESIGN.md` | Slice |
-| Death costs 15-25% currency | `COMBAT_SYSTEM.md` "Death and Respawn"; `GDD.md` §12; `AGENTS.md` | No currency | `SLICE_DESIGN.md` | Slice |
-| Wake at the last waystone | `SLICE_DESIGN.md` "Death" | Same stage, full health | `RunController` | Decide (C11) |
-| "12-stage path" | `CLAUDE.md`; `README.md` | 13 stages plus a summary | `SLICE_DESIGN.md` "Run structure" | Count from the table |
-| Wisps appear after resting at a waystone | `WORLD_DESIGN.md` "The Ember Fields" | Night is a fork choice | `SLICE_DESIGN.md` | Slice |
+| Statement A | Where | Statement B | Where | Should win | Status |
+| --- | --- | --- | --- | --- | --- |
+| `SLICE_DESIGN.md` is the source of truth | `CLAUDE.md` "Design documents" | `COMBAT_MODEL.md` "wins where the two differ" | `COMBAT_MODEL.md` header | The model, for combat, once approved; update `CLAUDE.md` | Resolved: `CLAUDE.md` now says the model also wins over `COMBAT_SYSTEM.md` |
+| No currency, XP or levels in the slice | `SLICE_DESIGN.md` "Node types"; `ROADMAP.md` "Not planned" | Levels 1-6 and XP per run | `COMBAT_MODEL.md` "Level and build" | Owner decides (C4) | Open: owner decides |
+| XP "Locked"; level count "to be defined in ARCHITECTURE.md" | `COMBAT_SYSTEM.md` "XP and Levelling" | Level curve defined | `COMBAT_MODEL.md` | The model | Resolved: note in `COMBAT_SYSTEM.md` |
+| One ability, key L, 50 energy | `SLICE_DESIGN.md` "Duel rules"; `GameConfig` | Three spells, 30-60 energy, keys 1-3 | `COMBAT_MODEL.md` "Spells" | The model | Resolved: `SLICE_DESIGN.md` already lists three spells; no doc still says one ability (`GameConfig` not touched) |
+| Base ability costs 40/50/60 by element | `COMBAT_SYSTEM.md` "Elemental Ability" | Flat 50 | `SLICE_DESIGN.md`; `GameConfig` | The model (per spell) | Resolved: note in `COMBAT_SYSTEM.md` |
+| Counter = swipe down within 0.3 s after a telegraph (locked) | `COMBAT_SYSTEM.md` "Counter", "Locked Decisions" | Parry = swipe toward the strike in the last 0.3 s | `SLICE_DESIGN.md`; `COMBAT_MODEL.md` | Slice and model | Resolved: note in `COMBAT_SYSTEM.md` (header, Counter, Locked Decisions) |
+| Dodge by swipe, block by swipe up, joystick | `COMBAT_SYSTEM.md` "Input Scheme" | Buttons for dodge and guard; swipes attack | `SLICE_DESIGN.md`; `COMBAT_MODEL.md` | Slice and model | Resolved: note in `COMBAT_SYSTEM.md` |
+| Ash Armour breaks on 3 hits in a row | `SLICE_DESIGN.md`; `COMBAT_SYSTEM.md` "Phase 1" | Only heavy and counters count (rec.) / only hits in openings (rec.) | `DECISIONS.md` #2 / `COMBAT_MODEL.md` Q5 | One answer, recorded in `DECISIONS.md` | Open: one answer needed in `DECISIONS.md` |
+| Boss phases at 65% and 30% | `COMBAT_SYSTEM.md` "Phase 1-3" | 60% and 30% | `EnemyDefinitions.json` | The JSON | Resolved: `COMBAT_SYSTEM.md` now says 60% |
+| "No damage sponge — phases by behaviour, not HP" | `COMBAT_SYSTEM.md` "Design Principles" | Phases at health thresholds | `SLICE_DESIGN.md` "The Emberlord" | Slice | Resolved: note in `COMBAT_SYSTEM.md` |
+| Unblockable only at 15% health ("Last Stand") | `COMBAT_SYSTEM.md` "Phase 3" | Meteor Plunge throughout phase 3 (from 30%) | `SLICE_DESIGN.md`; JSON | Slice | Resolved: note in `COMBAT_SYSTEM.md` |
+| Ash Wolf "guards nothing" | `COMBAT_SYSTEM.md` "Ash Wolf" | Every enemy guards | `SLICE_DESIGN.md`; `COMBAT_MODEL.md` "The loop" | Decide per creature (C7) | Open: decide per creature (C7) |
+| Stag: counter window 0.5 s, stun 2.5 s | `COMBAT_SYSTEM.md` "Ember Stag" | 0.3 s and 1.5 s for all | `SLICE_DESIGN.md`; `COMBAT_MODEL.md` | Decide per creature (C7) | Open: decide per creature (C7) |
+| Revenant has three-strike chains | `COMBAT_MODEL.md` creature table | Chain cap 2 at ratings 4-5 | `COMBAT_MODEL.md` rating table | Decide (C2) | Open: decide (C2) |
+| Perfect block "staggers enemy" | `COMBAT_SYSTEM.md` "Block" | Stun 1.5 s | `COMBAT_SYSTEM.md` "Hit States"; slice | Slice | Resolved: note in `COMBAT_SYSTEM.md` (Block) |
+| Water: "Dodge costs −10 energy instead of +5 (refunded, not charged)" | `COMBAT_SYSTEM.md` "Element × Combat" | +10 energy per dodge | `GameConfig` | Rewrite the doc line as "+10" | Resolved: `COMBAT_SYSTEM.md` line now says +10 |
+| Ability signal: "used below 30% energy" | `HIDDEN_TRAIT_SYSTEM.md` "Combat Signals" | "Ended at or below 25%" | `GameConfig`; code | Replace both (C10) | Open: replace both (C10) |
+| Dampening halves "after the 5th and again after the 10th" | `HIDDEN_TRAIT_SYSTEM.md` "Frequency Dampening" | Halves every further 5, no end | `CLAUDE.md` "Traits" | `CLAUDE.md`; fix the doc formula | Resolved: `HIDDEN_TRAIT_SYSTEM.md` formula rewritten to match `CLAUDE.md` |
+| First evolution after 8-15 hours | `HIDDEN_TRAIT_SYSTEM.md` "Tuning"; `WORLD_DESIGN.md` "Size" | Within a 20-30 minute run | `SLICE_DESIGN.md` | Slice | Resolved: notes in `HIDDEN_TRAIT_SYSTEM.md` and `WORLD_DESIGN.md` |
+| Three evolution shrines, one per sub-zone | `HIDDEN_TRAIT_SYSTEM.md` "Shrine Placement" | Two evolution shrines | `SLICE_DESIGN.md` | Slice | Resolved: note in `HIDDEN_TRAIT_SYSTEM.md` |
+| Doctrine Shrine is "lore only" | `WORLD_DESIGN.md` "Shrine Placement Summary" | It "is an Evolution Shrine in dormant state" | `WORLD_DESIGN.md` "The Doctrine Shrine" | Slice (lore node) | Resolved: `WORLD_DESIGN.md` Doctrine Shrine is a lore node only |
+| One evolution per element | `GDD.md` "MVP Scope" | Three per element | `SLICE_DESIGN.md` | Slice | Resolved: notes in `GDD.md` and `EVOLUTION_SYSTEM.md` |
+| Death costs 15-25% currency | `COMBAT_SYSTEM.md` "Death and Respawn"; `GDD.md` §12; `AGENTS.md` | No currency | `SLICE_DESIGN.md` | Slice | Resolved: notes in `COMBAT_SYSTEM.md`, `GDD.md`, `AGENTS.md` |
+| Wake at the last waystone | `SLICE_DESIGN.md` "Death" | Same stage, full health | `RunController` | Decide (C11) | Open: decide (C11) |
+| "12-stage path" | `CLAUDE.md`; `README.md` | 13 stages plus a summary | `SLICE_DESIGN.md` "Run structure" | Count from the table | Resolved: the table has 12 path stages (rows 2-13) between the awakening and the summary; `CLAUDE.md` and `README.md` now say so |
+| Wisps appear after resting at a waystone | `WORLD_DESIGN.md` "The Ember Fields" | Night is a fork choice | `SLICE_DESIGN.md` | Slice | Resolved: note in `WORLD_DESIGN.md` |
 
 ## 5. Dead sections to mark superseded or remove
 
@@ -302,6 +302,8 @@ It should also say plainly that it replaces `COMBAT_SYSTEM.md` and the "no XP or
 - **`AWAKENING_SYSTEM.md`**: "Awakening UX" step 1 (arriving at the site after a tutorial) and
   the village ceremony, plus the character-creation scope in `GDD.md` (gender, face, body): a
   first-person game never shows the body. Keep seeds, slots and rerolls.
+
+**Status, 2026-12-12.** Every file above now carries an inline "Superseded in the slice" note on the sections listed; no text was deleted. `AGENTS.md` has a pointer to `CLAUDE.md` at the top. The three files in `docs/` carry a "superseded copy" note; deleting them is left to the owner. In `COMBAT_SYSTEM.md` the sections "Energy System" (gains) and "Element × Combat Interactions" stay live. `EVOLUTION_SYSTEM.md`'s evolution sequence still needs a first-person rewrite, which is design work and not done.
 
 ## 6. The ten things to decide first
 

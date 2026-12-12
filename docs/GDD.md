@@ -3,6 +3,9 @@
 > **Status:** Draft  
 > **Last Updated:** 2026-06-01 (Session 2 — Narrative, Combat, Social, Save locked)
 > **Author:** Project Fenrir Team
+>
+> **Superseded copy.** This is an older copy of the file of the same name in the repository root, kept
+> only as history. Use the root file.
 
 ---
 

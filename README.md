@@ -24,7 +24,7 @@ the character permanently transforms into a form that reflects how they actually
 played. The build is a consequence of behaviour, not a selection.
 
 In the current design a run takes 20–30 minutes: a 12-stage path through the Ember
-Forest with forks, waystones, two shrines and a boss, fought as face-off duels in which
+Forest (with the awakening before it and a summary after) with forks, waystones, two shrines and a boss, fought as face-off duels in which
 the enemy fills the screen. Combat is defend, then punish: dodge, block or parry the
 enemy's strikes to earn an opening, then cut into it. Traits reset each run, and each of the four Common elements
 has three possible forms, so the next run can end differently. The art is silhouette and

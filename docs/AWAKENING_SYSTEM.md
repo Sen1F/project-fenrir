@@ -3,6 +3,9 @@
 > **Status:** Locked  
 > **Last Updated:** 2026-06-01  
 > **Depends on:** GDD.md §5 (Element System), §6 (Progression)
+>
+> **Superseded copy.** This is an older copy of the file of the same name in the repository root, kept
+> only as history. Use the root file.
 
 ---
 

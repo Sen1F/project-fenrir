@@ -1643,5 +1643,127 @@ namespace Fenrir.Tests.EditMode
             Assert.IsTrue(engine.Enemies[1].IsGuarding);
             Assert.AreEqual(Slash15, SlashFor(engine, SlashDirection.Left), 0.001f);
         }
+
+        // ── Review fixes ──────────────────────────────────────────────────────
+
+        private DuelEngine WithSpells(DuelSetup setup, params SpellEffect[][] spells)
+        {
+            for (int i = 0; i < spells.Length; i++)
+            {
+                SpellDefinition spell = Spell(1f, 1, spells[i]);
+                spell.Id = "test_" + i;
+                setup.Spells.Add(spell);
+            }
+            DuelEngine engine = Start(setup);
+            FillEnergy(engine);
+            return engine;
+        }
+
+        [Test]
+        public void StunThatReplacesAStagger_StillLeavesTheStaggerImmunity()
+        {
+            DuelEngine engine = WithSpells(Setup(Element.Water, Dummy()), new[] { Effect(SpellEffectType.Stun, seconds: 1.5f) });
+            Heavy(engine);
+            Assert.AreEqual(EnemyState.Staggered, engine.Front.State);
+            UntilFree(engine);
+            Assert.IsTrue(engine.CastSpell(0));
+            Assert.AreEqual(EnemyState.Stunned, engine.Front.State);
+
+            int guard = 0;
+            while (engine.Front.IsOpen && guard++ < 600) engine.Tick(Step);
+            Assert.AreEqual(EnemyState.Idle, engine.Front.State);
+            Assert.IsFalse(engine.Front.CanBeStaggered(engine.Time), "heavy, stun, heavy must not loop");
+        }
+
+        [Test]
+        public void Faultline_IsNotUsedUpByAStunOnAnEnemyThatIsAlreadyOpen()
+        {
+            DuelEngine engine = WithSpells(Setup(Element.Water, Dummy()),
+                new[] { Effect(SpellEffectType.ExtendOpening, 0.5f) }, new[] { Effect(SpellEffectType.Stun, seconds: 1.5f) });
+            Assert.IsTrue(engine.CastSpell(1));
+            UntilFree(engine);
+            Assert.IsTrue(engine.CastSpell(0));
+            UntilFree(engine);
+            Assert.IsTrue(engine.Front.IsOpen, "still stunned from the first cast");
+            Assert.IsTrue(engine.CastSpell(1));
+
+            Assert.IsTrue(engine.NextOpeningExtended);
+            Assert.AreEqual(1.5f, Last(DuelEventType.OpeningStarted).Amount, 0.001f, "the second stun is not lengthened");
+        }
+
+        [Test]
+        public void Faultline_IsNotUsedUpByABackEnemyOpening()
+        {
+            DuelEngine engine = WithSpells(Setup(Element.Water, Dummy(), Wolf(attack: 1f)),
+                new[] { Effect(SpellEffectType.ExtendOpening, 0.5f) });
+            Assert.AreEqual(0, engine.FrontIndex);
+            int wait = 0;
+            while ((engine.Enemies[1].IsOpen || !engine.CanAct) && wait++ < 4000) engine.Tick(Step);
+            Assert.IsTrue(engine.CastSpell(0));
+
+            engine.SetBlock(true);
+            int guard = 0;
+            while (!engine.Enemies[1].IsOpen && guard++ < 4000) engine.Tick(Step);
+            Assert.IsTrue(engine.Enemies[1].IsOpen, "the back wolf never opened");
+            Assert.IsTrue(engine.NextOpeningExtended, "kept for the front enemy");
+        }
+
+        [Test]
+        public void SpellStun_DoesNotStopABossWindup_ButItsDamageLands()
+        {
+            DuelEngine engine = WithSpells(Setup(Element.Water, SinglePhaseBoss(5000f, 1f, "HeavySlam")),
+                new[] { Effect(SpellEffectType.Stun, seconds: 1.5f), Effect(SpellEffectType.Damage, 1f) });
+            AdvanceToBeforeImpact(engine, 0.4f);
+            float before = engine.Front.Hp;
+            Assert.IsTrue(engine.CastSpell(0));
+
+            Assert.AreEqual(EnemyState.Telegraph, engine.Front.State);
+            Assert.IsFalse(Has(DuelEventType.EnemyStunned));
+            Assert.Less(engine.Front.Hp, before);
+        }
+
+        [Test]
+        public void SpellStun_StillStunsABossThatIsNotWindingUp()
+        {
+            DuelEngine engine = WithSpells(Setup(Element.Water, SinglePhaseBoss(5000f, 1f, "HeavySlam")),
+                new[] { Effect(SpellEffectType.Stun, seconds: 1.5f) });
+            int guard = 0;
+            while ((engine.Front.State != EnemyState.Idle || !engine.CanAct) && guard++ < 4000) engine.Tick(Step);
+            Assert.AreEqual(EnemyState.Idle, engine.Front.State);
+            Assert.IsTrue(engine.CastSpell(0));
+            Assert.AreEqual(EnemyState.Stunned, engine.Front.State);
+        }
+
+        [Test]
+        public void Reflect_DoesNotThrowBackAnUnblockableStrike_NorGetUsedUp()
+        {
+            DuelEngine engine = WithSpells(Setup(Element.Water, SinglePhaseBoss(5000f, 1f, "MeteorPlunge")),
+                new[] { Effect(SpellEffectType.Reflect, 2.3f, hits: 1) });
+            Assert.IsTrue(engine.CastSpell(0));
+            AdvanceUntil(engine, DuelEventType.StrikeHitPlayer);
+
+            Assert.IsFalse(Has(DuelEventType.StrikeReflected));
+            Assert.AreEqual(1, engine.ReflectHitsLeft);
+        }
+
+        [Test]
+        public void HealOverTime_RaisesPlayerHealed_AFewTimes_ForTheWholeAmount()
+        {
+            DuelSetup setup = Setup(Element.Water, Dummy());
+            setup.PlayerMaxHp = 100f;
+            setup.PlayerHp    = 50f;
+            DuelEngine engine = WithSpells(setup, new[] { Effect(SpellEffectType.Heal, 0.2f, seconds: 3f) });
+            Assert.IsTrue(engine.CastSpell(0));
+            Advance(engine, 3.5f);
+
+            List<DuelEvent> heals = _events.FindAll(e => e.Type == DuelEventType.PlayerHealed);
+            int expected = (int)Math.Round(0.2f / GameConfig.HealEventFraction);
+            Assert.GreaterOrEqual(heals.Count, expected - 1);
+            Assert.LessOrEqual(heals.Count, expected + 1, "a few pulses, not one per sub-step");
+            float total = 0f;
+            foreach (DuelEvent heal in heals) total += heal.Amount;
+            Assert.AreEqual(20f, total, 0.01f);
+            Assert.AreEqual(70f, engine.PlayerHp, 0.01f);
+        }
     }
 }

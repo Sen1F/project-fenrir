@@ -59,6 +59,7 @@ namespace Fenrir.Duel
         private float _empowerBonus;
         private float _healLeft;
         private float _healRate;
+        private float _healedSinceEvent;
         private float _openingBonus;
 
         private bool _dodgedThisFight;
@@ -312,7 +313,17 @@ namespace Fenrir.Duel
             {
                 float heal = Math.Min(_healLeft, _healRate * dt);
                 _healLeft -= heal;
+                float before = PlayerHp;
                 PlayerHp   = Math.Min(PlayerMaxHp, PlayerHp + heal);
+                _healedSinceEvent += PlayerHp - before;
+
+                // Batched so the screen gets a few pulses per heal, not one per sub-step.
+                bool finished = _healLeft <= 0f;
+                if (_healedSinceEvent >= GameConfig.HealEventFraction * PlayerMaxHp || (finished && _healedSinceEvent > 0f))
+                {
+                    Raise(new DuelEvent(DuelEventType.PlayerHealed, amount: _healedSinceEvent));
+                    _healedSinceEvent = 0f;
+                }
             }
             RefreshBlock();
         }
@@ -347,10 +358,6 @@ namespace Fenrir.Duel
                     break;
 
                 case EnemyState.Staggered:
-                    enemy.StaggerImmuneUntil = Time + GameConfig.StaggerImmunitySeconds;
-                    CloseOpening(index);
-                    break;
-
                 case EnemyState.Recover:
                 case EnemyState.Stunned:
                     CloseOpening(index);
@@ -448,7 +455,7 @@ namespace Fenrir.Duel
                 return;
             }
 
-            if (_reflectHits > 0)
+            if (_reflectHits > 0 && !strike.Unblockable)
             {
                 _reflectHits--;
                 float thrown = _reflectAmount * _slashDamage * ElementalMultiplier(_setup.PlayerElement, enemy.Definition.Element);
@@ -698,6 +705,8 @@ namespace Fenrir.Duel
                     break;
                 }
                 case SpellEffectType.Stun:
+                    // Only Stillness (Interrupt that affects bosses) may stop a boss's wind-up.
+                    if (enemy.Definition.IsBoss && enemy.State == EnemyState.Telegraph) break;
                     Stun(target, effect.Seconds);
                     break;
                 case SpellEffectType.Slow:
@@ -707,8 +716,13 @@ namespace Fenrir.Duel
                 case SpellEffectType.Heal:
                 {
                     float total = effect.Amount * PlayerMaxHp;
-                    if (effect.Seconds <= 0f) PlayerHp = Math.Min(PlayerMaxHp, PlayerHp + total);
-                    else { _healLeft = total; _healRate = total / effect.Seconds; }
+                    if (effect.Seconds <= 0f)
+                    {
+                        float before = PlayerHp;
+                        PlayerHp = Math.Min(PlayerMaxHp, PlayerHp + total);
+                        Raise(new DuelEvent(DuelEventType.PlayerHealed, amount: PlayerHp - before));
+                    }
+                    else { _healLeft = total; _healRate = total / effect.Seconds; _healedSinceEvent = 0f; }
                     break;
                 }
                 case SpellEffectType.Shield:
@@ -859,7 +873,8 @@ namespace Fenrir.Duel
         {
             DuelEnemy enemy = _enemies[index];
             bool wasOpen = enemy.IsOpen;
-            if (_openingBonus > 0f)
+            // Faultline lengthens the next opening the player can use: the front enemy opening up.
+            if (_openingBonus > 0f && index == FrontIndex && !wasOpen)
             {
                 seconds      *= 1f + _openingBonus;
                 _openingBonus = 0f;
@@ -885,8 +900,11 @@ namespace Fenrir.Duel
 
         private void Stagger(int index)
         {
-            if (!_enemies[index].CanBeStaggered(Time)) return;
+            DuelEnemy enemy = _enemies[index];
+            if (!enemy.CanBeStaggered(Time)) return;
             Open(index, EnemyState.Staggered, GameConfig.StaggerSeconds);
+            // Set at the start: a stun that replaces the stagger must not erase the immunity.
+            enemy.StaggerImmuneUntil = Time + enemy.StateTimer + GameConfig.StaggerImmunitySeconds;
             Raise(new DuelEvent(DuelEventType.EnemyStaggered, index));
         }
 

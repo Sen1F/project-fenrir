@@ -126,6 +126,8 @@ namespace Fenrir.Config
         /// <summary>MoveSpeed at which the gap above applies; faster enemies attack sooner (unscaled duels only).</summary>
         public const float EnemyReferenceMoveSpeed = 4.5f;
         /// <summary>After a stagger ends the enemy cannot be staggered again for this long (prevents stun-lock).</summary>
+        // A heal over time raises PlayerHealed each time this share of max health has been restored.
+        public const float HealEventFraction      = 0.05f;
         public const float StaggerImmunitySeconds = 2.5f;
         /// <summary>Delay added to each extra pack member's first attack so strikes do not stack.</summary>
         public const float PackAttackOffsetSeconds = 0.9f;

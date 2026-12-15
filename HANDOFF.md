@@ -51,6 +51,11 @@ without asking. The ones that block the most work:
    rewrite (design work, not started), and deleting the three superseded copies in `docs/` is the
    owner's call.
 
+5. Art trial (2026-12-15): Blender 4.5 LTS is installed, and `tools/art/blender/make_wolf.py`
+   builds the Ash Wolf as a rigged 3D model and renders its frames into
+   `tools/art/preview/blender_wolf/` (about a minute). The game still uses the drawn wolf.
+   Whether to polish and switch is `DECISIONS.md` item 15.
+
 ## Known and left alone
 
 - An ordinary spell cast can send the low-energy trait signal (it fires when 25% or less is left

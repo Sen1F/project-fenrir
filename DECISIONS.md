@@ -140,3 +140,18 @@ would not.
 - B: return to the last waystone at full health and replay the stages since, as the design text
   says.
 - C: keep what the code does now (same fight, full health).
+
+## 15. Blender for the creature art
+
+A free trial built the Ash Wolf as a rigged 3D model in Blender, from scripts, and rendered its
+ten fight frames in the game's existing mask format (`tools/art/blender/`, previews in
+`tools/art/preview/blender_wolf/`). Nothing in the game uses it yet. It wins on anatomy and
+consistency: the lunge is low and forward, every frame comes from one model, and new poses or
+angles cost seconds. At fight size it reads less boldly than the drawn wolf: the fur is busy,
+the ember seams are faint, and the stagger and side strikes look wrong.
+
+- **A (recommended):** one more pass, free: fewer and larger fur clumps, bigger and brighter
+  seams, fixed stagger and side strikes. Then compare again and decide whether to switch.
+- B: keep the drawn wolf and stop here.
+- C: buy a month of a paid generator for a better base model, keeping the Blender posing and
+  rendering.

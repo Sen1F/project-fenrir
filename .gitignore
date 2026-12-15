@@ -66,3 +66,5 @@ mono_crash.*.json
 **/Assets/_Recovery/
 **/Assets/_Recovery.meta
 **/ShaderGraphSettings 2.asset
+
+__pycache__/

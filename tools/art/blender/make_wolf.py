@@ -161,6 +161,12 @@ def load(path):
     return px.reshape(h, w, 4)[::-1].astype(np.float64)
 
 
+def trim(parts, value):
+    for ob in parts:
+        if ob.data.shape_keys and "trim" in ob.data.shape_keys.key_blocks:
+            ob.data.shape_keys.key_blocks["trim"].value = value
+
+
 def render_passes(sc, parts, mats, path):
     """Body pass then glow pass of whatever pose the rig is in."""
     bpy.context.view_layer.update()
@@ -247,10 +253,10 @@ def readability(raw_glow):
 
 
 def audit(states):
-    """Every frame at 300 px tall as black on white: does the outline alone read? The drawn wolf
-    is the second row, for reference."""
+    """Every frame at 300 px tall as black on white: does the outline alone read? Rows: the drawn
+    wolf, the previous Blender version kept in v2/, then the current one."""
     rows = []
-    for folder in (OUT, GAME_ART):
+    for folder in (GAME_ART, os.path.join(OUT, "v2"), OUT):
         cells = []
         for st in states:
             a = A.read_png(os.path.join(folder, f"{ID}{st}_body.png"))[..., 3]
@@ -336,6 +342,7 @@ def comparison():
 def turnaround(sc, rig, parts, mats, tmp):
     """The idle pose seen from five angles, to show the model is whole, not a front card."""
     wolf_poses.apply(rig, wolf_poses.POSES[""])
+    trim(parts, wolf_poses.POSES[""].get("trim", 0.0))
     cells = []
     cam = sc.camera
     home, lens = cam.matrix_world.copy(), cam.data.lens
@@ -375,6 +382,7 @@ def main(argv):
         for s in states:
             t = time.time()
             wolf_poses.apply(rig, wolf_poses.POSES[s])
+            trim(parts, wolf_poses.POSES[s].get("trim", 0.0))
             raw_b, raw_g = render_passes(sc, parts, mats, os.path.join(tmp, s or "idle"))
             pose = wolf_poses.POSES[s]
             write_state(s, *finish(raw_b, raw_g, pose.get("glow", 1.0), pose.get("maw", 1.0)))

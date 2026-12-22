@@ -256,7 +256,8 @@ def _blade(bm, root, d, wv, length, width, bend, sides=6):
 
 
 def clump_specs(seed=5):
-    """Where the coat gathers into clumps: (point near the surface, flow, length, width).
+    """Where the coat gathers into clumps: (point near the surface, flow, length, width, trim).
+    `trim` is how far the clump shrinks in poses that need the head and legs clear of the coat.
 
     Placed by hand region by region, so the outline carries a few bold points rather than noise:
     a collar ruff, cheek tufts, a chest bib, hackles, elbow and thigh feathering, the tail brush."""
@@ -271,21 +272,21 @@ def clump_specs(seed=5):
             for th in thetas:
                 t = math.radians(th + rnd.uniform(-6, 6))
                 out.append(((s * math.cos(t) * 0.22, y, 0.645 + math.sin(t) * 0.2),
-                            (s * math.cos(t) * 0.5, 0.9, math.sin(t) * 0.35 - 0.2), j(ln), j(w)))
+                            (s * math.cos(t) * 0.5, 0.9, math.sin(t) * 0.35 - 0.2), j(ln), j(w), 0.6))
         for z in (0.60, 0.635, 0.668):
-            out.append(((s * 0.14, -0.52, z), (s, 0.4, -0.25), j(0.058), j(0.032)))
+            out.append(((s * 0.14, -0.52, z), (s, 0.4, -0.25), j(0.058), j(0.032), 0.35))
         for z in (0.40, 0.46):
-            out.append(((s * 0.21, -0.12, z), (s * 0.4, 0.7, -0.7), j(0.055), j(0.03)))
+            out.append(((s * 0.21, -0.12, z), (s * 0.4, 0.7, -0.7), j(0.055), j(0.03), 0.7))
         for y in (0.38, 0.46):
             for z in (0.44, 0.53):
-                out.append(((s * 0.19, y, z), (s * 0.4, 0.8, -0.6), j(0.06), j(0.036)))
+                out.append(((s * 0.19, y, z), (s * 0.4, 0.8, -0.6), j(0.06), j(0.036), 0.0))
         for k, y in enumerate((0.0, 0.09, 0.18, 0.27)):
-            out.append(((s * 0.035, y, 0.9), (s * 0.3, 0.8, 0.8), j(0.06 - k * 0.006), j(0.04)))
+            out.append(((s * 0.035, y, 0.9), (s * 0.3, 0.8, 0.8), j(0.06 - k * 0.006), j(0.04), 0.5))
         for y in (0.0, 0.1, 0.2, 0.3):
-            out.append(((s * 0.04, y, 0.38), (0, 0.3, -1), j(0.05), j(0.032)))
+            out.append(((s * 0.04, y, 0.38), (0, 0.3, -1), j(0.05), j(0.032), 0.0))
     for x, z, ln in ((-0.07, 0.49, 0.085), (-0.035, 0.48, 0.1), (0, 0.47, 0.11), (0.035, 0.48, 0.1),
                      (0.07, 0.49, 0.085), (-0.05, 0.42, 0.08), (0, 0.41, 0.09), (0.05, 0.42, 0.08)):
-        out.append(((x, -0.36, z), (x * 2, -0.35, -1), j(ln, 0.08), j(0.046)))
+        out.append(((x, -0.36, z), (x * 2, -0.35, -1), j(ln, 0.08), j(0.046), 0.6))
     tail = [V((0, 0.44, 0.62)), V((0, 0.62, 0.50)), V((0, 0.70, 0.30))]
     for k in range(5):
         t = 0.25 + k * 0.4
@@ -296,18 +297,18 @@ def clump_specs(seed=5):
             r = math.radians(ang + k * 30)
             radial = V((math.cos(r), 0, math.sin(r)))
             radial = (radial - along * radial.dot(along)).normalized()
-            out.append((tuple(c + radial * 0.12), tuple(along * 0.8 + radial * 0.6), j(0.08), j(0.045)))
+            out.append((tuple(c + radial * 0.12), tuple(along * 0.8 + radial * 0.6), j(0.08), j(0.045), 0.0))
     return out
 
 
 def add_fur(bm_src, bm_dst, seed=5):
     """Grow each clump as a main blade with two shorter flanking points. Returns, per vertex
-    created, the root point whose skin weights it should take."""
+    created, the root point whose skin weights it should take and the clump's trim factor."""
     from mathutils.bvhtree import BVHTree
     bvh = BVHTree.FromBMesh(bm_src)
     rnd = random.Random(seed + 1)
-    roots = []
-    for guess, flow, length, width in clump_specs(seed):
+    roots, trims = [], []
+    for guess, flow, length, width, trim in clump_specs(seed):
         p, n, *_ = bvh.find_nearest(V(guess))
         flow = V(flow).normalized()
         d = (n * 0.3 + flow).normalized()  # mostly along the coat, lifted a little off it
@@ -321,7 +322,8 @@ def add_fur(bm_src, bm_dst, seed=5):
             verts = _blade(bm_dst, root + off, dk, wv, length * f, width * (0.9 if k == 0 else 0.6),
                            flow * 0.35)
             roots += [p.copy()] * len(verts)
-    return roots
+            trims += [trim] * len(verts)
+    return roots, trims
 
 
 # ------------------------------------------------------------------------------------- embers
@@ -496,7 +498,7 @@ def build(seed=5):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.faces.ensure_lookup_table()
     fur_bm = bmesh.new()
-    roots = add_fur(bm, fur_bm, seed=seed)
+    roots, trims = add_fur(bm, fur_bm, seed=seed)
     claws(fur_bm)
     ember_bm = bmesh.new()
     ember_roots = add_cracks(bm, ember_bm)
@@ -505,6 +507,13 @@ def build(seed=5):
     # Fur and claws: kept apart so separation lines ignore them; clumps follow their root point.
     fur = _part("WolfFur", fur_bm, rig, "depth_fur", "holdout")
     _skin(fur, bones, roots)
+    # "trim" shape key: each clump drawn back towards its root by its trim factor, so the ruff can
+    # be cut back in the attack frames without a second coat.
+    fur.shape_key_add(name="Basis")
+    key = fur.shape_key_add(name="trim")
+    for i, v in enumerate(fur.data.vertices):
+        if i < len(roots):
+            key.data[i].co = roots[i] + (v.co - roots[i]) * (1 - trims[i])
     # Ember seams: glow only, riding the skin beneath them.
     embers = _part("WolfEmbers", ember_bm, rig, None, "ember")
     _skin(embers, bones, ember_roots)

@@ -32,19 +32,22 @@ def _with(base, **over):
     return out
 
 
+# Wind-ups and strikes keep the head and ears up out of a trimmed ruff, and the forelegs set wide of
+# the chest, so the outline reads as a wolf with no glow at all.
 CROUCH = _with(STANCE, root={"loc": (0, 0.06, -0.13), "rot": (9, 0, 0)},
-               bones={"neck": (20, 0, 0), "head": (-26, 0, 0), "jaw": (20, 0, 0),
-                      "ear.L": (-28, 14, 0)},
-               ik={"ik_fore.L": (0.08, 0, 0), "ik_hind.L": (0.05, 0, 0)}, glow="hot")
+               bones={"neck": (0, 0, 0), "head": (-14, 0, 0), "jaw": (20, 0, 0),
+                      "ear.L": (-6, 12, 0)},
+               ik={"ik_fore.L": (0.13, 0, 0), "ik_hind.L": (0.05, 0, 0)}, glow="hot", trim=0.6)
 
 LUNGE = {
     "root": {"loc": (0, -0.78, -0.12), "rot": (-4, 0, 0)},
-    "bones": {"neck": (-4, 0, 0), "head": (-16, 0, 0), "jaw": (44, 0, 0),
-              "ear.L": (-50, 18, 0), "paw.L": (-75, 0, 0), "tail1": (30, 0, 0), "tail2": (20, 0, 0),
+    "bones": {"neck": (-38, 0, 0), "head": (10, 0, 0), "jaw": (44, 0, 0),
+              "ear.L": (-10, 14, 0), "paw.L": (-75, 0, 0), "tail1": (30, 0, 0), "tail2": (20, 0, 0),
               "back": (-6, 0, 0)},
-    "ik": {"ik_fore.L": (0.06, -1.02, 0.22), "ik_hind.L": (0.03, -0.30, 0)},
+    "ik": {"ik_fore.L": (0.16, -1.0, 0.26), "ik_hind.L": (0.03, -0.30, 0)},
     "glow": 1.0,
     "maw": 1.35,
+    "trim": 0.7,
 }
 
 POSES = {
@@ -53,17 +56,16 @@ POSES = {
     # Coiled towards the side the strike will come from: weight shifted and leaning that way,
     # the head counter-turned so the eyes stay on the player.
     "_windup_left": _with(CROUCH, root={"loc": (-0.13, 0.05, -0.12), "rot": (8, -7, -7)},
-                          bones={"neck": (18, 0, 2), "head": (-24, -4, 9), "jaw": (20, 0, 0),
-                                 "ear.L": (-28, 14, 0)},
-                          ik={"ik_fore.L": (-0.02, 0, 0), "ik_fore.R": (-0.10, 0.02, 0)}),
+                          bones={"neck": (0, 0, 2), "head": (-14, -4, 9), "jaw": (20, 0, 0),
+                                 "ear.L": (-6, 12, 0)},
+                          ik={"ik_fore.L": (0.06, 0, 0), "ik_fore.R": (-0.17, 0.02, 0)}),
     "_windup_right": None,  # mirrored from left
     "_strike_center": LUNGE,
-    # Lunging in from the viewer's left, body angled across towards the centre.
     # Lunging low from the viewer's left: body angled in towards the centre, both forepaws ahead
     # of the head, the muzzle counter-turned onto the player.
-    "_strike_left": _with(LUNGE, root={"loc": (-0.16, -0.66, -0.16), "rot": (-4, -5, 12)},
-                          bones={"neck": (-4, 0, -4), "head": (-16, -6, -6)},
-                          ik={"ik_fore.L": (-0.04, -1.04, 0.24), "ik_fore.R": (-0.18, -0.98, 0.20),
+    "_strike_left": _with(LUNGE, root={"loc": (-0.12, -0.66, -0.16), "rot": (-4, -5, 12)},
+                          bones={"neck": (-38, 0, -4), "head": (10, -6, -6)},
+                          ik={"ik_fore.L": (0.08, -1.04, 0.26), "ik_fore.R": (-0.20, -0.98, 0.22),
                               "ik_hind.L": (-0.08, -0.28, 0), "ik_hind.R": (-0.18, -0.28, 0)}),
     "_strike_right": None,
     # Landed and open: head low, jaws slack, weight sunk forward.
@@ -74,9 +76,10 @@ POSES = {
     # Hurt: knocked back and leaning onto one foreleg, the other lifted, head snapped up and away.
     # The chest stays level so it reels rather than rears.
     "_stagger": _with(STANCE, root={"loc": (0.07, 0.10, -0.05), "rot": (2, 9, -10)},
-                      bones={"neck": (6, 0, -10), "head": (-16, 14, -7), "jaw": (14, 0, 0),
-                             "ear.L": (-45, 16, 0), "tail1": (-10, 0, 0)},
-                      ik={"ik_fore.L": (0.06, 0.02, 0), "ik_fore.R": (0.04, -0.02, 0.15)}, glow=0.45),
+                      bones={"neck": (6, 0, -22), "head": (-12, 14, -20), "jaw": (14, 0, 0),
+                             "ear.L": (-30, 20, 0), "tail1": (-10, 0, 0)},
+                      ik={"ik_fore.L": (0.06, 0.02, 0), "ik_fore.R": (0.04, -0.02, 0.15)}, glow=0.45,
+                      trim=0.5),
 }
 
 

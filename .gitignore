@@ -68,3 +68,5 @@ mono_crash.*.json
 **/ShaderGraphSettings 2.asset
 
 __pycache__/
+art-exchange/astra/to-chatgpt/
+art-exchange/astra/from-chatgpt/

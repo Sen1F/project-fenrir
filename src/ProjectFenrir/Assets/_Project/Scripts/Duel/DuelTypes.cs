@@ -145,6 +145,11 @@ namespace Fenrir.Duel
         /// <summary>Strikes in the chain under way, and the index of the current one.</summary>
         public int        ChainLength     { get; internal set; }
         public int        StrikeIndex     { get; internal set; }
+        /// <summary>
+        /// Id of the attack winding up or striking (an <see cref="AttackLibrary"/> id, the pattern's
+        /// name); empty once the chain ends, is interrupted or the enemy is opened.
+        /// </summary>
+        public string     CurrentAttackId => State == EnemyState.Telegraph && Pattern != null ? Pattern.Name : "";
 
         internal float StateTimer;
         internal float TelegraphLength;

@@ -73,6 +73,12 @@ build matchup in `COMBAT_MODEL.md` only works if the player fights as their new 
   fought evolved.
 - B: keep the shrines where they are and treat the form as the reward shown at the end.
 
+**Simulated 2026-12-22** (6,400 bot runs, branch `chore/decision-sims`): with today's draft
+thresholds almost nobody qualifies by stage 6 (6% of runs), so fights fought evolved only rise
+from 5% to 7%. Removing the shrine after the boss raises unevolved runs from 52% to 74% and makes
+Bedrock and Mirror Surface unreachable. **Revised recommendation:** decide this together with
+the thresholds (items 3 and 4); moving the shrine pays off only once forms are reachable earlier.
+
 ## 9. A quiet path meets a harder boss
 
 Raised by the design review (C4). XP comes mostly from kills, so a player who spares, reads and
@@ -84,6 +90,11 @@ the mercy and exploration forms come from, and the levelling rule already locked
   progress along the path and never punishes a peaceful choice. Difficulty then varies by build
   matchup and by skill, not by how many fights were taken.
 - B: keep kill-weighted XP, so avoiding fights has a price at the boss.
+
+**Simulated 2026-12-22:** option A holds up. The quiet path now meets the boss at level 6,
+like the fighting path (was 5); quiet-path boss deaths fall from 2.45 to 2.11 per run, and to
+0.75 with item 12. The fighting path does not change. It also stops two Fire bots giving up on
+the three-wolf pack. Recommendation unchanged: A.
 
 ## 10. What every form does in combat
 
@@ -117,6 +128,13 @@ always becomes Verdant Growth, so that path always ends this way.
   and no form walks into a near-certain loss it was never warned about.
 - B: keep it. Some forms are simply bad against this boss, and finding out is part of the game.
 - Also depends on decision 9: equal XP per stage removes the extra step the quiet path adds.
+
+**Simulated 2026-12-22:** option A as written backfires. Cutting the strength term from −2 to −1
+makes the Emberlord harder for forms strong against it (Phoenix Flame: rating 7 → 8, boss deaths
+1.8 → 5.6 per run). Alone, A moves Verdant Growth and Galeform only from 10 to 9. **Revised
+recommendation:** against a boss the weakness counts +1 instead of +3 and the strength stays at
+−2, together with item 9. Then every form meets the boss at rating 6 to 8, and all three items
+together cut boss deaths from 3.2 to 1.0 per run and give-ups from 12% to 1%.
 
 ## 13. Runs are short
 

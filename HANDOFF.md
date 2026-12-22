@@ -22,10 +22,12 @@ waits for the owner's yes, and has been asked once without an answer.
 Everything in `DECISIONS.md`. Design choices, numbers and UX are his to make; code bugs are fixed
 without asking. The ones that block the most work:
 
-- Item 8, shrine placement: evolving comes too late to fight as the new form, so build matchup
-  barely matters until this moves.
+- Items 9 and 12, simulated 2026-12-22 (branch `chore/decision-sims`, evidence only, not to be
+  merged): equal XP per stage plus a softer boss weakness (+1, strength kept at −2) put every
+  form at rating 6 to 8 against the boss. Item 12's text in `DECISIONS.md` is revised.
+- Item 8, shrine placement: simulation shows moving the shrine does nothing with today's
+  thresholds, so it now goes with items 3 and 4.
 - Item 10, forms in combat: approve or change the proposal table, then it can be built.
-- Items 9 and 12: XP on a quiet path, and a boss that rates 10 against a weak form.
 - Item 3, when combat feeds the hidden traits; the twelve evolution thresholds (item 4) are
   re-sized from the simulator only after that.
 - Item 14, what death does: the code retries the fight at full health; the design says wake at

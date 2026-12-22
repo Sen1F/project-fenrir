@@ -161,15 +161,14 @@ would not.
 
 ## 15. Blender for the creature art
 
-A free trial built the Ash Wolf as a rigged 3D model in Blender, from scripts, and rendered its
-ten fight frames in the game's existing mask format (`tools/art/blender/`, previews in
-`tools/art/preview/blender_wolf/`). Nothing in the game uses it yet. It wins on anatomy and
-consistency: the lunge is low and forward, every frame comes from one model, and new poses or
-angles cost seconds. At fight size it reads less boldly than the drawn wolf: the fur is busy,
-the ember seams are faint, and the stagger and side strikes look wrong.
+A scripted Blender pipeline now builds the Ash Wolf as a rigged 3D model and renders its ten
+fight frames in the game's mask format (`tools/art/blender/`, previews in
+`tools/art/preview/blender_wolf/`). After four passes (2026-12-22), version 4 beats the drawn wolf
+in colour at fight size: a low lunging bite with a fanged maw in three-quarter view, better
+anatomy, depth and seams. In pure silhouette the drawn strikes are still slightly cleaner. The
+game still uses the drawn wolf.
 
-- **A (recommended):** one more pass, free: fewer and larger fur clumps, bigger and brighter
-  seams, fixed stagger and side strikes. Then compare again and decide whether to switch.
-- B: keep the drawn wolf and stop here.
-- C: buy a month of a paid generator for a better base model, keeping the Blender posing and
-  rendering.
+- **A (recommended):** switch the game to the v4 wolf, then build the other five creatures the
+  same way, one at a time, each compared with its drawn version before it replaces it.
+- B: switch the wolf only.
+- C: keep the drawn art.

@@ -1300,6 +1300,86 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(GameConfig.PlayerMaxHp, engine.PlayerHp, 0.001f);
         }
 
+        // ── Attack id ─────────────────────────────────────────────────────────
+
+        /// <summary>Records the striking enemy's attack id at every event of the given type.</summary>
+        private static List<string> AttackIdsAt(DuelEngine engine, DuelEventType type)
+        {
+            var ids = new List<string>();
+            engine.OnEvent += e => { if (e.Type == type) ids.Add(engine.Enemies[e.Enemy].CurrentAttackId); };
+            return ids;
+        }
+
+        private static void AssertIds(List<string> actual, params string[] expected)
+            => Assert.AreEqual(string.Join(",", expected), string.Join(",", actual));
+
+        [Test]
+        public void AttackId_IsSetThroughWindupAndStrike_AndClearedAfterTheChain()
+        {
+            DuelEngine engine = Engine(Element.Water, Wolf(80f, 12f, AttackLibrary.Lunge));
+            List<string> atStrike = AttackIdsAt(engine, DuelEventType.StrikeHitPlayer);
+            Assert.AreEqual("", engine.Front.CurrentAttackId, "guarding between chains");
+
+            AdvanceToBeforeImpact(engine, 0.2f);
+            Assert.AreEqual(AttackLibrary.Lunge, engine.Front.CurrentAttackId, "winding up");
+
+            AdvanceUntil(engine, DuelEventType.OpeningStarted);
+            AssertIds(atStrike, AttackLibrary.Lunge);
+            Assert.AreEqual(EnemyState.Recover, engine.Front.State);
+            Assert.AreEqual("", engine.Front.CurrentAttackId, "cleared once the chain ends");
+        }
+
+        [Test]
+        public void AttackId_HoldsForEveryStrikeOfAChain()
+        {
+            DuelEngine engine = Engine(Element.Water, Wolf(80f, 1f, AttackLibrary.SlowCombo));
+            List<string> atStrike = AttackIdsAt(engine, DuelEventType.StrikeHitPlayer);
+            AdvanceUntil(engine, DuelEventType.OpeningStarted);
+
+            AssertIds(atStrike, AttackLibrary.SlowCombo, AttackLibrary.SlowCombo);
+        }
+
+        [Test]
+        public void AttackId_NamesTheUnblockablePlunge_SoTheScreenNeedNotInferIt()
+        {
+            var setup = Setup(Element.Water, SinglePhaseBoss(1200f, 35f, AttackLibrary.MeteorPlunge));
+            setup.PlayerHp = 100f;
+            DuelEngine engine = Start(setup);
+            List<string> atStrike = AttackIdsAt(engine, DuelEventType.StrikeHitPlayer);
+
+            AdvanceToBeforeImpact(engine, 0.2f);
+            Assert.AreEqual(AttackLibrary.MeteorPlunge, engine.Front.CurrentAttackId);
+            Assert.IsTrue(engine.Front.CurrentStrike.Unblockable);
+
+            AdvanceUntil(engine, DuelEventType.StrikeHitPlayer);
+            AssertIds(atStrike, AttackLibrary.MeteorPlunge);
+        }
+
+        [Test]
+        public void AttackId_ClearsWhenTheWindupIsInterrupted()
+        {
+            DuelEngine engine = WithSpell(Effect(SpellEffectType.Interrupt));
+            AdvanceToBeforeImpact(engine, 0.4f);
+            Assert.AreEqual(AttackLibrary.Lunge, engine.Front.CurrentAttackId);
+
+            Assert.IsTrue(engine.CastSpell(0));
+            Assert.AreEqual("", engine.Front.CurrentAttackId);
+        }
+
+        [Test]
+        public void AttackId_IsSetWhenTheStrikeIsParried_AndClearedByTheStun()
+        {
+            DuelEngine engine = Engine(Element.Water, Wolf(80f, 12f, AttackLibrary.Lunge));
+            List<string> atParry = AttackIdsAt(engine, DuelEventType.StrikeParried);
+            AdvanceToBeforeImpact(engine, 0.15f);
+            engine.Slash(SlashDirection.Up);
+            AdvanceUntil(engine, DuelEventType.StrikeParried);
+
+            AssertIds(atParry, AttackLibrary.Lunge);
+            Assert.AreEqual(EnemyState.Stunned, engine.Front.State);
+            Assert.AreEqual("", engine.Front.CurrentAttackId);
+        }
+
         // ── Boss ──────────────────────────────────────────────────────────────
 
         [Test]

@@ -207,103 +207,183 @@ def ear_mesh(side):
     return bm
 
 
+# Readability at phone size: a feature the player must read (fang, claw, eye, seam) is at least
+# about 0.022 m across, roughly 20 px in the 1024 frame at fight distance; anything that would come
+# out under about 10 px (incisors, fine teeth) is left out rather than drawn as noise.
+
 def teeth_mesh(bm_upper, bm_jaw):
-    """Fangs and incisors: dark against the maw glow."""
+    """Fangs and a few big cheek teeth: dark against the maw glow."""
     for s in (1, -1):
-        _cone(bm_upper, V((0.024 * s, -0.708, 0.592)), V((0.1 * s, -0.25, -1)), 0.05, 0.009, sides=6)
-        _cone(bm_jaw, V((0.021 * s, -0.69, 0.552)), V((0.05 * s, -0.2, 1)), 0.035, 0.007, sides=6)
-        for x in (0.006, 0.014):
-            _cone(bm_upper, V((x * s, -0.722, 0.590)), V((0, -0.1, -1)), 0.016, 0.0045, sides=5)
-            _cone(bm_jaw, V((x * s, -0.712, 0.560)), V((0, -0.1, 1)), 0.014, 0.004, sides=5)
+        _cone(bm_upper, V((0.025 * s, -0.708, 0.592)), V((0.1 * s, -0.25, -1)), 0.062, 0.013, sides=6)
+        _cone(bm_jaw, V((0.022 * s, -0.69, 0.552)), V((0.05 * s, -0.2, 1)), 0.046, 0.011, sides=6)
+        # Cheek teeth along the jaw edges: they make the open maw jagged instead of a clean slot.
+        for k, y in enumerate((-0.668, -0.625)):
+            x = 0.036 + k * 0.009
+            _cone(bm_upper, V((x * s, y, 0.588 + k * 0.004)), V((0.15 * s, 0, -1)), 0.042 - k * 0.006, 0.011,
+                  sides=5)
+            _cone(bm_jaw, V((x * s, y + 0.01, 0.57 + k * 0.004)), V((0.15 * s, 0, 1)), 0.036 - k * 0.005,
+                  0.011, sides=5)
 
 
 def claws(bm):
     for s in (1, -1):
-        for dx in (-0.024, -0.008, 0.008, 0.024):
-            base = V(((0.16 + dx) * s, -0.292 + abs(dx) * 0.4, 0.026))
-            _cone(bm, base, V((dx * 2 * s, -1, -0.45)), 0.045, 0.008, sides=5, bend=V((0, 0, -0.7)))
+        for dx in (-0.027, -0.009, 0.009, 0.027):
+            base = V(((0.16 + dx) * s, -0.292 + abs(dx) * 0.4, 0.028))
+            _cone(bm, base, V((dx * 2 * s, -1, -0.45)), 0.056, 0.012, sides=5, bend=V((0, 0, -0.7)))
 
 
 # --------------------------------------------------------------------------------------- fur
 
-def fur_field(p):
-    """(weight, flow direction, length) of the coat at rest position p."""
-    x, y, z = p
-    ax = abs(x)
-    w, flow, ln = 0.0, V((0, 0.6, -0.3)), 0.04
-    # Ruff: a collar round the sides and underside of the neck, sweeping out and back.
-    if -0.46 < y < -0.18 and 0.50 < z < 0.72 and ax > 0.05:
-        w = 1.0
-        flow = V((math.copysign(0.7, x), 0.6, -0.1))
-        ln = 0.065
-    # Short hackles along the withers and back, standing up.
-    if -0.2 < y < 0.3 and z > 0.70:
-        w = max(w, 0.35)
-        flow = V((math.copysign(0.25, x), 0.5, 1.0))
-        ln = 0.04
-    # Chest ruff hangs down between the forelegs.
-    if y < -0.18 and z < 0.60 and ax < 0.10:
-        w = 1.0
-        flow = V((0, -0.25, -1))
-        ln = 0.075
-    # Cheek ruff sweeps out and back below the ears.
-    if -0.58 < y < -0.47 and 0.58 < z < 0.67 and ax > 0.07:
-        w = 0.8
-        flow = V((math.copysign(1, x), 0.5, -0.2))
-        ln = 0.05
-    # Elbow feathering and britches at the back of the thighs.
-    if 0.38 < z < 0.52 and ax > 0.12 and -0.25 < y < -0.05:
-        w = max(w, 0.5)
-        flow = V((math.copysign(0.3, x), 0.6, -0.8))
-        ln = 0.04
-    if y > 0.30 and 0.36 < z < 0.62 and ax > 0.08:
-        w = max(w, 0.6)
-        flow = V((math.copysign(0.4, x), 0.7, -0.6))
-        ln = 0.05
-    # Belly fringe and the brush of the tail.
-    if -0.1 < y < 0.35 and z < 0.48:
-        w = max(w, 0.5)
-        flow = V((0, 0.2, -1))
-        ln = 0.04
-    if y > 0.46:
-        w = 1.0
-        flow = V((math.copysign(0.6, x) if ax > 0.01 else 0.0, 0.5, -0.5))
-        ln = 0.06
-    # Keep the head (bar the cheeks), shoulders' ember seams, lower legs and paws clean.
-    if (y < -0.44 and not (ax > 0.07 and z < 0.67)) or z < 0.30:
-        w = 0.0
-    if crack_zone(p) > 0 and ax > 0.12 and z > 0.5:
-        w *= 0.3
-    return w, flow.normalized(), ln
+def _blade(bm, root, d, wv, length, width, bend, sides=6):
+    """Flat, curved leaf of fur: wide at the root, pointed at the tip."""
+    tv = d.cross(wv).normalized()
+    verts, rings = [], []
+    for t, k in ((0.0, 1.0), (0.35, 0.85), (0.7, 0.5)):
+        c = root + d * length * t + bend * length * t * t
+        ring = [bm.verts.new(c + (wv * math.cos(a) * width * 0.5 + tv * math.sin(a) * width * 0.16) * k)
+                for a in (2 * math.pi * q / sides for q in range(sides))]
+        rings.append(ring)
+        verts += ring
+    tip = bm.verts.new(root + d * length + bend * length)
+    verts.append(tip)
+    for r0, r1 in zip(rings, rings[1:]):
+        for q in range(sides):
+            bm.faces.new((r0[q], r0[(q + 1) % sides], r1[(q + 1) % sides], r1[q]))
+    for q in range(sides):
+        bm.faces.new((rings[-1][q], rings[-1][(q + 1) % sides], tip))
+    bm.faces.new(list(reversed(rings[0])))
+    return verts
 
 
-def add_fur(bm_src, bm_dst, seed=5, count=900):
-    """Scatter curved tufts over the body surface following the coat flow."""
+def clump_specs(seed=5):
+    """Where the coat gathers into clumps: (point near the surface, flow, length, width).
+
+    Placed by hand region by region, so the outline carries a few bold points rather than noise:
+    a collar ruff, cheek tufts, a chest bib, hackles, elbow and thigh feathering, the tail brush."""
     rnd = random.Random(seed)
-    faces = [f for f in bm_src.faces]
-    areas = []
-    total = 0.0
-    for f in faces:
-        c = f.calc_center_median()
-        w = fur_field(c)[0]
-        total += f.calc_area() * w
-        areas.append(total)
+    j = lambda v, k=0.12: v * rnd.uniform(1 - k, 1 + k)
+    out = []
+    for s in (1, -1):
+        # Kept below the ears (no clumps over the top of the neck) so the head keeps its outline.
+        for y, thetas, ln, w in ((-0.40, (-40, -15, 10, 34), 0.065, 0.042),
+                                 (-0.33, (-55, -28, 0, 24, 46), 0.085, 0.05),
+                                 (-0.25, (-30, 0, 28, 52), 0.075, 0.048)):
+            for th in thetas:
+                t = math.radians(th + rnd.uniform(-6, 6))
+                out.append(((s * math.cos(t) * 0.22, y, 0.645 + math.sin(t) * 0.2),
+                            (s * math.cos(t) * 0.5, 0.9, math.sin(t) * 0.35 - 0.2), j(ln), j(w)))
+        for z in (0.60, 0.635, 0.668):
+            out.append(((s * 0.14, -0.52, z), (s, 0.4, -0.25), j(0.058), j(0.032)))
+        for z in (0.40, 0.46):
+            out.append(((s * 0.21, -0.12, z), (s * 0.4, 0.7, -0.7), j(0.055), j(0.03)))
+        for y in (0.38, 0.46):
+            for z in (0.44, 0.53):
+                out.append(((s * 0.19, y, z), (s * 0.4, 0.8, -0.6), j(0.06), j(0.036)))
+        for k, y in enumerate((0.0, 0.09, 0.18, 0.27)):
+            out.append(((s * 0.035, y, 0.9), (s * 0.3, 0.8, 0.8), j(0.06 - k * 0.006), j(0.04)))
+        for y in (0.0, 0.1, 0.2, 0.3):
+            out.append(((s * 0.04, y, 0.38), (0, 0.3, -1), j(0.05), j(0.032)))
+    for x, z, ln in ((-0.07, 0.49, 0.085), (-0.035, 0.48, 0.1), (0, 0.47, 0.11), (0.035, 0.48, 0.1),
+                     (0.07, 0.49, 0.085), (-0.05, 0.42, 0.08), (0, 0.41, 0.09), (0.05, 0.42, 0.08)):
+        out.append(((x, -0.36, z), (x * 2, -0.35, -1), j(ln, 0.08), j(0.046)))
+    tail = [V((0, 0.44, 0.62)), V((0, 0.62, 0.50)), V((0, 0.70, 0.30))]
+    for k in range(5):
+        t = 0.25 + k * 0.4
+        a, b = (tail[0], tail[1]) if t < 1 else (tail[1], tail[2])
+        c = a.lerp(b, t if t < 1 else t - 1)
+        along = (b - a).normalized()
+        for ang in (0, 90, 180, 270):
+            r = math.radians(ang + k * 30)
+            radial = V((math.cos(r), 0, math.sin(r)))
+            radial = (radial - along * radial.dot(along)).normalized()
+            out.append((tuple(c + radial * 0.12), tuple(along * 0.8 + radial * 0.6), j(0.08), j(0.045)))
+    return out
+
+
+def add_fur(bm_src, bm_dst, seed=5):
+    """Grow each clump as a main blade with two shorter flanking points. Returns, per vertex
+    created, the root point whose skin weights it should take."""
+    from mathutils.bvhtree import BVHTree
+    bvh = BVHTree.FromBMesh(bm_src)
+    rnd = random.Random(seed + 1)
     roots = []
-    for _ in range(count):
-        f = faces[min(bisect.bisect(areas, rnd.random() * total), len(faces) - 1)]
-        vs = [v.co for v in f.verts]
-        a, b = rnd.random(), rnd.random()
-        if a + b > 1:
-            a, b = 1 - a, 1 - b
-        p = vs[0] + (vs[1] - vs[0]) * a + (vs[2] - vs[0]) * b
-        w, flow, ln = fur_field(p)
-        n = f.normal
-        jitter = V((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.25
-        d = (n * 0.55 + flow * 0.9 + jitter).normalized()
-        length = ln * rnd.uniform(0.55, 1.15) * (0.6 + 0.4 * w)
-        r0 = length * rnd.uniform(0.2, 0.3)
-        verts = _cone(bm_dst, p - n * 0.006, d, length, r0, sides=4, bend=flow * 0.5)
-        roots += [p.copy()] * len(verts)
+    for guess, flow, length, width in clump_specs(seed):
+        p, n, *_ = bvh.find_nearest(V(guess))
+        flow = V(flow).normalized()
+        d = (n * 0.3 + flow).normalized()  # mostly along the coat, lifted a little off it
+        wv = n.cross(d)
+        wv = wv.normalized() if wv.length > 1e-4 else d.orthogonal().normalized()
+        root = p - n * 0.008
+        for k, (ang, f) in enumerate(((0, 1.0), (24, 0.68), (-22, 0.6))):
+            r = Matrix.Rotation(math.radians(ang + rnd.uniform(-5, 5)), 3, d.cross(wv))
+            dk = (r @ d).normalized()
+            off = wv * width * 0.28 * (0 if k == 0 else (1 if ang > 0 else -1))
+            verts = _blade(bm_dst, root + off, dk, wv, length * f, width * (0.9 if k == 0 else 0.6),
+                           flow * 0.35)
+            roots += [p.copy()] * len(verts)
+    return roots
+
+
+# ------------------------------------------------------------------------------------- embers
+
+CRACKS = [  # (start, direction, length, branches), left side; mirrored for the right
+    ((0.17, -0.24, 0.70), (0.0, -0.3, -1), 0.30, 2),   # shoulder down the upper arm
+    ((0.17, -0.21, 0.32), (0.05, -0.1, -1), 0.20, 1),  # foreleg
+    ((0.19, 0.34, 0.60), (0.0, 0.4, -1), 0.24, 1),     # haunch
+]
+
+
+def _walk(bvh, start, direction, length, step, rnd, bend=0.35):
+    """Trace a wandering path over the surface: (points, normals)."""
+    p, n, *_ = bvh.find_nearest(V(start))
+    d = V(direction).normalized()
+    pts, nrm = [p], [n]
+    for _ in range(max(2, int(length / step))):
+        d = (d - n * d.dot(n)).normalized()
+        d = (Matrix.Rotation(rnd.uniform(-bend, bend), 3, n) @ d).normalized()
+        q, n2, *_ = bvh.find_nearest(p + d * step)
+        if q is None:
+            break
+        p, n = q, n2
+        pts.append(p)
+        nrm.append(n)
+    return pts, nrm
+
+
+def _ribbon(bm, pts, nrm, w0, roots):
+    """Tapered strip lying on the surface, raised a hair so it shows over the holdout body."""
+    m = len(pts)
+    prev = None
+    for i, (p, n) in enumerate(zip(pts, nrm)):
+        d = (pts[min(i + 1, m - 1)] - pts[max(i - 1, 0)]).normalized()
+        side = n.cross(d).normalized()
+        w = w0 * (0.35 + 0.65 * math.sin(math.pi * (i + 0.5) / m) ** 0.5)
+        c = p + n * 0.004
+        pair = (bm.verts.new(c - side * w * 0.5), bm.verts.new(c + side * w * 0.5))
+        roots += [p.copy(), p.copy()]
+        if prev:
+            bm.faces.new((prev[0], prev[1], pair[1], pair[0]))
+        prev = pair
+
+
+def add_cracks(bm_src, bm_dst, seed=7):
+    """A few bold branching ember seams per side, like the drawn creatures'."""
+    from mathutils.bvhtree import BVHTree
+    bvh = BVHTree.FromBMesh(bm_src)
+    rnd = random.Random(seed)
+    roots = []
+    for s in (1, -1):
+        for start, direction, length, branches in CRACKS:
+            st = (start[0] * s, start[1], start[2])
+            dr = (direction[0] * s, direction[1], direction[2])
+            pts, nrm = _walk(bvh, st, dr, length, 0.014, rnd)
+            _ribbon(bm_dst, pts, nrm, 0.036, roots)
+            for _ in range(branches):
+                k = rnd.randint(len(pts) // 4, max(len(pts) // 4, len(pts) * 3 // 4))
+                t = (pts[min(k + 1, len(pts) - 1)] - pts[k - 1]).normalized()
+                bd = Matrix.Rotation(rnd.choice((-1, 1)) * rnd.uniform(0.6, 1.0), 3, nrm[k]) @ t
+                bp, bn = _walk(bvh, pts[k], bd, length * rnd.uniform(0.35, 0.5), 0.014, rnd)
+                _ribbon(bm_dst, bp, bn, 0.028, roots)
     return roots
 
 
@@ -385,45 +465,6 @@ def _rigid(ob, bone):
     g.add(list(range(len(ob.data.vertices))), 1.0, "REPLACE")
 
 
-def _rest_attrs(ob, crack_fn=None):
-    """Store undeformed positions (stable crack pattern) and where cracks may appear."""
-    me = ob.data
-    # Three float attributes: Eevee reads float attributes reliably, vector ones did not render.
-    rest = [me.attributes.new(f"rest{c}", "FLOAT", "POINT") for c in "xyz"]
-    crack = me.attributes.new("crackmask", "FLOAT", "POINT")
-    for i, v in enumerate(me.vertices):
-        for c in range(3):
-            rest[c].data[i].value = v.co[c]
-        crack.data[i].value = crack_fn(v.co) if crack_fn else 0.0
-
-
-def crack_zone(p):
-    """Ember seams on the shoulders, neck sides, forelegs and haunches; never on the face."""
-    x, y, z = p
-    ax = abs(x)
-    if y < -0.46:
-        return 0.0
-    if ax > 0.09 and -0.30 < y < 0.0 and 0.14 < z < 0.76:
-        return 1.0
-    if ax > 0.10 and 0.25 < y < 0.48 and 0.28 < z < 0.66:
-        return 0.8
-    if -0.42 < y < -0.24 and ax > 0.11 and z > 0.6:
-        return 0.7
-    return 0.0
-
-
-def _join(bms):
-    """Merge several bmeshes into the first."""
-    out = bms[0]
-    for extra in bms[1:]:
-        tmp = bpy.data.meshes.new("tmp")
-        extra.to_mesh(tmp)
-        out.from_mesh(tmp)
-        bpy.data.meshes.remove(tmp)
-        extra.free()
-    return out
-
-
 def _part(name, bm, rig, body_pass, glow_pass, bone=None):
     """Mesh object deformed by the rig; `pass_*` name the material it wears in each render."""
     ob = _mesh_object(name, bm, rig, None)
@@ -445,11 +486,11 @@ def _skin(ob, bones, roots=None):
 
 def build(seed=5):
     """Create the rig and every part. Returns (rig, parts); each part names its pass materials:
-    `depth` or `depth_fur` in the body pass, `cracks`, `holdout`, `teeth`, `eye` or `maw` in the
+    `depth` or `depth_fur` in the body pass, `holdout`, `teeth`, `ember`, `eye` or `maw` in the
     glow pass."""
     rig, bones = build_armature()
 
-    # Skin: metaballs fused into one mesh; ember seams may appear in the painted zones.
+    # Skin: metaballs fused into one mesh.
     bm = bmesh.new()
     bm.from_mesh(body_metaballs())
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -457,16 +498,20 @@ def build(seed=5):
     fur_bm = bmesh.new()
     roots = add_fur(bm, fur_bm, seed=seed)
     claws(fur_bm)
-    body = _part("WolfBody", bm, rig, "depth", "cracks")
-    _rest_attrs(body, crack_zone)
+    ember_bm = bmesh.new()
+    ember_roots = add_cracks(bm, ember_bm)
+    body = _part("WolfBody", bm, rig, "depth", "holdout")
     _skin(body, bones)
-    # Fur and claws: kept apart so separation lines ignore them; tufts follow their root point.
+    # Fur and claws: kept apart so separation lines ignore them; clumps follow their root point.
     fur = _part("WolfFur", fur_bm, rig, "depth_fur", "holdout")
     _skin(fur, bones, roots)
+    # Ember seams: glow only, riding the skin beneath them.
+    embers = _part("WolfEmbers", ember_bm, rig, None, "ember")
+    _skin(embers, bones, ember_roots)
 
     upper, lower = bmesh.new(), bmesh.new()
     teeth_mesh(upper, lower)
-    parts = [body, fur,
+    parts = [body, fur, embers,
              _part("WolfTeethUpper", upper, rig, "depth", "teeth", "head"),
              _part("WolfTeethLower", lower, rig, "depth", "teeth", "jaw")]
     jbm = bmesh.new()
@@ -483,14 +528,14 @@ def build(seed=5):
         ebm = bmesh.new()
         bmesh.ops.create_uvsphere(ebm, u_segments=24, v_segments=12, radius=1.0)
         m = (Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(-24 * s), 4, "Y")
-             @ Matrix.Diagonal((0.026, 0.008, 0.0105, 1)))
+             @ Matrix.Diagonal((0.03, 0.008, 0.019, 1)))
         bmesh.ops.transform(ebm, matrix=m, verts=ebm.verts)
         parts.append(_part(f"WolfEye.{'L' if s > 0 else 'R'}", ebm, rig, None, "eye", "head"))
 
     # Maw: a slab inside the mouth, wide at the corners and narrow at the incisors; its top rides
     # the head and its bottom the jaw, so it opens with the jaw.
     mbm = bmesh.new()
-    for y, hw in ((-0.53, 0.058), (-0.62, 0.04), (-0.70, 0.022)):
+    for y, hw in ((-0.53, 0.07), (-0.62, 0.05), (-0.70, 0.03)):
         for x in (-hw, 0.0, hw):
             for zt in (0.60, 0.566):
                 mbm.verts.new((x, y, zt))

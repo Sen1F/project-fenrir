@@ -12,7 +12,7 @@ from mathutils import Euler, Vector
 
 STANCE = {
     "root": {"loc": (0, 0.0, -0.05), "rot": (5, 0, 0)},
-    "bones": {"neck": (12, 0, 0), "head": (-16, 0, 0), "jaw": (9, 0, 0),
+    "bones": {"neck": (12, 0, 0), "head": (-16, 0, 0), "jaw": (14, 0, 0),
               "ear.L": (-6, 8, 0), "tail1": (15, 0, 0), "tail2": (-10, 0, 0)},
     "ik": {"ik_fore.L": (0.05, 0.0, 0), "ik_hind.L": (0.04, 0, 0)},
 }
@@ -20,8 +20,8 @@ STANCE = {
 
 def _with(base, **over):
     """Copy of `base` with some bones, IK targets or root values replaced."""
-    out = {"root": dict(base["root"]), "bones": dict(base["bones"]), "ik": dict(base["ik"]),
-           "glow": base.get("glow", 1.0)}
+    out = dict(base)
+    out.update({"root": dict(base["root"]), "bones": dict(base["bones"]), "ik": dict(base["ik"])})
     for k, v in over.items():
         if k in ("bones", "ik"):
             out[k].update(v)
@@ -39,11 +39,12 @@ CROUCH = _with(STANCE, root={"loc": (0, 0.06, -0.13), "rot": (9, 0, 0)},
 
 LUNGE = {
     "root": {"loc": (0, -0.78, -0.12), "rot": (-4, 0, 0)},
-    "bones": {"neck": (-4, 0, 0), "head": (-12, 0, 0), "jaw": (36, 0, 0),
+    "bones": {"neck": (-4, 0, 0), "head": (-16, 0, 0), "jaw": (44, 0, 0),
               "ear.L": (-50, 18, 0), "paw.L": (-75, 0, 0), "tail1": (30, 0, 0), "tail2": (20, 0, 0),
               "back": (-6, 0, 0)},
-    "ik": {"ik_fore.L": (0.06, -0.98, 0.14), "ik_hind.L": (0.03, -0.30, 0)},
+    "ik": {"ik_fore.L": (0.06, -1.02, 0.22), "ik_hind.L": (0.03, -0.30, 0)},
     "glow": 1.0,
+    "maw": 1.35,
 }
 
 POSES = {
@@ -58,20 +59,24 @@ POSES = {
     "_windup_right": None,  # mirrored from left
     "_strike_center": LUNGE,
     # Lunging in from the viewer's left, body angled across towards the centre.
-    "_strike_left": _with(LUNGE, root={"loc": (-0.22, -0.68, -0.12), "rot": (-4, -6, 9)},
-                          bones={"neck": (-4, 0, 0), "head": (-12, -8, -2)},
-                          ik={"ik_fore.L": (0.04, -0.90, 0.16), "ik_fore.R": (-0.06, -0.90, 0.14)}),
+    # Lunging low from the viewer's left: body angled in towards the centre, both forepaws ahead
+    # of the head, the muzzle counter-turned onto the player.
+    "_strike_left": _with(LUNGE, root={"loc": (-0.16, -0.66, -0.16), "rot": (-4, -5, 12)},
+                          bones={"neck": (-4, 0, -4), "head": (-16, -6, -6)},
+                          ik={"ik_fore.L": (-0.04, -1.04, 0.24), "ik_fore.R": (-0.18, -0.98, 0.20),
+                              "ik_hind.L": (-0.08, -0.28, 0), "ik_hind.R": (-0.18, -0.28, 0)}),
     "_strike_right": None,
     # Landed and open: head low, jaws slack, weight sunk forward.
     "_recover": _with(STANCE, root={"loc": (0, -0.10, -0.08), "rot": (7, 0, 0)},
                       bones={"neck": (22, 0, 0), "head": (-4, 0, 0), "jaw": (6, 0, 0),
                              "ear.L": (-14, 10, 0), "tail1": (-5, 0, 0)},
                       ik={"ik_fore.L": (0.04, -0.12, 0)}, glow=0.55),
-    # Reeling from a hit: thrown back and aside, one forepaw off the ground.
-    "_stagger": _with(STANCE, root={"loc": (0.05, 0.12, -0.02), "rot": (-8, 4, -4)},
-                      bones={"neck": (-14, 0, -3), "head": (-14, 5, -4), "jaw": (16, 0, 0),
-                             "ear.L": (-45, 16, 0), "tail1": (10, 0, 0)},
-                      ik={"ik_fore.R": (-0.03, 0.05, 0.14)}, glow=0.45),
+    # Hurt: knocked back and leaning onto one foreleg, the other lifted, head snapped up and away.
+    # The chest stays level so it reels rather than rears.
+    "_stagger": _with(STANCE, root={"loc": (0.07, 0.10, -0.05), "rot": (2, 9, -10)},
+                      bones={"neck": (6, 0, -10), "head": (-16, 14, -7), "jaw": (14, 0, 0),
+                             "ear.L": (-45, 16, 0), "tail1": (-10, 0, 0)},
+                      ik={"ik_fore.L": (0.06, 0.02, 0), "ik_fore.R": (0.04, -0.02, 0.15)}, glow=0.45),
 }
 
 
@@ -87,15 +92,17 @@ def _mirror(p):
     def mname(n):
         return n[:-2] + (".R" if n.endswith(".L") else ".L") if n[-2:] in (".L", ".R") else n
 
-    return {"root": {"loc": mloc(p["root"]["loc"]), "rot": m3(p["root"]["rot"])},
-            "bones": {mname(k): m3(v) for k, v in p["bones"].items()},
-            "ik": {mname(k): mloc(v) for k, v in p["ik"].items()},
-            "glow": p.get("glow", 1.0)}
+    out = dict(p)
+    out.update({"root": {"loc": mloc(p["root"]["loc"]), "rot": m3(p["root"]["rot"])},
+                "bones": {mname(k): m3(v) for k, v in p["bones"].items()},
+                "ik": {mname(k): mloc(v) for k, v in p["ik"].items()}})
+    return out
 
 
 def symmetric(p):
     """Fill in a missing side from the named one (most poses only name the left)."""
-    out = {"root": p["root"], "bones": dict(p["bones"]), "ik": dict(p["ik"]), "glow": p.get("glow", 1.0)}
+    out = dict(p)
+    out.update({"bones": dict(p["bones"]), "ik": dict(p["ik"])})
     for key, mirror_vec in (("bones", lambda v: (v[0], -v[1], -v[2])), ("ik", lambda v: (-v[0], v[1], v[2]))):
         for n, v in list(p[key].items()):
             if n[-2:] in (".L", ".R"):

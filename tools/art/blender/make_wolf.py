@@ -107,41 +107,6 @@ def holdout_material():
     return m
 
 
-def crack_material():
-    """Holdout body with ember seams: a Voronoi edge network on the rest pose, broken up by noise
-    and limited to the zones painted at build time, so the seams stay put on the body."""
-    m, nt, out = _nodes("cracks")
-    rest = nt.nodes.new("ShaderNodeCombineXYZ")
-    for c in "xyz":
-        at = nt.nodes.new("ShaderNodeAttribute"); at.attribute_name = f"rest{c}"
-        nt.links.new(at.outputs["Fac"], rest.inputs[c.upper()])
-    zone = nt.nodes.new("ShaderNodeAttribute"); zone.attribute_name = "crackmask"
-    vor = nt.nodes.new("ShaderNodeTexVoronoi"); vor.feature = "DISTANCE_TO_EDGE"
-    vor.inputs["Scale"].default_value = 8.0
-    line = nt.nodes.new("ShaderNodeMapRange")
-    line.inputs["From Min"].default_value, line.inputs["From Max"].default_value = 0.03, 0.055
-    line.inputs["To Min"].default_value, line.inputs["To Max"].default_value = 1.0, 0.0
-    noise = nt.nodes.new("ShaderNodeTexNoise"); noise.inputs["Scale"].default_value = 3.0
-    brk = nt.nodes.new("ShaderNodeMapRange")
-    brk.inputs["From Min"].default_value, brk.inputs["From Max"].default_value = 0.44, 0.52
-    m1 = nt.nodes.new("ShaderNodeMath"); m1.operation = "MULTIPLY"
-    m2 = nt.nodes.new("ShaderNodeMath"); m2.operation = "MULTIPLY"
-    hold = nt.nodes.new("ShaderNodeHoldout")
-    e = nt.nodes.new("ShaderNodeEmission"); e.inputs["Color"].default_value = (0, 0, 1, 1)
-    mix = nt.nodes.new("ShaderNodeMixShader")
-    L = nt.links.new
-    L(rest.outputs[0], vor.inputs["Vector"])
-    L(rest.outputs[0], noise.inputs["Vector"])
-    L(vor.outputs["Distance"], line.inputs["Value"])
-    L(noise.outputs["Fac"], brk.inputs["Value"])
-    L(line.outputs["Result"], m1.inputs[0]); L(brk.outputs["Result"], m1.inputs[1])
-    L(m1.outputs[0], m2.inputs[0]); L(zone.outputs["Fac"], m2.inputs[1])
-    L(m2.outputs[0], mix.inputs["Fac"])
-    L(hold.outputs[0], mix.inputs[1]); L(e.outputs[0], mix.inputs[2])
-    L(mix.outputs[0], out.inputs["Surface"])
-    return m
-
-
 def setup_scene():
     sc = bpy.context.scene
     sc.render.engine = "BLENDER_EEVEE_NEXT"
@@ -224,7 +189,7 @@ def min_filter(x, r):
     return out
 
 
-def finish(raw_body, raw_glow, glow_mode):
+def finish(raw_body, raw_glow, glow_mode, maw_k=1.0):
     """Raw passes -> (body alpha, shade, glow alpha) in the code-drawn creatures' conventions."""
     alpha = raw_body[..., 3]
     depth = DEPTH_RANGE[0] + raw_body[..., 0] * (DEPTH_RANGE[1] - DEPTH_RANGE[0])
@@ -242,15 +207,58 @@ def finish(raw_body, raw_glow, glow_mode):
     ga = raw_glow[..., 3]
     eyes, maw, cracks = (ga * raw_glow[..., i] for i in range(3))
     teeth = ga * np.clip(1 - raw_glow[..., :3].max(axis=2), 0, 1)
+    # maw_k > 1 widens and brightens the maw's bloom, so a strike's open jaws carry at fight size.
     glow = np.maximum.reduce([A.glowify(eyes, halo_sigma=14, halo=0.8),
-                              A.glowify(maw, halo_sigma=12, halo=0.55),
-                              A.glowify(cracks, halo_sigma=8, halo=0.35) * 0.85])
+                              A.glowify(maw, halo_sigma=12 * maw_k, halo=min(0.55 * maw_k, 0.9)),
+                              A.glowify(cracks, halo_sigma=10, halo=0.5)])
     glow = glow * (1 - teeth * 0.95)  # teeth stay dark in front of the maw light
     if glow_mode == "hot":
         glow = A.glow_k(glow, 1.3, 10)
     elif glow_mode != 1.0:
-        glow = A.glow_k(glow, glow_mode)
+        # Dimmed frames still keep the eye cores near full, so the glow stays the brightest
+        # thing on screen even while the rest of it signals the opening.
+        glow = np.maximum(A.glow_k(glow, glow_mode), A.blur(eyes, 0.8) * 0.85)
     return np.clip(alpha, 0, 1), shade, np.clip(glow, 0, 1)
+
+
+def _runs(mask, axis):
+    """Length of the horizontal (axis=1) or vertical (axis=0) run each mask pixel sits in."""
+    m = mask if axis == 1 else mask.T
+    out = np.zeros(m.shape)
+    for r in range(m.shape[0]):
+        row = np.concatenate([[0], m[r].astype(np.int8), [0]])
+        d = np.diff(row)
+        for a, b in zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)):
+            out[r, a:b] = b - a
+    return out if axis == 1 else out.T
+
+
+def readability(raw_glow):
+    """Typical stroke thickness in px of each readable feature (the narrower of its horizontal and
+    vertical extent, median over the feature): the target is about 20 px or more."""
+    ga = raw_glow[..., 3]
+    masks = {"eyes": ga * raw_glow[..., 0] > 0.5, "seams": ga * raw_glow[..., 2] > 0.5,
+             "teeth": ga * (1 - raw_glow[..., :3].max(axis=2)) > 0.5}
+    out = {}
+    for k, m in masks.items():
+        if m.any():
+            out[k] = float(np.median(np.minimum(_runs(m, 0), _runs(m, 1))[m]))
+    return out
+
+
+def audit(states):
+    """Every frame at 300 px tall as black on white: does the outline alone read? The drawn wolf
+    is the second row, for reference."""
+    rows = []
+    for folder in (OUT, GAME_ART):
+        cells = []
+        for st in states:
+            a = A.read_png(os.path.join(folder, f"{ID}{st}_body.png"))[..., 3]
+            a = A.downsample(A.resize((a > 0.25).astype(float), 1200, 1200), 4)
+            cells.append(np.pad(1 - a, ((6, 6), (6, 6)), constant_values=1.0))
+        rows.append(np.concatenate(cells, 1))
+    grey = np.concatenate(rows, 0)
+    P.save(os.path.join(OUT, "audit_300.png"), np.repeat(grey[..., None], 3, axis=2))
 
 
 def rgba(alpha, shade=None):
@@ -282,18 +290,22 @@ def validate():
 
 
 def comparison():
-    """Current wolf's frames on top, the Blender wolf's below, same order."""
+    """One row per version, same frame order: the drawn wolf, then each Blender render kept in
+    a v<n>/ subfolder, then the current one."""
+    versions = [GAME_ART] + sorted(os.path.join(OUT, d) for d in os.listdir(OUT)
+                                   if d.startswith("v") and os.path.isdir(os.path.join(OUT, d))) + [OUT]
+
     def cell(folder, f):
         rd = lambda s: A.read_png(os.path.join(folder, f"{ID}{f}{s}.png"))
         return A.downsample(P.creature(rd("_body"), rd("_glow")), 4)
-    rows = [[cell(GAME_ART, s) for s in STATES], [cell(OUT, s) for s in STATES]]
-    sheet = np.full((2 * 262 + 6, len(STATES) * 262 + 6, 3), 0.05)
+    rows = [[cell(v, s) for s in STATES] for v in versions]
+    sheet = np.full((len(rows) * 262 + 6, len(STATES) * 262 + 6, 3), 0.05)
     for r, row in enumerate(rows):
         for i, c in enumerate(row):
             sheet[6 + r * 262:6 + r * 262 + 256, 6 + i * 262:6 + i * 262 + 256] = c
     P.save(os.path.join(OUT, "compare.png"), sheet)
 
-    # Fight size in the duel scene, idle and centre strike: current left pair, Blender right pair.
+    # Fight size in the duel scene: idle and centre strike, one row per version.
     rd = lambda n: A.read_png(os.path.join(GAME_ART, n + ".png"))
     far, mid, near = rd("bg_far"), rd("bg_mid"), rd("bg_near")
     vig2 = np.repeat(rd("vignette"), 2, axis=1)
@@ -302,8 +314,9 @@ def comparison():
     base = P.over(base, mid, np.array([0x30, 0x12, 0x0b]) / 255)
     fit = 922
     top = 940 - round(964 * fit / 1024)
-    shots = []
-    for folder in (GAME_ART, OUT):
+    rows = []
+    for folder in versions:
+        shots = []
         for f in ("", "_strike_center"):
             scr = base.copy()
             for suffix, tint in (("_body", P.BODY), ("_glow", P.GLOW)):
@@ -316,8 +329,8 @@ def comparison():
             scr = P.over(scr, near, P.BODY)
             scr = P.over(scr, vig2, np.array([0.02, 0.01, 0.01]))
             shots.append(np.pad(A.downsample(scr, 2), ((0, 4), (0, 4), (0, 0)), constant_values=0.05))
-    grid = np.concatenate([np.concatenate(shots[:2], 1), np.concatenate(shots[2:], 1)], 0)
-    P.save(os.path.join(OUT, "duel_compare.png"), grid)
+        rows.append(np.concatenate(shots, 1))
+    P.save(os.path.join(OUT, "duel_compare.png"), np.concatenate(rows, 0))
 
 
 def turnaround(sc, rig, parts, mats, tmp):
@@ -351,7 +364,7 @@ def main(argv):
     clear()
     sc, cam = setup_scene()
     mats = {"depth": depth_material("depth", False), "depth_fur": depth_material("depth_fur", True),
-            "cracks": crack_material(), "holdout": holdout_material(),
+            "holdout": holdout_material(), "ember": emission("ember", (0, 0, 1)),
             "eye": emission("eye", (1, 0, 0)), "maw": emission("maw", (0, 1, 0)),
             "teeth": emission("teeth", (0, 0, 0))}
     rig, parts = wolf_model.build()
@@ -363,7 +376,10 @@ def main(argv):
             t = time.time()
             wolf_poses.apply(rig, wolf_poses.POSES[s])
             raw_b, raw_g = render_passes(sc, parts, mats, os.path.join(tmp, s or "idle"))
-            write_state(s, *finish(raw_b, raw_g, wolf_poses.POSES[s].get("glow", 1.0)))
+            pose = wolf_poses.POSES[s]
+            write_state(s, *finish(raw_b, raw_g, pose.get("glow", 1.0), pose.get("maw", 1.0)))
+            sizes = ", ".join(f"{k} {v:.0f}px" for k, v in readability(raw_g).items())
+            print(f"{ID}{s}: feature thickness {sizes}")
             print(f"{ID}{s}: {time.time() - t:.1f}s")
     if "_strike_center" in states:
         for suffix in ("_body", "_glow"):
@@ -374,6 +390,7 @@ def main(argv):
     if argv:
         return 0
     comparison()
+    audit(STATES)
     problems = validate()
     print("\n".join(problems) if problems else "validate: all files OK")
     print(f"total: {time.time() - t0:.1f}s")

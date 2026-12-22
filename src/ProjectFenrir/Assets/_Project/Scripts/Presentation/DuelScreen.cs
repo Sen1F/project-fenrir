@@ -952,7 +952,7 @@ namespace Fenrir.Presentation
         }
 
         private void StrikeFrame(DuelEnemyView view, DuelEnemy enemy, StrikeSide side)
-            => view?.StrikeLanded(side, enemy != null && enemy.CurrentStrike.Unblockable);
+            => view?.StrikeLanded(side, enemy?.CurrentAttackId);
 
         private void PlayerHit(DuelEnemyView view, float weight, Color colour, float shake, float hitStop,
                                SlashDirection? direction)

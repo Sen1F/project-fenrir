@@ -141,6 +141,9 @@ namespace Fenrir.Presentation
             "_recover", "_stagger", "_windup_plunge", "_strike_plunge",
         };
 
+        /// <summary>Attacks drawn with the plunge frames instead of the per-side ones.</summary>
+        private static bool UsesPlungeFrames(string attackId) => attackId == AttackLibrary.MeteorPlunge;
+
         private DuelEnemy _enemy;
         private readonly string[] _frames = new string[PoseSuffix.Length];
         private Pose  _pose;
@@ -251,9 +254,9 @@ namespace Fenrir.Presentation
         }
 
         /// <summary>The strike landed or was answered: show the strike frame briefly and lunge.</summary>
-        public void StrikeLanded(StrikeSide side, bool plunge)
+        public void StrikeLanded(StrikeSide side, string attackId)
         {
-            _strikePose = plunge ? Pose.StrikePlunge
+            _strikePose = UsesPlungeFrames(attackId) ? Pose.StrikePlunge
                         : side == StrikeSide.Left  ? Pose.StrikeLeft
                         : side == StrikeSide.Right ? Pose.StrikeRight
                         : Pose.StrikeCenter;
@@ -409,7 +412,7 @@ namespace Fenrir.Presentation
             switch (_enemy.State)
             {
                 case EnemyState.Telegraph:
-                    if (_enemy.CurrentStrike.Unblockable) return Pose.WindupPlunge;
+                    if (UsesPlungeFrames(_enemy.CurrentAttackId)) return Pose.WindupPlunge;
                     return _enemy.CurrentStrike.Side == StrikeSide.Left  ? Pose.WindupLeft
                          : _enemy.CurrentStrike.Side == StrikeSide.Right ? Pose.WindupRight
                          : Pose.WindupCenter;

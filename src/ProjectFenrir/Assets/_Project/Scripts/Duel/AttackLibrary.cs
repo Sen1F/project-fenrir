@@ -47,33 +47,44 @@ namespace Fenrir.Duel
         public const string Enrage  = "Enrage";
         public const string Berserk = "Berserk";
 
+        // Attack ids: the behaviour names in EnemyDefinitions.json, also each pattern's Name.
+        public const string Lunge        = "Lunge";
+        public const string RangedBurst  = "RangedBurst";
+        public const string Charge       = "Charge";
+        public const string SlowCombo    = "SlowCombo";
+        public const string SpiralBurst  = "SpiralBurst";
+        public const string HeavySlam    = "HeavySlam";
+        public const string BurningSwipe = "BurningSwipe";
+        public const string InfernoAura  = "InfernoAura";
+        public const string MeteorPlunge = "MeteorPlunge";
+
         private static readonly Dictionary<string, AttackPattern> Patterns = new()
         {
-            ["Lunge"]        = new AttackPattern("Lunge",
+            [Lunge]        = new AttackPattern(Lunge,
                                    new Strike(StrikeSide.Center, 0.60f, 1.0f)),
-            ["RangedBurst"]  = new AttackPattern("RangedBurst",
+            [RangedBurst]  = new AttackPattern(RangedBurst,
                                    new Strike(StrikeSide.Left,   0.55f, 0.6f, projectile: true),
                                    new Strike(StrikeSide.Right,  0.45f, 0.6f, projectile: true),
                                    new Strike(StrikeSide.Left,   0.45f, 0.6f, projectile: true)),
-            ["Charge"]       = new AttackPattern("Charge",
+            [Charge]       = new AttackPattern(Charge,
                                    new Strike(StrikeSide.Center, 1.00f, 1.5f)),
-            ["SlowCombo"]    = new AttackPattern("SlowCombo",
+            [SlowCombo]    = new AttackPattern(SlowCombo,
                                    new Strike(StrikeSide.Left,   0.80f, 1.0f),
                                    new Strike(StrikeSide.Right,  0.80f, 1.0f)),
-            ["SpiralBurst"]  = new AttackPattern("SpiralBurst",
+            [SpiralBurst]  = new AttackPattern(SpiralBurst,
                                    new Strike(StrikeSide.Left,   0.45f, 0.7f, projectile: true),
                                    new Strike(StrikeSide.Right,  0.40f, 0.7f, projectile: true),
                                    new Strike(StrikeSide.Left,   0.40f, 0.7f, projectile: true)),
-            ["HeavySlam"]    = new AttackPattern("HeavySlam",
+            [HeavySlam]    = new AttackPattern(HeavySlam,
                                    new Strike(StrikeSide.Center, 1.20f, 1.5f)),
-            ["BurningSwipe"] = new AttackPattern("BurningSwipe",
+            [BurningSwipe] = new AttackPattern(BurningSwipe,
                                    new Strike(StrikeSide.Right,  0.70f, 1.0f),
                                    new Strike(StrikeSide.Left,   0.70f, 1.0f)),
-            ["InfernoAura"]  = new AttackPattern("InfernoAura",
+            [InfernoAura]  = new AttackPattern(InfernoAura,
                                    new Strike(StrikeSide.Left,   0.50f, 0.6f),
                                    new Strike(StrikeSide.Center, 0.50f, 0.6f),
                                    new Strike(StrikeSide.Right,  0.50f, 0.6f)),
-            ["MeteorPlunge"] = new AttackPattern("MeteorPlunge",
+            [MeteorPlunge] = new AttackPattern(MeteorPlunge,
                                    new Strike(StrikeSide.Center, 2.00f, 2.5f, unblockable: true)),
         };
 
@@ -88,7 +99,7 @@ namespace Fenrir.Duel
             => Patterns.ContainsKey(behaviour) || NonAttackBehaviours.Contains(behaviour);
 
         /// <summary>Used when a definition lists no attacking behaviour, so every enemy can fight.</summary>
-        private static readonly AttackPattern Fallback = Patterns["Lunge"];
+        private static readonly AttackPattern Fallback = Patterns[Lunge];
 
         public static List<AttackPattern> PatternsFor(IEnumerable<string> behaviours)
         {

@@ -7,7 +7,7 @@ waits for the owner's yes, and has been asked once without an answer.
 ## Where things stand
 
 - The slice is written end to end and has never been run: the Unity Editor has no licence on the
-  development machine. The only checks are `tools/offline-test.sh` (301 passed, 0 failed),
+  development machine. The only checks are `tools/offline-test.sh` (306 passed, 0 failed),
   `tools/offline-compile.sh` (all three assemblies compile) and `tools/offline-sim.sh`.
 - Combat is rebuilt as defend then punish and calibrated against the targets in
   `COMBAT_MODEL.md`, "How the 4 is tested". An independent review of the rebuild found five rule
@@ -38,8 +38,8 @@ without asking. The ones that block the most work:
    first: guard held with one thumb while the other swipes; whether quick jabs are dropped by the
    0.22 s tap limit; controls overlapping the creature on a phone; whether guarding and open look
    different enough.
-2. The engine does not expose which attack is winding up, so the Emberlord's plunge frames are
-   chosen by "the strike is unblockable". Expose the attack id if a second unblockable is added.
+2. Done (2026-12-22): `DuelEnemy.CurrentAttackId` exposes the attack winding up or striking,
+   and the plunge frames are chosen by it. 306 offline tests pass.
 3. The boss's per-phase speed bonus shortens only the gap between chains, not the wind-ups.
    This was carried over from the old engine, not chosen. The Emberlord's measured results
    (58% at rating 7, 28% at 8) assume full-length wind-ups in every phase, so applying the bonus

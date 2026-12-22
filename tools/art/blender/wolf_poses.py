@@ -35,14 +35,16 @@ def _with(base, **over):
 # Wind-ups and strikes keep the head and ears up out of a trimmed ruff, and the forelegs set wide of
 # the chest, so the outline reads as a wolf with no glow at all.
 CROUCH = _with(STANCE, root={"loc": (0, 0.06, -0.13), "rot": (9, 0, 0)},
-               bones={"neck": (0, 0, 0), "head": (-14, 0, 0), "jaw": (20, 0, 0),
+               bones={"neck": (-14, 0, 0), "head": (-6, 0, 0), "jaw": (20, 0, 0),
                       "ear.L": (-6, 12, 0)},
                ik={"ik_fore.L": (0.13, 0, 0), "ik_hind.L": (0.05, 0, 0)}, glow="hot", trim=0.6)
 
+# A lunge, not a rear: chest low and level, neck stretched forward, the head turned a little off
+# the axis so the open jaw shows in three-quarter and cuts the outline.
 LUNGE = {
-    "root": {"loc": (0, -0.78, -0.12), "rot": (-4, 0, 0)},
-    "bones": {"neck": (-38, 0, 0), "head": (10, 0, 0), "jaw": (44, 0, 0),
-              "ear.L": (-10, 14, 0), "paw.L": (-75, 0, 0), "tail1": (30, 0, 0), "tail2": (20, 0, 0),
+    "root": {"loc": (0, -0.70, -0.20), "rot": (3, 0, 0)},
+    "bones": {"neck": (-28, 0, -8), "head": (0, -10, -16), "jaw": (44, 0, 0),
+              "ear.L": (-22, 14, 0), "paw.L": (-75, 0, 0), "tail1": (30, 0, 0), "tail2": (20, 0, 0),
               "back": (-6, 0, 0)},
     "ik": {"ik_fore.L": (0.16, -1.0, 0.26), "ik_hind.L": (0.03, -0.30, 0)},
     "glow": 1.0,
@@ -61,12 +63,12 @@ POSES = {
                           ik={"ik_fore.L": (0.06, 0, 0), "ik_fore.R": (-0.17, 0.02, 0)}),
     "_windup_right": None,  # mirrored from left
     "_strike_center": LUNGE,
-    # Lunging low from the viewer's left: body angled in towards the centre, both forepaws ahead
-    # of the head, the muzzle counter-turned onto the player.
-    "_strike_left": _with(LUNGE, root={"loc": (-0.12, -0.66, -0.16), "rot": (-4, -5, 12)},
-                          bones={"neck": (-38, 0, -4), "head": (10, -6, -6)},
-                          ik={"ik_fore.L": (0.08, -1.04, 0.26), "ik_fore.R": (-0.20, -0.98, 0.22),
-                              "ik_hind.L": (-0.08, -0.28, 0), "ik_hind.R": (-0.18, -0.28, 0)}),
+    # Lunging low from the viewer's left, both forepaws ahead of the head, which is turned in
+    # three-quarter towards the strike side so its open jaw stands out of the outline.
+    "_strike_left": _with(LUNGE, root={"loc": (0.06, -0.62, -0.20), "rot": (3, -6, -6)},
+                          bones={"neck": (-28, 0, -16), "head": (0, -14, -22)},
+                          ik={"ik_fore.L": (0.20, -0.94, 0.26), "ik_fore.R": (0.0, -0.90, 0.22),
+                              "ik_hind.L": (0.04, -0.28, 0), "ik_hind.R": (-0.06, -0.28, 0)}),
     "_strike_right": None,
     # Landed and open: head low, jaws slack, weight sunk forward.
     "_recover": _with(STANCE, root={"loc": (0, -0.10, -0.08), "rot": (7, 0, 0)},

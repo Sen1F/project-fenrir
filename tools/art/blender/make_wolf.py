@@ -253,10 +253,10 @@ def readability(raw_glow):
 
 
 def audit(states):
-    """Every frame at 300 px tall as black on white: does the outline alone read? Rows: the drawn
-    wolf, the previous Blender version kept in v2/, then the current one."""
+    """Every frame at 300 px tall as black on white: does the outline alone read? Rows as in
+    sheet_versions()."""
     rows = []
-    for folder in (GAME_ART, os.path.join(OUT, "v2"), OUT):
+    for folder in sheet_versions():
         cells = []
         for st in states:
             a = A.read_png(os.path.join(folder, f"{ID}{st}_body.png"))[..., 3]
@@ -295,11 +295,20 @@ def validate():
         build.load = real_load
 
 
+SHEET_KEEP = 2  # earlier Blender versions shown on the sheets; older ones stay on disk only
+
+
+def sheet_versions():
+    """Folders for the sheets' rows: the drawn wolf, the last few Blender renders kept in v<n>/
+    subfolders, then the current one."""
+    old = sorted((d for d in os.listdir(OUT) if d[:1] == "v" and d[1:].isdigit()
+                  and os.path.isdir(os.path.join(OUT, d))), key=lambda d: int(d[1:]))
+    return [GAME_ART] + [os.path.join(OUT, d) for d in old[-SHEET_KEEP:]] + [OUT]
+
+
 def comparison():
-    """One row per version, same frame order: the drawn wolf, then each Blender render kept in
-    a v<n>/ subfolder, then the current one."""
-    versions = [GAME_ART] + sorted(os.path.join(OUT, d) for d in os.listdir(OUT)
-                                   if d.startswith("v") and os.path.isdir(os.path.join(OUT, d))) + [OUT]
+    """One row per version from sheet_versions(), same frame order."""
+    versions = sheet_versions()
 
     def cell(folder, f):
         rd = lambda s: A.read_png(os.path.join(folder, f"{ID}{f}{s}.png"))

@@ -1,6 +1,6 @@
 # Project Fenrir — current state
 
-Updated 2026-12-12. Read `CLAUDE.md` first; this file says only what is in flight and what comes
+Updated 2026-12-23. Read `CLAUDE.md` first; this file says only what is in flight and what comes
 next. Branch `feature/first-person-slice`, all work committed locally, **nothing pushed**: pushing
 waits for the owner's yes, and has been asked once without an answer.
 
@@ -53,10 +53,14 @@ without asking. The ones that block the most work:
    rewrite (design work, not started), and deleting the three superseded copies in `docs/` is the
    owner's call.
 
-5. Art trial (2026-12-15): Blender 4.5 LTS is installed, and `tools/art/blender/make_wolf.py`
+5. Art (2026-12-22): Blender 4.5 LTS is installed. `python3 tools/art/blender/make_wolf.py`
    builds the Ash Wolf as a rigged 3D model and renders its frames into
-   `tools/art/preview/blender_wolf/` (about a minute). The game still uses the drawn wolf.
-   Whether to polish and switch is `DECISIONS.md` item 15.
+   `tools/art/preview/blender_wolf/` (about 75 s). Version 4 beats the drawn wolf in colour;
+   the game still uses the drawn one until the owner answers `DECISIONS.md` item 15. The
+   owner may also bring a model made with an outside tool through ChatGPT: the brief is
+   `art-exchange/astra/PROMPT.md`, and returns land in `art-exchange/astra/from-chatgpt/`
+   (not committed). Open any returned `.blend` with automatic script execution off, check it,
+   then compare it with v4.
 
 ## Known and left alone
 

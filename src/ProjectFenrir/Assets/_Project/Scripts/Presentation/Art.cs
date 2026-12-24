@@ -14,6 +14,7 @@ namespace Fenrir.Presentation
         private const float PixelsPerUnit = 100f;
 
         private static readonly Dictionary<string, Sprite> Cache = new();
+        private static readonly HashSet<string> Warned = new();
         private static Sprite _blank;
         private static Sprite _white;
 
@@ -23,9 +24,18 @@ namespace Fenrir.Presentation
         /// <summary>Opaque white 1×1 sprite, for bars and flat fills that need a sprite.</summary>
         public static Sprite White => _white != null ? _white : _white = OnePixel(Color.white);
 
-        public static bool Has(string name) => Get(name) != Blank;
+        /// <summary>Whether the image exists. Probing is silent: callers use it to pick a fallback.</summary>
+        public static bool Has(string name) => Load(name) != Blank;
 
         public static Sprite Get(string name)
+        {
+            Sprite sprite = Load(name);
+            if (sprite == Blank && !string.IsNullOrEmpty(name) && Warned.Add(name))
+                Debug.LogWarning($"[Art] Missing image '{name}' in Resources/{Folder}");
+            return sprite;
+        }
+
+        private static Sprite Load(string name)
         {
             if (string.IsNullOrEmpty(name)) return Blank;
             if (Cache.TryGetValue(name, out Sprite cached)) return cached;
@@ -43,11 +53,7 @@ namespace Fenrir.Presentation
                 }
             }
 
-            if (sprite == null)
-            {
-                Debug.LogWarning($"[Art] Missing image '{name}' in Resources/{Folder}");
-                sprite = Blank;
-            }
+            if (sprite == null) sprite = Blank;
 
             Cache[name] = sprite;
             return sprite;

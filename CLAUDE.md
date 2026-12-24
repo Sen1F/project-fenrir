@@ -101,7 +101,8 @@ src/
         EditMode/       ← TraitAccumulatorTests, TraitProfileTests, ElementDistributionTests,
                            EvolutionCheckerTests, SaveManagerTests, ConfigLoaderTests,
                            DuelEngineTests, RunControllerTests, DeathClassifierTests,
-                           DifficultyScaleTests, MatchupTests, SpellBookTests, EnemyRosterTests
+                           DifficultyScaleTests, MatchupTests, SpellBookTests, EnemyRosterTests,
+                           ElementSeedServiceTests
 tools/
   offline-compile.sh    ← compiles all three assemblies with Unity's bundled compiler
   offline-test.sh       ← runs the EditMode tests outside Unity
@@ -275,7 +276,7 @@ Offline, no Editor needed (uses the compiler and .NET runtime bundled with the U
 small stand-ins for UnityEngine and NUnit):
 
 - `tools/offline-compile.sh`: compiles all three assemblies.
-- `tools/offline-test.sh`: runs the EditMode tests. 306 passing at the time of writing.
+- `tools/offline-test.sh`: runs the EditMode tests. 311 passing at the time of writing.
 - `tools/offline-sim.sh`: plays whole runs with scripted bots, and fights one enemy at a chosen
   rating many times to calibrate the difficulty scale.
 

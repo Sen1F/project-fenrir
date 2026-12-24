@@ -7,7 +7,7 @@ waits for the owner's yes, and has been asked once without an answer.
 ## Where things stand
 
 - The slice is written end to end and has never been run: the Unity Editor has no licence on the
-  development machine. The only checks are `tools/offline-test.sh` (306 passed, 0 failed),
+  development machine. The only checks are `tools/offline-test.sh` (311 passed, 0 failed),
   `tools/offline-compile.sh` (all three assemblies compile) and `tools/offline-sim.sh`.
 - Combat is rebuilt as defend then punish and calibrated against the targets in
   `COMBAT_MODEL.md`, "How the 4 is tested". An independent review of the rebuild found five rule
@@ -51,6 +51,15 @@ without asking. The ones that block the most work:
    frames logged false missing-image warnings; the EditMode tests sat outside `Assets/`, so Unity
    would not have compiled them (now `Assets/Tests/EditMode`); the Keychain plugin's bool and
    string return did not match across the interop boundary. 306 offline tests pass.
+   A second review (2026-12-24) of save, awakening and startup: saves made when the app was
+   backgrounded or quit never reached disk (the final swap needed the main thread, which iOS
+   stops), and a change marked mid-write was cleared from the dirty flag; the spent reroll lived
+   only in the save, so deleting the app gave it back; one failed Keychain read could replace a
+   slot's seed for good (the plugin deleted before adding; it is now add-only). 311 offline tests
+   pass; three new `SaveManagerTests` run only in Unity. Engineering left for later: a save that
+   fails to parse is overwritten at the next save rather than moved aside; the save's version is
+   never read, so there is no migration path; the dead iCloud plugin still has the old string
+   pattern. When Unity first imports, commit the `.meta` files it makes for `Assets/Tests`.
 2. Done (2026-12-22): `DuelEnemy.CurrentAttackId` exposes the attack winding up or striking,
    and the plunge frames are chosen by it. 306 offline tests pass.
 3. The boss's per-phase speed bonus shortens only the gap between chains, not the wind-ups.

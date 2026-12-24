@@ -175,3 +175,17 @@ game still uses the drawn wolf.
   same way, one at a time, each compared with its drawn version before it replaces it.
 - B: switch the wolf only.
 - C: keep the drawn art.
+
+## 16. Rerolls at the edges
+
+The spent reroll is now kept in the iOS Keychain beside the slot's seed, so deleting the app no
+longer gives it back (the rule in `AWAKENING_SYSTEM.md`). It is marked spent the moment the
+player confirms the reroll, before the new element is shown, so quitting cannot be used to roll
+again and again.
+
+- **A (recommended):** keep both: a player who confirms a reroll and quits before finishing the
+  awakening keeps the original element with the reroll spent; a new device, which has no
+  Keychain entry, gives a new element and a fresh reroll, as the awakening design already
+  accepts for the first release.
+- B: let a quit before finishing the awakening keep the rerolled element instead. This needs the
+  rolled element saved in the Keychain too.

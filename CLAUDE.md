@@ -97,8 +97,8 @@ src/
       StreamingAssets/
         Config/         ← TraitWeights.json, EvolutionSignatures.json, EnemyDefinitions.json,
                            Spells.json
-    Tests/
-      EditMode/         ← TraitAccumulatorTests, TraitProfileTests, ElementDistributionTests,
+      Tests/            ← inside Assets so the Unity Test Runner compiles it
+        EditMode/       ← TraitAccumulatorTests, TraitProfileTests, ElementDistributionTests,
                            EvolutionCheckerTests, SaveManagerTests, ConfigLoaderTests,
                            DuelEngineTests, RunControllerTests, DeathClassifierTests,
                            DifficultyScaleTests, MatchupTests, SpellBookTests, EnemyRosterTests

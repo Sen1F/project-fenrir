@@ -17,7 +17,7 @@ echo "== Runtime (${#rt} files)"; "$DOTNET" "$CSC" $common $refs $pk -out:"$OUT/
 ed=("${(@f)$(find "$P/Assets/_Project/Editor" -name '*.cs')}")
 edrefs=(); for d in "$UA/Managed/UnityEngine"/UnityEditor*.dll; do edrefs+=(-r:"$d"); done
 echo "== Editor (${#ed} files)"; "$DOTNET" "$CSC" $common $refs $pk $edrefs -r:"$OUT/Fenrir.Runtime.dll" -out:"$OUT/Fenrir.Editor.dll" $ed || exit 1
-ts=("${(@f)$(find "$P/Tests" -name '*.cs')}")
+ts=("${(@f)$(find "$P/Assets/Tests" -name '*.cs')}")
 NU="$(find "$P/Library/PackageCache" -name nunit.framework.dll | head -1)"
 echo "== Tests (${#ts} files)"; "$DOTNET" "$CSC" $common $refs $pk -r:"$NU" -r:"$SA/UnityEngine.TestRunner.dll" -r:"$OUT/Fenrir.Runtime.dll" -out:"$OUT/Fenrir.Tests.dll" $ts || exit 1
 echo "ALL THREE ASSEMBLIES COMPILE"

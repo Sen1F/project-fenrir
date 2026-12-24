@@ -158,7 +158,7 @@ src/ProjectFenrir/          ← the Unity project (open this in Unity Hub)
       Config/ Save/ Core/   ← config loading, save, bootstrap
     _Project/Resources/Art/ ← generated silhouette and glow images
     StreamingAssets/Config/ ← traits, evolutions, enemies and spells (JSON)
-  Tests/EditMode/           ← NUnit suites
+    Tests/EditMode/         ← NUnit suites
 tools/                      ← offline compile, test and simulation; art generator
 ```
 

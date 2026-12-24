@@ -90,7 +90,7 @@ namespace Fenrir.Tests.EditMode
         }
 
         private static string ShippedRosterPath([CallerFilePath] string thisFile = "")
-            => Path.Combine(Path.GetDirectoryName(thisFile), "..", "..", "Assets", "StreamingAssets",
+            => Path.Combine(Path.GetDirectoryName(thisFile), "..", "..", "StreamingAssets",
                             "Config", "EnemyDefinitions.json");
 
         [Test]

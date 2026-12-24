@@ -9,7 +9,7 @@ namespace Fenrir.Tests.EditMode
     public class EnemyRosterTests
     {
         private static string ShippedFilePath([CallerFilePath] string thisFile = "")
-            => Path.Combine(Path.GetDirectoryName(thisFile), "..", "..", "Assets", "StreamingAssets",
+            => Path.Combine(Path.GetDirectoryName(thisFile), "..", "..", "StreamingAssets",
                             "Config", "EnemyDefinitions.json");
 
         private const string Valid =

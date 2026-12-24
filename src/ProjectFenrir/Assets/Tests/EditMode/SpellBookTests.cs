@@ -10,7 +10,7 @@ namespace Fenrir.Tests.EditMode
     public class SpellBookTests
     {
         private static string ShippedFilePath([CallerFilePath] string thisFile = "")
-            => Path.Combine(Path.GetDirectoryName(thisFile), "..", "..", "Assets", "StreamingAssets",
+            => Path.Combine(Path.GetDirectoryName(thisFile), "..", "..", "StreamingAssets",
                             "Config", "Spells.json");
 
         private const string Valid =

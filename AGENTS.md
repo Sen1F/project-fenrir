@@ -206,7 +206,7 @@ test(save): add round-trip SaveManager tests
 
 ## Running tests
 
-Unity EditMode tests live in `src/ProjectFenrir/Tests/EditMode/`.
+Unity EditMode tests live in `src/ProjectFenrir/Assets/Tests/EditMode/`.
 Run via Unity Test Runner (Window → General → Test Runner → EditMode).
 No PlayMode tests yet — those come in Phase 3.
 CI does NOT run Unity tests (Personal license can't activate headless) — run them locally before every merge.

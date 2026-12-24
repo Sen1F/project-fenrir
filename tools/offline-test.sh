@@ -18,7 +18,7 @@ src+=("$S/Evolution/EvolutionCandidate.cs" "$S/Evolution/EvolutionChecker.cs"
       "$S/Combat/DeathClassifier.cs" "$S/Combat/AttackData.cs" "$S/Combat/AttackResolver.cs"
       "$S/Entities/Player/PlayerDeathType.cs" "$S/Awakening/ElementDistribution.cs"
       "$S/Save/ISaveManager.cs" "$S/Save/SaveData.cs")
-tests=("${(@f)$(find "$P/Tests/EditMode" -name '*.cs' ! -name 'SaveManagerTests.cs')}")
+tests=("${(@f)$(find "$P/Assets/Tests/EditMode" -name '*.cs' ! -name 'SaveManagerTests.cs')}")
 
 "$DOTNET" "$CSC" -nologo -target:exe -langversion:9.0 -nowarn:CS1701,CS1702,CS8632 \
   -define:UNITY_EDITOR -out:"$OUT/fenrir-offline-tests.dll" $refs \

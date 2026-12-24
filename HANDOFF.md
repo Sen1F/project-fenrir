@@ -39,7 +39,18 @@ without asking. The ones that block the most work:
 1. When the Editor has a licence: run the Unity Test Runner suite, then the first playtest. Check
    first: guard held with one thumb while the other swipes; whether quick jabs are dropped by the
    0.22 s tap limit; controls overlapping the creature on a phone; whether guarding and open look
-   different enough.
+   different enough. Also check: the name-entry field (an old uGUI `InputField` running with
+   only the new Input System); memory on an older iPhone (creature images import uncompressed,
+   about 4 MB each, and are never unloaded, so the boss fight can hold about 0.5 GB). UX points
+   to judge in that playtest, for the owner: control hints show only in the first fight, for
+   7 s; the charge bar's track stays faintly visible when idle; death and shrine sequences can
+   be shortened but not skipped.
+   Done (2026-12-24), from a code review before the first run: the Bootstrap scene had two
+   bootstraps (double services, two UIs, two save writers); the scene carried the legacy input
+   module; lore, spare and waystone stops could never finish (the reveal stopped itself); optional
+   frames logged false missing-image warnings; the EditMode tests sat outside `Assets/`, so Unity
+   would not have compiled them (now `Assets/Tests/EditMode`); the Keychain plugin's bool and
+   string return did not match across the interop boundary. 306 offline tests pass.
 2. Done (2026-12-22): `DuelEnemy.CurrentAttackId` exposes the attack winding up or striking,
    and the plunge frames are chosen by it. 306 offline tests pass.
 3. The boss's per-phase speed bonus shortens only the gap between chains, not the wind-ups.

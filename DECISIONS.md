@@ -54,6 +54,9 @@ The game is locked to landscape because the forest art is twice as wide as it is
 - **A (recommended):** keep landscape.
 - B: portrait, which needs the backgrounds and layouts redone.
 
+If A: Player Settings still allow auto-rotation, so the app can open in portrait for a moment
+before the code turns it. Setting Player Settings to landscape only is the follow-through.
+
 ## 7. The old 3D code
 
 The scripts and scene of the dropped 3D game are still in the repository and still compile.

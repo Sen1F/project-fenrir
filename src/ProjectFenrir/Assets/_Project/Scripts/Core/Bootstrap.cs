@@ -28,8 +28,30 @@ namespace Fenrir.Core
         private const string EnemyDefinitionsFile  = "EnemyDefinitions.json";
         private const string SpellsFile            = "Spells.json";
 
+        // Only one bootstrap may run: a second one would register a second set of services and
+        // build a second SliceApp, with two canvases and two writers racing on one save file.
+        private static bool _claimed;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetClaim() => _claimed = false;
+
+        private bool _owner;
+
+        private void Awake()
+        {
+            if (_claimed)
+            {
+                Debug.LogError($"[Bootstrap] A second Bootstrap on '{name}' was removed; the scene should hold only one.");
+                Destroy(gameObject);
+                return;
+            }
+            _claimed = true;
+            _owner = true;
+        }
+
         private async void Start()
         {
+            if (!_owner) return;
             DontDestroyOnLoad(gameObject);
             RegisterServices();
             await LoadSaveData();

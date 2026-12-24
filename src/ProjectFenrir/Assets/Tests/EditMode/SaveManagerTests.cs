@@ -104,6 +104,43 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void SaveAsync_CanBeWaitedOnFromTheMainThread()
+        {
+            // GameLoop blocks on the save when the app is backgrounded; nothing in it may need
+            // the main thread, or this would deadlock.
+            _manager.MarkDirty();
+            Assert.IsTrue(_manager.SaveAsync().Wait(GameConfig.SaveFlushTimeoutMs));
+            Assert.IsTrue(File.Exists(_tempPath));
+            Assert.IsFalse(_manager.IsDirty);
+        }
+
+        [Test]
+        public async Task IsDirty_StaysTrue_WhenAChangeIsMarkedDuringAWrite()
+        {
+            _manager.MarkDirty();
+            Task write = _manager.SaveAsync();
+            _manager.MarkDirty();
+            await write;
+            Assert.IsTrue(_manager.IsDirty, "the second change was not in the snapshot that was written");
+
+            await _manager.SaveAsync();
+            Assert.IsFalse(_manager.IsDirty);
+        }
+
+        [Test]
+        public async Task SaveAsync_WritesTheStateAtTheTimeOfTheCall()
+        {
+            _manager.Current.Character.Name = "Before";
+            Task write = _manager.SaveAsync();
+            _manager.Current.Character.Name = "After";
+            await write;
+
+            var freshManager = new SaveManager(overridePath: _tempPath);
+            await freshManager.LoadAsync();
+            Assert.AreEqual("Before", freshManager.Current.Character.Name);
+        }
+
+        [Test]
         public async Task SaveVersion_IsPreserved()
         {
             _manager.MarkDirty();

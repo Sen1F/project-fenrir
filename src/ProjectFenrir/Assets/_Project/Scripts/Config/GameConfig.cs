@@ -191,5 +191,10 @@ namespace Fenrir.Config
         // ── Save ─────────────────────────────────────────────────────────────
         public const string SaveFileName         = "save.json";
         public const string KeychainSlotSeedKey  = "fenrir_slot_seed_{0}"; // {0} = slot index
+        /// <summary>Set once when a slot's reroll is spent and never cleared, so deleting the save or the app cannot restore it.</summary>
+        public const string KeychainSlotRerollKey = "fenrir_slot_reroll_{0}"; // {0} = slot index
+        public const string KeychainFlagSet      = "1";
+        /// <summary>Longest the main thread waits for a save to reach disk when the app is backgrounded or quits.</summary>
+        public const int    SaveFlushTimeoutMs   = 2000;
     }
 }

@@ -1,5 +1,5 @@
 using System;
-using System.Threading.Tasks;
+using Fenrir.Config;
 using Fenrir.Save;
 using UnityEngine;
 
@@ -8,7 +8,7 @@ namespace Fenrir.Core
     /// <summary>
     /// Drives the top-level game loop:
     ///   - Pause / resume (Time.timeScale + SceneRouter state)
-    ///   - Application focus / pause → debounced auto-save on background
+    ///   - Application focus / pause / quit → auto-save, flushed to disk before returning
     ///
     /// Bus clearing on scene transitions lives in SceneRouter.TransitionAsync
     /// (before activation) so new-scene Awake/OnEnable subscriptions survive.
@@ -16,8 +16,6 @@ namespace Fenrir.Core
     public class GameLoop : MonoBehaviour
     {
         public bool IsPaused { get; private set; }
-
-        private bool _savePending;
 
         // ── Pause / Resume ────────────────────────────────────────────────────
 
@@ -43,35 +41,30 @@ namespace Fenrir.Core
 
         // ── Application lifecycle ─────────────────────────────────────────────
 
-        private void OnApplicationPause(bool paused)  { if (paused)   RequestSave(); }
-        private void OnApplicationFocus(bool focused) { if (!focused) RequestSave(); }
-        private void OnApplicationQuit()              { _ = TrySaveAsync(); }
+        private void OnApplicationPause(bool paused)  { if (paused)   FlushSave(); }
+        private void OnApplicationFocus(bool focused) { if (!focused) FlushSave(); }
+        private void OnApplicationQuit()              { FlushSave(); }
 
-        // ── Debounced save ────────────────────────────────────────────────────
-
-        private void RequestSave()
+        /// <summary>
+        /// Saves and waits for the file to reach disk before returning. Unity stops running the
+        /// main thread once these callbacks return (iOS suspends the app soon after), so a save
+        /// left to finish later may never finish. The save does no work on the main thread, so
+        /// waiting here cannot deadlock.
+        /// </summary>
+        private static void FlushSave()
         {
-            if (_savePending) return;
-            _savePending = true;
-            _ = TrySaveAsync();
-        }
+            if (!ServiceLocator.TryGet<ISaveManager>(out ISaveManager save) || !save.IsDirty) return;
 
-        private async Task TrySaveAsync()
-        {
             try
             {
-                if (!ServiceLocator.TryGet<ISaveManager>(out ISaveManager save)) return;
-                if (!save.IsDirty) return;
-                await save.SaveAsync();
-                Debug.Log("[GameLoop] Auto-saved.");
+                if (save.SaveAsync().Wait(GameConfig.SaveFlushTimeoutMs))
+                    Debug.Log("[GameLoop] Auto-saved.");
+                else
+                    Debug.LogWarning("[GameLoop] Auto-save still writing after the timeout.");
             }
             catch (Exception ex)
             {
                 Debug.LogError($"[GameLoop] Auto-save failed: {ex.Message}");
-            }
-            finally
-            {
-                _savePending = false;
             }
         }
     }

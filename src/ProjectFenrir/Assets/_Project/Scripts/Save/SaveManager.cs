@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 
@@ -9,9 +10,14 @@ namespace Fenrir.Save
     {
         public SaveData Current { get; private set; } = new SaveData();
 
-        private bool _isDirty;
         private readonly string _savePath;
+        private readonly object _gate = new();
         private Task _writeChain = Task.CompletedTask;
+
+        // Counts MarkDirty calls; a write records the count its snapshot was taken at. A change
+        // marked while a write is under way therefore stays dirty until a later write covers it.
+        private int _markCount;
+        private int _savedMark;
 
         private const string TempSuffix = ".tmp";
 
@@ -22,32 +28,47 @@ namespace Fenrir.Save
         }
 
         /// <summary>
-        /// Writes the save. Calls are queued behind one another, so overlapping requests
-        /// (a stage ending while the app is being backgrounded) never write the file at once.
+        /// Snapshots the save on the calling thread, then writes it on a worker thread. Writes are
+        /// queued behind one another, so overlapping requests never write the file at once.
+        /// No step waits for Unity's main thread: once iOS backgrounds the app the player loop
+        /// stops, and a write that needed it to finish would be left half done until the app
+        /// came back, or lost if iOS ended it. Callers may therefore block on the returned task.
         /// </summary>
         public Task SaveAsync()
         {
-            _writeChain = WriteAfterAsync(_writeChain);
-            return _writeChain;
-        }
-
-        private async Task WriteAfterAsync(Task previous)
-        {
-            await previous;
-
+            string json;
+            int mark = Volatile.Read(ref _markCount);
             try
             {
                 Current.Version    = SaveData.CurrentVersion;
                 Current.SavedAtUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                string json = JsonUtility.ToJson(Current, prettyPrint: true);
+                json = JsonUtility.ToJson(Current, prettyPrint: true);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[SaveManager] Save failed: {ex}");
+                return Task.CompletedTask;
+            }
 
+            lock (_gate)
+            {
+                _writeChain = _writeChain.ContinueWith(_ => Write(json, mark), CancellationToken.None,
+                                                       TaskContinuationOptions.None, TaskScheduler.Default);
+                return _writeChain;
+            }
+        }
+
+        private void Write(string json, int mark)
+        {
+            try
+            {
                 // Written beside the save and swapped in, so a kill mid-write cannot leave half a file.
                 string temp = _savePath + TempSuffix;
-                await File.WriteAllTextAsync(temp, json);
+                File.WriteAllText(temp, json);
                 if (File.Exists(_savePath)) File.Delete(_savePath);
                 File.Move(temp, _savePath);
 
-                _isDirty = false;
+                Volatile.Write(ref _savedMark, mark);
             }
             catch (Exception ex)
             {
@@ -99,8 +120,8 @@ namespace Fenrir.Save
             }
         }
 
-        public void MarkDirty() => _isDirty = true;
+        public void MarkDirty() => Interlocked.Increment(ref _markCount);
 
-        public bool IsDirty => _isDirty;
+        public bool IsDirty => Volatile.Read(ref _savedMark) != Volatile.Read(ref _markCount);
     }
 }

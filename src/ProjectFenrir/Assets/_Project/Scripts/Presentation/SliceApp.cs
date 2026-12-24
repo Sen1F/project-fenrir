@@ -154,8 +154,13 @@ namespace Fenrir.Presentation
             if (events.GetComponent<InputSystemUIInputModule>() != null) return;
 
             // The scene's event system may carry the legacy input module, which throws every
-            // frame when only the Input System package is active and delivers no clicks.
-            foreach (BaseInputModule legacy in events.GetComponents<BaseInputModule>()) Destroy(legacy);
+            // frame when only the Input System package is active and delivers no clicks. Disabled
+            // first because Destroy waits for the end of the frame and the module would tick once more.
+            foreach (BaseInputModule legacy in events.GetComponents<BaseInputModule>())
+            {
+                legacy.enabled = false;
+                Destroy(legacy);
+            }
 
             // A module added from code has no actions until told to take the defaults.
             events.gameObject.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();

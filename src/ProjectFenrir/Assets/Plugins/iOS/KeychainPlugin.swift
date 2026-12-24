@@ -55,11 +55,9 @@ import Security
 func Keychain_GetSeed(key: UnsafePointer<CChar>) -> UnsafePointer<CChar>? {
     let keyString = String(cString: key)
     guard let value = KeychainPlugin.getSeed(key: keyString) else { return nil }
-    // Caller does not free — returned pointer lives in a static buffer per call.
-    // Unity marshals the value before the next call.
-    let buffer = UnsafeMutablePointer<CChar>.allocate(capacity: value.utf8.count + 1)
-    value.withCString { src in _ = strcpy(buffer, src) }
-    return UnsafePointer(buffer)
+    // The C# marshaller copies the string and then releases this pointer with free(),
+    // so it must come from malloc.
+    return value.withCString { UnsafePointer(strdup($0)) }
 }
 
 @_cdecl("Keychain_SetSeed")

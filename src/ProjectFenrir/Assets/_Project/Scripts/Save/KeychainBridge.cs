@@ -13,7 +13,9 @@ namespace Fenrir.Save
         [System.Runtime.InteropServices.DllImport("__Internal")]
         private static extern string Keychain_GetSeed(string key);
 
+        // Swift's Bool is one byte; the default bool marshalling reads four.
         [System.Runtime.InteropServices.DllImport("__Internal")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.I1)]
         private static extern bool Keychain_SetSeed(string key, string value);
 #endif
 

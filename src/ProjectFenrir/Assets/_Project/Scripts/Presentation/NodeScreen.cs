@@ -303,10 +303,12 @@ namespace Fenrir.Presentation
             if (!_committed) _choicesGroup.blocksRaycasts = true;
         }
 
-        /// <summary>The peaceful answer: let the words in, then wait for the player to move on.</summary>
+        /// <summary>
+        /// The peaceful answer: let the words in, then wait for the player to move on.
+        /// Call <see cref="Settle"/> before starting it, never from inside it.
+        /// </summary>
         private IEnumerator Reveal(Action onContinue)
         {
-            Settle();
             StartCoroutine(Fx.Fade(_choicesGroup, 0f, ClearSeconds));
             yield return Fx.Fade(_promptGroup, 0f, ClearSeconds);
 
@@ -320,9 +322,9 @@ namespace Fenrir.Presentation
             yield return Fx.Fade(_affordGroup, AffordAlpha, AffordFadeSeconds);
         }
 
+        /// <summary>Call <see cref="Settle"/> before starting it, never from inside it.</summary>
         private IEnumerator Rest()
         {
-            Settle();
             StartCoroutine(Fx.Fade(_choicesGroup, 0f, ClearSeconds));
             StartCoroutine(Fx.Fade(_promptGroup, 0f, ClearSeconds));
             SetDim(RestDim, SwellSeconds);
@@ -341,7 +343,10 @@ namespace Fenrir.Presentation
             Finish(_onRest);
         }
 
-        /// <summary>Accepting mid-entrance cuts the entrance short, so bring what it left half-faded fully in.</summary>
+        /// <summary>
+        /// Accepting mid-entrance cuts the entrance short, so bring what it left half-faded fully in.
+        /// Stops every coroutine on the screen, so a coroutine that called it would stop itself.
+        /// </summary>
         private void Settle()
         {
             StopAllCoroutines();
@@ -386,6 +391,7 @@ namespace Fenrir.Presentation
         {
             if (_committed || _resolved) return;
             _committed = true;
+            Settle();
             switch (_mode)
             {
                 case Mode.Lore:

@@ -68,8 +68,10 @@ without asking. The ones that block the most work:
   after paying). Part of item 3.
 - Quitting mid-fight keeps that fight's trait signals and replays the fight. Part of item 3.
 - A simulated run takes 7 to 9 minutes of fight time against the 20 to 30 aimed for (item 13).
-- The stag's art is the weakest of the six creatures; the wolf's lunge rears up more than a wolf
-  would.
+- The drawn stag is the weakest of the six creatures. A Blender stag (2026-12-23, preview only,
+  `tools/art/preview/blender_stag/`) beats it in seven of nine frames; its weak spots are the
+  rack losing its points in the charge, one antler upright in the side wind-ups, and the centre
+  wind-up and charge looking alike. It waits on `DECISIONS.md` item 15 with the wolf.
 
 ## How work is done here
 

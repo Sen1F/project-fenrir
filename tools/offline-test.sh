@@ -17,6 +17,7 @@ src+=("$S/Evolution/EvolutionCandidate.cs" "$S/Evolution/EvolutionChecker.cs"
       "$S/Evolution/EvolutionSignatureConfig.cs" "$S/Evolution/IEvolutionChecker.cs"
       "$S/Combat/DeathClassifier.cs" "$S/Combat/AttackData.cs" "$S/Combat/AttackResolver.cs"
       "$S/Entities/Player/PlayerDeathType.cs" "$S/Awakening/ElementDistribution.cs"
+      "$S/Awakening/ElementSeedService.cs" "$S/Save/KeychainBridge.cs"
       "$S/Save/ISaveManager.cs" "$S/Save/SaveData.cs")
 tests=("${(@f)$(find "$P/Assets/Tests/EditMode" -name '*.cs' ! -name 'SaveManagerTests.cs')}")
 

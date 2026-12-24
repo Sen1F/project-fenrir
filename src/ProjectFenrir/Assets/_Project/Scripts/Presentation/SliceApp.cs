@@ -233,8 +233,10 @@ namespace Fenrir.Presentation
                 return;
             }
 
-            Element seedElement = _seeds.GetSlotElement(Character.SlotIndex);
-            _awakening.Show(seedElement, !Character.RerollUsed, _seeds.Reroll, (playerName, element, rerolled) =>
+            int slot = Character.SlotIndex;
+            Element seedElement = _seeds.GetSlotElement(slot);
+            bool canReroll = !Character.RerollUsed && !_seeds.IsRerollUsed(slot);
+            _awakening.Show(seedElement, canReroll, current => _seeds.Reroll(slot, current), (playerName, element, rerolled) =>
             {
                 Character.Name           = playerName;
                 Character.CurrentElement = element;

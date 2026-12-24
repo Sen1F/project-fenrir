@@ -25,16 +25,11 @@ import Security
         return value
     }
 
+    /// Add-only: returns false, and leaves the entry alone, when one already exists. Seeds and
+    /// reroll flags are permanent, and getSeed returns nil on any read error, so replacing an
+    /// entry after a failed read would destroy a slot's seed.
     @objc public static func setSeed(key: String, value: String) -> Bool {
         guard let data = value.data(using: .utf8) else { return false }
-
-        // Delete any existing entry first
-        let deleteQuery: [String: Any] = [
-            kSecClass as String:        kSecClassGenericPassword,
-            kSecAttrService as String:  service,
-            kSecAttrAccount as String:  key
-        ]
-        SecItemDelete(deleteQuery as CFDictionary)
 
         let addQuery: [String: Any] = [
             kSecClass as String:                kSecClassGenericPassword,
@@ -44,8 +39,7 @@ import Security
             kSecAttrAccessible as String:       kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
 
-        let status = SecItemAdd(addQuery as CFDictionary, nil)
-        return status == errSecSuccess
+        return SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess
     }
 }
 

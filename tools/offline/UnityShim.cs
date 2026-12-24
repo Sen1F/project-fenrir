@@ -22,6 +22,17 @@ namespace UnityEngine
         public static float Clamp01(float v)       => Math.Clamp(v, 0f, 1f);
     }
 
+    /// <summary>In memory only; stands in for the Keychain fallback used off device.</summary>
+    public static class PlayerPrefs
+    {
+        private static readonly System.Collections.Generic.Dictionary<string, string> Values = new();
+        public static string GetString(string key, string defaultValue) =>
+            Values.TryGetValue(key, out string value) ? value : defaultValue;
+        public static void SetString(string key, string value) => Values[key] = value;
+        public static void DeleteKey(string key) => Values.Remove(key);
+        public static void Save() { }
+    }
+
     [AttributeUsage(AttributeTargets.Field)]
     public sealed class SerializeField : Attribute { }
 

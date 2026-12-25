@@ -104,6 +104,7 @@ namespace Fenrir.Presentation
         private readonly Fader[]       _music      = new Fader[SoundMix.MusicLayers];
         private readonly List<AudioSource> _all    = new();
         private Func<int, bool> _shotBusy;
+        private GameObject _voices;
         private Fader    _crackle;
         private int      _bed;
         private SoundCue _bedCue = SoundCue.None;
@@ -136,6 +137,9 @@ namespace Fenrir.Presentation
             // The slice builds its own camera when a scene has none, and that one has no listener.
             if (FindAnyObjectByType<AudioListener>() == null) gameObject.AddComponent<AudioListener>();
             Limit();
+            // Beside the listener each would claim the limiter for itself, and Unity allows it only one.
+            _voices = new GameObject("Voices");
+            _voices.transform.SetParent(transform, false);
 
             for (int i = 0; i < _shots.Length; i++) _shots[i] = NewSource(false);
             for (int i = 0; i < _held.Length; i++)
@@ -172,7 +176,7 @@ namespace Fenrir.Presentation
 
         private AudioSource NewSource(bool loop)
         {
-            var source = gameObject.AddComponent<AudioSource>();
+            var source = _voices.AddComponent<AudioSource>();
             source.playOnAwake  = false;
             source.loop         = loop;
             source.spatialBlend = 0f;      // flat: sides are panned, nothing has a position

@@ -81,8 +81,9 @@ namespace Fenrir.Tests.PlayMode
         {
             Application.logMessageReceived -= Listen;
             Time.captureDeltaTime = 0f;
-            if (_view != null) Object.Destroy(_view.gameObject);
-            if (_root != null) Object.Destroy(_root);
+            // Also what a test that broke off left standing: the next one would see two of everything.
+            foreach (PlaceView view in Object.FindObjectsByType<PlaceView>(FindObjectsInactive.Include)) Object.Destroy(view.gameObject);
+            foreach (SliceApp app in Object.FindObjectsByType<SliceApp>(FindObjectsInactive.Include)) Object.Destroy(app.gameObject);
             if (_target != null) Object.Destroy(_target);
             if (_copy != null) Object.Destroy(_copy);
             ServiceLocator.Clear();

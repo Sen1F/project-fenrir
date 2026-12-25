@@ -117,6 +117,51 @@ namespace Fenrir.Tests.EditMode
         public void NoneElement_Throws()
             => AssertThrows(Book(Valid.Replace("\"Fire\"", "\"None\"")));
 
+        // ── A form's changed spell ────────────────────────────────────────────
+
+        private static readonly string Changed = Valid.Replace("\"fire_surge\"", "\"fire_surge_inferno\"")
+                                                      .Replace("\"Element\"", "\"Form\":\"inferno\",\"Element\"");
+
+        [Test]
+        public void FormSpell_ReplacesTheElementsSpellInItsSlot_ForThatFormOnly()
+        {
+            SpellBook book = SpellBook.Parse(Book(Changed, Valid));
+            Assert.AreEqual(1, book.SpellCount);
+            Assert.AreEqual(1, book.FormSpellCount);
+            Assert.AreEqual("fire_surge_inferno", book.ForElement(Element.Fire, "inferno")[0].Id);
+            Assert.AreEqual("fire_surge", book.ForElement(Element.Fire, "plasma")[0].Id);
+            Assert.AreEqual("fire_surge", book.ForElement(Element.Fire)[0].Id);
+        }
+
+        [Test]
+        public void FormSpell_ForAnUnknownForm_Throws_NamingIt()
+        {
+            FormatException ex = AssertThrows(Book(Valid, Changed.Replace("\"inferno\"", "\"infreno\"")));
+            Assert.IsTrue(ex.Message.Contains("infreno"), ex.Message);
+        }
+
+        [Test]
+        public void FormSpell_WithAnEmptyForm_Throws()
+            => AssertThrows(Book(Valid, Changed.Replace("\"inferno\"", "\"\"").Replace("\"UnlockLevel\":1", "\"UnlockLevel\":3")));
+
+        [Test]
+        public void FormSpell_WithNoSpellToReplace_Throws()
+            => AssertThrows(Book(Valid, Changed.Replace("\"UnlockLevel\":1", "\"UnlockLevel\":3")));
+
+        [Test]
+        public void TwoChangedSpellsForOneForm_Throw()
+            => AssertThrows(Book(Valid, Changed, Changed.Replace("fire_surge_inferno", "another")));
+
+        [Test]
+        public void UltimateWithAForm_Throws()
+            => AssertThrows("{\"Ultimates\":[" + Changed + "]}");
+
+        [TestCase("1")]
+        [TestCase("-0.1")]
+        [TestCase("\"0.1\"")]
+        public void HealthCostOutOfRangeOrAsText_Throws(string cost)
+            => AssertThrows(Book(Valid.Replace("\"Cost\":50", "\"Cost\":50,\"HealthCost\":" + cost)));
+
         [Test]
         public void SecondUltimateForAnElement_Throws()
         {

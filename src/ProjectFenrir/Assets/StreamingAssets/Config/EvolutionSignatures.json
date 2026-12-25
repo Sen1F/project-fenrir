@@ -3,169 +3,99 @@
     "inferno": {
       "Element": "Fire",
       "Thresholds": {
-        "Aggression": {
-          "Min": 65
-        },
-        "Recklessness": {
-          "Min": 70
-        },
-        "Mercy": {
-          "Max": 51
-        }
+        "Aggression":   { "Min": 58 },
+        "Recklessness": { "Min": 54 },
+        "Mercy":        { "Max": 48 }
       }
     },
     "phoenix_flame": {
       "Element": "Fire",
       "Thresholds": {
-        "Sacrifice": {
-          "Min": 56
-        },
-        "Mercy": {
-          "Min": 52
-        },
-        "Exploration": {
-          "Min": 53
-        }
+        "Sacrifice":    { "Min": 55 },
+        "Mercy":        { "Min": 52 },
+        "Exploration":  { "Min": 53 }
       }
     },
     "plasma": {
       "Element": "Fire",
       "Thresholds": {
-        "Curiosity": {
-          "Min": 55
-        },
-        "Wisdom": {
-          "Min": 62
-        },
-        "Aggression": {
-          "Min": 60
-        }
+        "Curiosity":    { "Min": 53.5 },
+        "Wisdom":       { "Min": 61 },
+        "Aggression":   { "Min": 52 }
       }
     },
     "abyssal_current": {
       "Element": "Water",
       "Thresholds": {
-        "Patience": {
-          "Min": 75
-        },
-        "Wisdom": {
-          "Min": 60
-        },
-        "Curiosity": {
-          "Min": 53
-        }
+        "Patience":     { "Min": 58 },
+        "Wisdom":       { "Min": 59.5 },
+        "Curiosity":    { "Min": 53.5 }
       }
     },
     "tidal_wrath": {
       "Element": "Water",
       "Thresholds": {
-        "Aggression": {
-          "Min": 65
-        },
-        "Recklessness": {
-          "Min": 70
-        },
-        "Mercy": {
-          "Max": 51
-        }
+        "Aggression":   { "Min": 58 },
+        "Dominance":    { "Min": 55 },
+        "Mercy":        { "Max": 48 }
       }
     },
     "mirror_surface": {
       "Element": "Water",
       "Thresholds": {
-        "Mercy": {
-          "Min": 52
-        },
-        "Loyalty": {
-          "Min": 54
-        },
-        "Sacrifice": {
-          "Min": 55
-        }
+        "Mercy":        { "Min": 52 },
+        "Loyalty":      { "Min": 53.5 },
+        "Sacrifice":    { "Min": 55 }
       }
     },
     "bedrock": {
       "Element": "Earth",
       "Thresholds": {
-        "Sacrifice": {
-          "Min": 56
-        },
-        "Loyalty": {
-          "Min": 54
-        },
-        "Dominance": {
-          "Min": 58
-        }
+        "Sacrifice":    { "Min": 57 },
+        "Loyalty":      { "Min": 53.5 },
+        "Dominance":    { "Min": 53 }
       }
     },
     "verdant_growth": {
       "Element": "Earth",
       "Thresholds": {
-        "Mercy": {
-          "Min": 52
-        },
-        "Curiosity": {
-          "Min": 56
-        },
-        "Exploration": {
-          "Min": 53
-        }
+        "Mercy":        { "Min": 54 },
+        "Curiosity":    { "Min": 53.5 },
+        "Exploration":  { "Min": 53 }
       }
     },
     "seismic": {
       "Element": "Earth",
       "Thresholds": {
-        "Aggression": {
-          "Min": 65
-        },
-        "Recklessness": {
-          "Min": 70
-        },
-        "Dominance": {
-          "Min": 55
-        }
+        "Aggression":   { "Min": 58 },
+        "Recklessness": { "Min": 53 },
+        "Dominance":    { "Min": 55 },
+        "Mercy":        { "Max": 48 }
       }
     },
     "galeform": {
       "Element": "Air",
       "Thresholds": {
-        "Exploration": {
-          "Min": 53
-        },
-        "Curiosity": {
-          "Min": 55
-        },
-        "Recklessness": {
-          "Min": 60
-        }
+        "Exploration":  { "Min": 55 },
+        "Curiosity":    { "Min": 55 },
+        "Recklessness": { "Min": 53 }
       }
     },
     "tempest": {
       "Element": "Air",
       "Thresholds": {
-        "Aggression": {
-          "Min": 65
-        },
-        "Dominance": {
-          "Min": 58
-        },
-        "Sacrifice": {
-          "Min": 55
-        }
+        "Aggression":   { "Min": 58 },
+        "Dominance":    { "Min": 55 },
+        "Sacrifice":    { "Min": 51 },
+        "Mercy":        { "Max": 48 }
       }
     },
     "whisper": {
       "Element": "Air",
       "Thresholds": {
-        "Patience": {
-          "Min": 75
-        },
-        "Wisdom": {
-          "Min": 60
-        },
-        "Mercy": {
-          "Min": 52
-        }
+        "Patience":     { "Min": 58 },
+        "Wisdom":       { "Min": 58 },
+        "Mercy":        { "Min": 54 }
       }
     }
   }

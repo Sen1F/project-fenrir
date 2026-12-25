@@ -40,7 +40,6 @@ namespace Fenrir.Presentation
         private const float TrembleAmplitude = 7f;
         private const float StrikeHoldSeconds = 0.16f;  // strike frame after an impact, before the state's frame returns
         private const float ChainHoldSeconds  = 0.06f;  // shorter when the next strike of a chain winds up at once
-        private const string BodySuffix      = "_body";
 
         // ── Guard and opening ─────────────────────────────────────────────────
         private const float GuardGlow       = 0.5f;     // dim while guarding: attacks will be deflected
@@ -134,12 +133,8 @@ namespace Fenrir.Presentation
             Recover, Stagger, WindupPlunge, StrikePlunge,
         }
 
-        // Frame suffix per pose; side is where the blow comes from as the player sees it.
-        private static readonly string[] PoseSuffix =
-        {
-            "", "_windup_left", "_windup_center", "_windup_right", "_strike_left", "_strike_center", "_strike_right",
-            "_recover", "_stagger", "_windup_plunge", "_strike_plunge",
-        };
+        // In the order of Pose. Shared with the preload, so a frame drawn here is always one loaded ahead.
+        private static readonly string[] PoseSuffix = CreatureFrames.Suffixes;
 
         /// <summary>Attacks drawn with the plunge frames instead of the per-side ones.</summary>
         private static bool UsesPlungeFrames(string attackId) => attackId == AttackLibrary.MeteorPlunge;
@@ -194,7 +189,7 @@ namespace Fenrir.Presentation
             // Resolve every frame once; a missing one falls back to idle, a missing plunge to centre.
             string id = enemy.Definition.Id;
             for (int i = 0; i < PoseSuffix.Length; i++)
-                _frames[i] = Art.Has(id + PoseSuffix[i] + BodySuffix) ? id + PoseSuffix[i] : id;
+                _frames[i] = Art.Has(id + PoseSuffix[i] + CreatureFrames.BodySuffix) ? id + PoseSuffix[i] : id;
             if (_frames[(int)Pose.WindupPlunge] == id) _frames[(int)Pose.WindupPlunge] = _frames[(int)Pose.WindupCenter];
             if (_frames[(int)Pose.StrikePlunge] == id) _frames[(int)Pose.StrikePlunge] = _frames[(int)Pose.StrikeCenter];
             _pose = Pose.Idle;
@@ -315,7 +310,7 @@ namespace Fenrir.Presentation
                     sy  *= 1f - RearShrink * rear;
                     oy  += RearLift * rear;
                     ox  += sign * RearShift * rear;
-                    if (p > TrembleFrom)
+                    if (p > TrembleFrom && p < 1f)      // still while a delayed strike is held back
                         ox += Mathf.Sin(clock * TrembleRate) * TrembleAmplitude * (p - TrembleFrom) / (1f - TrembleFrom);
 
                     if (_enemy.CurrentStrike.Unblockable)

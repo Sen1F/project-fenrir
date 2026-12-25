@@ -7,6 +7,7 @@ using Fenrir.Config;
 using Fenrir.Duel;
 using Fenrir.Evolution;
 using Fenrir.Presentation;
+using Fenrir.Run;
 using Fenrir.Save;
 using Fenrir.StateMachine;
 using Fenrir.Traits;
@@ -36,6 +37,7 @@ namespace Fenrir.Core
         private static void ResetClaim() => _claimed = false;
 
         private bool _owner;
+        private SaveManager _save;
 
         private void Awake()
         {
@@ -59,28 +61,41 @@ namespace Fenrir.Core
         {
             if (!_owner) return;
             DontDestroyOnLoad(gameObject);
-            RegisterServices();
-            await LoadSaveData();
-            gameObject.AddComponent<SliceApp>();
+
+            // An exception in an async void is only logged, which would leave a black screen.
+            try
+            {
+                if (!RegisterServices())
+                {
+                    StartupFailure.Show(transform, StartupFailure.ContentMessage);
+                    return;
+                }
+                await LoadSaveAndBegin();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                StartupFailure.Show(transform, StartupFailure.UnknownMessage);
+            }
         }
 
         // ── Service registration ──────────────────────────────────────────────
 
-        private void RegisterServices()
+        /// <summary>Returns false if something the game cannot be played without is missing.</summary>
+        private bool RegisterServices()
         {
             ServiceLocator.Register<AppStateMachine>(GetComponent<AppStateMachine>());
             ServiceLocator.Register<GameLoop>(GetComponent<GameLoop>());
-            ServiceLocator.Register<ISaveManager>(new SaveManager());
+            ServiceLocator.Register<ISaveManager>(_save = new SaveManager());
             ServiceLocator.Register<ElementSeedService>(new ElementSeedService());
 
             // A broken weights file falls back to the C# defaults. Signatures and enemies have
-            // no defaults: without them no form can be reached and no fight can start, so the
-            // failure is logged as an error rather than hidden.
+            // no defaults: without them no form can be reached and no fight can start.
             TraitWeightsConfig weights = LoadConfig(TraitWeightsFile, ConfigLoader.ParseTraitWeights)
                                          ?? new TraitWeightsConfig();
-            EvolutionSignaturesConfig signatures = LoadConfig(EvolutionSignaturesFile, ConfigLoader.ParseEvolutionSignatures)
-                                                   ?? new EvolutionSignaturesConfig();
-            EnemyRoster roster = LoadConfig(EnemyDefinitionsFile, EnemyRoster.Parse) ?? new EnemyRoster();
+            EvolutionSignaturesConfig signatures = LoadConfig(EvolutionSignaturesFile, ConfigLoader.ParseEvolutionSignatures);
+            EnemyRoster roster = LoadConfig(EnemyDefinitionsFile, EnemyRoster.Parse);
+            if (signatures == null || roster == null || !HasEveryEnemy(roster)) return false;
             // Without spells a duel is still playable, so an empty book is a safe fallback.
             SpellBook spells = LoadConfig(SpellsFile, SpellBook.Parse) ?? new SpellBook();
 
@@ -93,23 +108,59 @@ namespace Fenrir.Core
             Debug.Log($"[Bootstrap] Services registered: {weights.Weights.Count} weighted events, "
                     + $"{signatures.Signatures.Count} forms, {roster.Count} enemies, "
                     + $"{spells.SpellCount} spells and {spells.UltimateCount} ultimates.");
+            return true;
+        }
+
+        /// <summary>A creature missing from the roster would only show as a fight that never starts, deep in a run.</summary>
+        private static bool HasEveryEnemy(EnemyRoster roster)
+        {
+            bool complete = true;
+            foreach (RunStage stage in RunPath.Build())
+                foreach (RunNode node in stage.Options)
+                    foreach (string id in node.EnemyIds)
+                        if (!roster.TryGet(id, out _))
+                        {
+                            Debug.LogError($"[Bootstrap] '{node.Id}' needs the enemy '{id}', which {EnemyDefinitionsFile} does not define.");
+                            complete = false;
+                        }
+            return complete;
         }
 
         // ── Save loading ──────────────────────────────────────────────────────
 
-        private static async Task LoadSaveData()
+        private async Task LoadSaveAndBegin()
         {
-            ISaveManager save = ServiceLocator.Get<ISaveManager>();
-            bool loaded = await save.LoadAsync();
+            await _save.LoadAsync();
+            Debug.Log($"[Bootstrap] Save: {_save.LastLoad}");
+
+            if (_save.LastLoad == SaveLoadStatus.Unreadable)
+            {
+                // Going on would start a new game over a save that may open a moment later.
+                StartupFailure.Show(transform, StartupFailure.SaveMessage, Retry);
+                return;
+            }
 
             // Always created: a first-time player has no save yet but still needs their
             // behaviour recorded from the first fight.
             ServiceLocator.Register<ITraitAccumulator>(new TraitAccumulator(
-                save.Current.Character.Traits,
+                _save.Current.Character.Traits,
                 ServiceLocator.Get<TraitWeightsConfig>(),
                 ServiceLocator.Get<IEvolutionChecker>()));
 
-            Debug.Log($"[Bootstrap] Save loaded: {loaded}");
+            gameObject.AddComponent<SliceApp>().SaveStatus = _save.LastLoad;
+        }
+
+        private async void Retry()
+        {
+            try
+            {
+                await LoadSaveAndBegin();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                StartupFailure.Show(transform, StartupFailure.UnknownMessage);
+            }
         }
 
         // ── Config loading ────────────────────────────────────────────────────

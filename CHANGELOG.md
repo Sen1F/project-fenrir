@@ -30,6 +30,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 - Scope changed from a semi-open-world 3D action RPG to the slice. Traits reset each run.
   `SaveData.CurrentVersion` is now `0.2.0` and the save holds the active run and the codex
 - `PLAN.md`, `ROADMAP.md`, `README.md` and `CLAUDE.md` rewritten for the slice
+- Every stage gives the same XP; the first shrine moved to after the Ashwood waystone and none
+  follows the boss; a lost fight is retried at the health it was entered with. Save version
+  `0.3.0`: a run in progress from an older save is dropped
+- Dodging and the attack mix are judged once per won fight, path choices feed the traits, and
+  the twelve form thresholds are re-sized from simulated runs
 - Evolution candidates are returned best fit first
 - The single elemental ability is replaced by spells, and the counter by a directional parry.
   `COMBAT_SYSTEM.md` is superseded for duel rules

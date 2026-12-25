@@ -160,6 +160,8 @@ namespace Fenrir.Duel
         internal bool  CanEnrage;
         internal bool  CleanHitThisChain;
         internal bool  CleaveUsed;
+        /// <summary>An attack was deflected since this enemy was last open.</summary>
+        internal bool  GuardStruck;
         internal int   ArmourHits;
         internal float SlowUntil = float.NegativeInfinity;
         internal float SlowFactor = 1f;

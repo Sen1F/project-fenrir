@@ -13,6 +13,10 @@ namespace Fenrir.Config
         public const float TraitDecayRatePerDay  = 0.02f;   // disabled in MVP
         public const int   FrequencyDampenAfter  = 5;       // dampening kicks in after N identical events/session
         public const float FrequencyDampenFactor = 0.5f;   // each extra step halves the delta
+        /// <summary>A fight counts as heavy or light when more than this share of the attacks landed were of that kind.</summary>
+        public const float AttackMixShare        = 0.70f;
+        /// <summary>Casting with no more than this share of energy held counts as a low-energy cast.</summary>
+        public const float AbilityLowEnergyFraction = 0.30f;
 
         // ── Awakening ────────────────────────────────────────────────────────
         public const int   MaxCharacterSlots     = 2;
@@ -81,6 +85,26 @@ namespace Fenrir.Config
         public const float FeintEnergyMultiplier  = 3f;
         public const float CleaveExtraSeconds     = 0.5f;
 
+        // ── Duel: what each form adds (COMBAT_MODEL.md §9; the table is FormTraits.cs) ──
+        public const float InfernoLateSlashBonus  = 0.30f;
+        public const int   InfernoFreeSlashes     = 2;      // slashes in an opening before the bonus starts
+        public const float PhoenixHitHeal         = 0.03f;  // of maximum health, while under SacrificeHpThreshold
+        public const float PhoenixHeavyHeal       = 0.06f;
+        public const float PlasmaPatternEnergy    = 10f;
+        public const float AbyssalPatienceSlow    = 0.15f;
+        public const float TidalFullEnergySlashBonus = 0.25f;
+        public const float MirrorPerfectBlockThrow = 0.25f; // × slash; from 0.3 up, perfect blocks alone win fights
+        public const float BedrockBlockedOpeningBonus = 0.15f;  // draft: 0.30; with Stoneskin that gained too much
+        public const float VerdantAnsweredStrikeHeal = 0.01f;
+        public const float SeismicAftershockBonus = 1f;     // the slash deals double
+        public const int   SeismicAftershockHits  = 1;
+        public const float GaleformDodgeCooldownSeconds = 0.3f;
+        public const float GaleformBlockReduction = 0.40f;
+        public const float TempestCounterMultiplier = 3.0f; // draft: 3.45; parries alone then gained too much at rating 7
+        public const float WhisperUnhurtSlashBonus = 0.20f;
+        /// <summary>Health a spell's own health cost always leaves the player with.</summary>
+        public const float HealthCostSurvivalHp   = 1f;
+
         // ── Level and build (COMBAT_MODEL.md §6) ─────────────────────────────
         public const int   PlayerStartLevel       = 1;
         public const float SlashDamagePerLevel    = 0.06f;  // fraction of the base, per level above 1
@@ -88,7 +112,8 @@ namespace Fenrir.Config
         /// <summary>XP to the next level is XpToNextBase + XpToNextPerLevel × (level − 1).</summary>
         public const float XpToNextBase           = 1f;
         public const float XpToNextPerLevel       = 0.5f;
-        public const float XpEnemyKill            = 1f;
+        /// <summary>Every stage gives this much however it is resolved, so level follows the path and never the choices.</summary>
+        public const float XpPerStage             = 1f;
 
         // ── Difficulty scale (COMBAT_MODEL.md §7) ────────────────────────────
         public const int   RatingEven             = 4;
@@ -102,6 +127,8 @@ namespace Fenrir.Config
         public const int   MatchupElementSame     = 1;
         public const int   MatchupFormStrong      = -2;
         public const int   MatchupFormWeak        = 3;    // flat, so a same-level enemy can reach 8
+        /// <summary>Against a boss the weakness shrinks, so no form walks into a near-certain loss; the strength does not.</summary>
+        public const int   MatchupFormWeakBoss    = 1;
         public const int   MatchupMin             = -2;
         public const int   MatchupMax             = 4;
         /// <summary>Slashes in the standard opening a reference build is assumed to land.</summary>
@@ -152,13 +179,6 @@ namespace Fenrir.Config
         public const float DayEndFraction   = 0.50f;
         public const float DuskEndFraction  = 0.70f;
 
-        // ── XP ───────────────────────────────────────────────────────────────
-        public const float XpMultiplierBossKill      = 5f;
-        public const float XpMultiplierSecretArea    = 2f;
-        public const float XpMultiplierQuestComplete = 3f;
-        public const float XpMultiplierLoreRead      = 0.5f;
-        public const float XpMultiplierRareCreature  = 1.5f;
-
         // ── Death classification ──────────────────────────────────────────────
         public const float DeathCurrencyLossMin      = 0.15f;
         public const float DeathCurrencyLossMax      = 0.25f;
@@ -178,7 +198,27 @@ namespace Fenrir.Config
 
         // ── Run ──────────────────────────────────────────────────────────────
         public const int   KillsForHuntedRepeat  = 3;
+        /// <summary>
+        /// A retried fight starts at the health it was entered with, but never below this share of
+        /// maximum, which rises with each further death in the same fight. Nothing heals between
+        /// attempts, so without it a player who limped into a fight could be held there for good.
+        /// </summary>
+        public const float RetryMinHealthShare      = 0.35f;
+        public const float RetryMinHealthPerDeath   = 0.15f;
         public const int   MaxNameLength         = 24;
+
+        // ── Onboarding (SLICE_DESIGN.md, Onboarding) ─────────────────────────
+        // Seconds before impact at which a taught strike is held for the player's answer. Each
+        // must sit inside the window that makes that answer work.
+        public const float LessonDodgeHoldSeconds = 0.15f;  // inside DodgeInvincibilitySeconds, so either side is safe
+        public const float LessonGuardHoldSeconds = 0.50f;
+        public const float LessonParryHoldSeconds = 0.20f;  // inside ParryWindowSeconds
+        /// <summary>Speed while held. Above zero, so no state the player can get into can stop the fight for good.</summary>
+        public const float LessonHoldTimeScale    = 0.02f;
+        public const float LessonWindupTimeScale  = 0.60f;
+        public const float LessonOpeningTimeScale = 0.35f;
+        /// <summary>Death and shrine sequences can be tapped through once this many have been seen in full.</summary>
+        public const int   SequencesBeforeSkip    = 2;
 
         // ── Elemental Resistance ─────────────────────────────────────────────
         public const float ElementalResistanceMod  = -0.25f; // same element

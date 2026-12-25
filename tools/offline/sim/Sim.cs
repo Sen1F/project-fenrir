@@ -1,6 +1,8 @@
 // Plays duels and whole runs with scripted bots.
 //   run [miss]              whole runs per play style: run length, deaths, end-of-run traits, forms
+//   forms, traits           which style reaches which form: FormsSim.cs
 //   calibrate [fights] [miss]  one enemy at each rating 1-10, many times: win rate and health lost
+//   forms [fights] [form]   the checks of COMBAT_MODEL.md section 9 for every form (FormChecks.cs)
 // Bots read the screen as a person would: a delayed strike can bait them, and they miss a share of
 // reactions. They still react on the exact frame, so real players will land short of these numbers.
 using System;
@@ -26,7 +28,7 @@ public sealed class MemorySave : ISaveManager
 }
 
 public enum Defence { Dodge, Block, PerfectBlock, Parry, Mixed, None }
-public enum Offence { Slash, Patterns, Jab, Heavy, Mash, HeavyOnly, DamageSpellsOnly }
+public enum Offence { Slash, Patterns, Jab, Heavy, Mash, HeavyOnly, DamageSpellsOnly, AnySpellOnly, Nothing }
 
 /// <summary>How a bot fights.</summary>
 public sealed class Bot
@@ -44,6 +46,10 @@ public sealed class Bot
     public bool    SpellsOnlyWhenFull;
     /// <summary>Answers an unblockable strike with its usual defence instead of switching to a dodge.</summary>
     public bool    NeverDodges;
+    /// <summary>Takes the hit when a dodge is still cooling down, instead of raising the guard.</summary>
+    public bool    NeverGuards;
+    /// <summary>Which slots the bot casts, and when; null casts whatever it can afford.</summary>
+    public Func<DuelEngine, int, bool> MayCast;
 
     public Bot With(double miss) { var copy = (Bot)MemberwiseClone(); copy.Miss = miss; return copy; }
 }
@@ -56,7 +62,7 @@ public sealed class Style
     public bool ReadsLore, SparesCreature, FightsPacks, GoesAtNight, TakesHiddenPath;
 }
 
-public static class Sim
+public static partial class Sim
 {
     private const float Step = 1f / 60f;
     private const float MaxFightSeconds = 300f;
@@ -96,8 +102,20 @@ public static class Sim
             return 0;
         }
 
+        if (mode == "formfights") return CheckForms(roster, spells, int.Parse(Arg(0, "1000"), Inv), Arg(1, ""));
+
         TraitWeightsConfig weights = ConfigLoader.ParseTraitWeights(File.ReadAllText(Path.Combine(config, "TraitWeights.json")));
         EvolutionSignaturesConfig signatures = ConfigLoader.ParseEvolutionSignatures(File.ReadAllText(Path.Combine(config, "EvolutionSignatures.json")));
+        if (mode == "forms")
+        {
+            FormsSim.Forms(roster, spells, weights, signatures, int.Parse(Arg(0, "60"), Inv), double.Parse(Arg(1, "0.2"), Inv));
+            return 0;
+        }
+        if (mode == "traits")
+        {
+            FormsSim.Traits(roster, spells, weights, int.Parse(Arg(0, "60"), Inv), double.Parse(Arg(1, "0.2"), Inv));
+            return 0;
+        }
         if (mode == "reference")
         {
             ReferenceRuns(roster, spells, weights, signatures, int.Parse(Arg(0, "20"), Inv), double.Parse(Arg(1, "0.2"), Inv));
@@ -129,7 +147,8 @@ public static class Sim
     private const int CalibrationLevel = 5;
 
     private static Tally FightMany(EnemyDefinition enemy, int rating, Bot bot, SpellBook spells, Element element,
-                                   int fights, EnemyRank rank = EnemyRank.Standard)
+                                   int fights, EnemyRank rank = EnemyRank.Standard, string form = "",
+                                   bool withUltimate = false, float maxSeconds = MaxFightSeconds, Action<DuelEngine> watch = null)
     {
         var tally = new Tally();
         var rng = new Random(1000 + rating);
@@ -139,16 +158,19 @@ public static class Sim
             {
                 PlayerElement = element, PlayerLevel = CalibrationLevel, ScaleToBuild = true, Seed = 17 + i * 7919,
                 PlayerMaxHp = PlayerBuild.MaxHp(CalibrationLevel), PlayerHp = PlayerBuild.MaxHp(CalibrationLevel),
+                PlayerForm = form,
             };
             // The level is chosen so the rating, matchup included, is the one under test.
             int matchup = DifficultyScale.Matchup(enemy, element, setup.StrongAgainst, setup.WeakAgainst);
             int level = CalibrationLevel + rating - GameConfig.RatingEven - DifficultyScale.RankModifier(rank) - matchup;
             setup.AddEnemy(enemy, level, rank);
-            setup.Spells.AddRange(spells.ForElement(element));
+            setup.Spells.AddRange(spells.ForElement(element, form));
+            if (withUltimate) setup.Ultimate = spells.UltimateFor(element);
             var engine = new DuelEngine(setup, null);
+            watch?.Invoke(engine);
             if (engine.Enemies[0].Rating != rating)
                 throw new InvalidOperationException($"{enemy.Id} at level {level} is a {engine.Enemies[0].Rating}, not a {rating}");
-            PlayDuel(engine, bot, rng);
+            PlayDuel(engine, bot, rng, maxSeconds);
             tally.Add(engine, setup.PlayerHp);
         }
         return tally;
@@ -205,7 +227,7 @@ public static class Sim
             Console.WriteLine($"\n=== {element} ===");
             Console.WriteLine($"{"style",-10} {"min",5} {"deaths",6} {"lvl",3}  "
                             + string.Join(" ", Enum.GetNames(typeof(TraitKey)).Select(n => n.Substring(0, 4).PadLeft(5)))
-                            + "  ravine -> sanctum");
+                            + "  ashwood -> ravine");
             foreach (Style style in styles)
             {
                 style.Bot = style.Bot.With(miss);
@@ -272,7 +294,7 @@ public static class Sim
         var rng = new Random(99 + seed - 1234);   // 99 for the default seed, as before
         float seconds = 0f;
         int deaths = 0;
-        string ravine = "-", sanctum = "-";
+        string ashwood = "-", ravine = "-";
         bool gaveUp = false;
 
         while (!controller.IsComplete && !gaveUp)
@@ -287,22 +309,22 @@ public static class Sim
                 case NodeKind.Waystone: controller.Rest(); break;
                 case NodeKind.Creature:
                     if (style.SparesCreature) controller.SpareCreature();
-                    else gaveUp = !Fight(controller, node, style, accumulator.Process, rng, ref seconds, ref deaths);
+                    else gaveUp = !Fight(controller, node, style, controller.HoldDuelSignal, rng, ref seconds, ref deaths);
                     break;
                 case NodeKind.Shrine:
                     ShrineResult result = controller.ResolveShrine();
                     string text = result.Outcome == ShrineOutcome.Evolved ? result.EvolutionId
                                 : result.Outcome == ShrineOutcome.Silent  ? "silent" : "(done)";
-                    if (node.Id == "shrine_ravine") ravine = text; else sanctum = text;
+                    if (node.Id == "shrine_ashwood") ashwood = text; else ravine = text;
                     break;
                 default:
-                    gaveUp = !Fight(controller, node, style, accumulator.Process, rng, ref seconds, ref deaths);
+                    gaveUp = !Fight(controller, node, style, controller.HoldDuelSignal, rng, ref seconds, ref deaths);
                     break;
             }
         }
 
         if (print)
-            Console.WriteLine($"{style.Name,-10} {seconds / 60f,5:F1} {deaths,6} {controller.PlayerLevel,3}  {Traits(accumulator.Profile)}  {ravine} -> {sanctum}");
+            Console.WriteLine($"{style.Name,-10} {seconds / 60f,5:F1} {deaths,6} {controller.PlayerLevel,3}  {Traits(accumulator.Profile)}  {ashwood} -> {ravine}");
         string form = save.Current.Character.CurrentEvolution;
         return new RunOutcome
         {
@@ -372,7 +394,7 @@ public static class Sim
         _                => SlashDirection.Up,
     };
 
-    public static void PlayDuel(DuelEngine engine, Bot bot, Random rng)
+    public static void PlayDuel(DuelEngine engine, Bot bot, Random rng, float maxSeconds = MaxFightSeconds)
     {
         var reads = new Dictionary<int, Read>();   // by enemy, for its current wind-up
         var openSince = new Dictionary<int, float>();
@@ -400,7 +422,7 @@ public static class Sim
             else if (e.Type == DuelEventType.OpeningStarted) { }
         };
 
-        for (float t = 0f; t < MaxFightSeconds && engine.Outcome == DuelOutcome.Ongoing; t += Step)
+        for (float t = 0f; t < maxSeconds && engine.Outcome == DuelOutcome.Ongoing; t += Step)
         {
             bool wantBlock = false;
             float soonest = float.PositiveInfinity;   // seconds to the next impact as the bot sees it
@@ -428,7 +450,7 @@ public static class Sim
                                 engine.Dodge(enemy.CurrentStrike.Side == StrikeSide.Left ? StrikeSide.Right : StrikeSide.Left);
                                 read.Answered = true;
                             }
-                            else wantBlock = true;   // dodge still cooling down: guard instead
+                            else if (!bot.NeverGuards) wantBlock = true;   // dodge still cooling down: guard instead
                         }
                         break;
                     case Defence.Block:
@@ -481,12 +503,14 @@ public static class Sim
             return;
         }
 
-        if (bot.Offence == Offence.DamageSpellsOnly)
+        if (bot.Offence == Offence.Nothing) return;
+
+        if (bot.Offence == Offence.DamageSpellsOnly || bot.Offence == Offence.AnySpellOnly)
         {
             if (!engine.CanAct) return;
             if (engine.CanCastUltimate) { engine.CastUltimate(); return; }
             for (int slot = 0; slot < engine.SpellCount; slot++)
-                if (engine.CanCastSpell(slot) && engine.SpellAt(slot).Effects.Any(e => e.Type == SpellEffectType.Damage))
+                if (engine.CanCastSpell(slot) && (bot.Offence == Offence.AnySpellOnly || engine.SpellAt(slot).Effects.Any(e => e.Type == SpellEffectType.Damage)))
                 {
                     engine.CastSpell(slot);
                     return;
@@ -503,7 +527,7 @@ public static class Sim
             if (engine.CanCastUltimate) { engine.CastUltimate(); return; }
             for (int slot = engine.SpellCount - 1; slot >= 0; slot--)
             {
-                if (!engine.CanCastSpell(slot)) continue;
+                if (!engine.CanCastSpell(slot) || bot.MayCast?.Invoke(engine, slot) == false) continue;
                 if (bot.SpellsOnlyWhenFull && engine.Energy < GameConfig.EnergyMax) break;
                 engine.CastSpell(slot);
                 return;

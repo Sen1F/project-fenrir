@@ -52,6 +52,31 @@ namespace Fenrir.Tests.EditMode
             => Assert.AreEqual(1, DifficultyScale.FormTerm(new[] { EnemyTag.Swift, EnemyTag.Ranged },
                                                            new[] { EnemyTag.Swift }, new[] { EnemyTag.Ranged }));
 
+        [TestCase(FormLibrary.Family.Force,     -2)]
+        [TestCase(FormLibrary.Family.Insight,    1)]
+        [TestCase(FormLibrary.Family.Endurance, -2)]
+        [TestCase(FormLibrary.Family.Wandering,  1)]
+        public void AgainstABoss_WeaknessCountsOnlyPlusOne_AndStrengthStaysMinusTwo(FormLibrary.Family family, int expected)
+        {
+            EnemyDefinition boss = EnemyRoster.Parse(File.ReadAllText(ShippedRosterPath())).Get(RunPath.BossId);
+            Assert.AreEqual(expected, Matchup(boss, Element.Earth, family));
+        }
+
+        [Test]
+        public void TheEmberlord_IsAtMostANine_ForAnyFormAtItsOwnLevel()
+        {
+            EnemyDefinition boss = EnemyRoster.Parse(File.ReadAllText(ShippedRosterPath())).Get(RunPath.BossId);
+            foreach (string id in FormLibrary.AllIds)
+            {
+                FormLibrary.TryGet(id, out FormLibrary.Form form);
+                int rating = DifficultyScale.Rating(boss.Level, boss.Level, EnemyRank.Boss,
+                                                    Matchup(boss, form.Element, form.Family));
+                // Only Plasma has both the element and the form against it.
+                Assert.LessOrEqual(rating, id == "plasma" ? 9 : 8, id);
+                Assert.GreaterOrEqual(rating, 5, id);
+            }
+        }
+
         [Test]
         public void Matchup_IsKeptBetweenMinusTwoAndPlusFour()
         {

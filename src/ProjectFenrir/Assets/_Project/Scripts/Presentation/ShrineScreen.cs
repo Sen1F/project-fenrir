@@ -9,7 +9,8 @@ namespace Fenrir.Presentation
 {
     /// <summary>
     /// A shrine on the path. Touching it either answers with an evolution, stays cold, or
-    /// shows that it has already answered. The screen never says why.
+    /// shows that it has already answered. The screen never says why. Once a few answers have been
+    /// watched, a tap goes straight to the words.
     /// </summary>
     public sealed class ShrineScreen : SliceScreen
     {
@@ -79,6 +80,7 @@ namespace Fenrir.Presentation
         private RunNode _node;
         private Color _colour;
         private Func<ShrineResult> _touch;
+        private Func<bool> _maySkip;
         private Action _onDone;
         private ShrineResult _result;
 
@@ -89,6 +91,7 @@ namespace Fenrir.Presentation
         private bool _fastForward;
         private bool _finished;
         private bool _dimmed;
+        private bool _skippable;
 
         protected override void Build()
         {
@@ -108,7 +111,7 @@ namespace Fenrir.Presentation
             Ui.Anchor(_outcomeLine.rectTransform, 0.15f, 0.16f, 0.85f, 0.28f);
 
             _accept = Ui.TextButton(_stage, "Accept", "", OnAccept);
-            Ui.Anchor((RectTransform)_accept.transform, 0.40f, 0.07f, 0.60f, 0.15f);
+            Ui.Anchor((RectTransform)_accept.transform, 0.36f, 0.045f, 0.64f, 0.045f + Ui.TouchHeight);
             _acceptGroup = Ui.Group(_accept.gameObject);
 
             _flood = Ui.Solid(Root, "Flood", Ui.Clear);
@@ -133,15 +136,17 @@ namespace Fenrir.Presentation
             _catcher.onClick.AddListener(OnCatcherTap);
         }
 
-        public void Show(RunNode node, Element element, Func<ShrineResult> touch, Action onDone)
+        /// <param name="maySkip">Asked once, when the answer begins: may the player tap through it?</param>
+        public void Show(RunNode node, Element element, Func<ShrineResult> touch, Func<bool> maySkip, Action onDone)
         {
+            _maySkip = maySkip;
             _node   = node;
             _colour = ElementPalette.ColourOf(element);
             _touch  = touch;
             _onDone = onDone;
 
             StopAllCoroutines();
-            _touched = _nameShown = _continueShown = _fastForward = _finished = _dimmed = false;
+            _touched = _nameShown = _continueShown = _fastForward = _finished = _dimmed = _skippable = false;
             _breathing = false;
 
             _stage.anchoredPosition = Vector2.zero;
@@ -219,6 +224,7 @@ namespace Fenrir.Presentation
 
             _result = _touch();
             _touch = null;
+            _skippable = _maySkip != null && _maySkip();
             StartCoroutine(Answer());
         }
 
@@ -227,6 +233,8 @@ namespace Fenrir.Presentation
             StartCoroutine(Fx.Fade(_acceptGroup, 0f, TouchFadeSeconds));
             yield return Fx.Fade(_prompt, 0f, TouchFadeSeconds);
             _shrine.SetGlowLevel(DormantGlow);
+            // Not sooner: the second tap of a double tap on the button would skip the answer unseen.
+            _catcher.gameObject.SetActive(_skippable);
 
             switch (_result.Outcome)
             {
@@ -241,6 +249,7 @@ namespace Fenrir.Presentation
         private IEnumerator Evolve()
         {
             float seed = UnityEngine.Random.value * 100f;
+            Feedback.Play(SoundCue.ShrineResist);
 
             // Resistance: the glow climbs unevenly, as if pushing against something.
             yield return Fx.Over(ResistSeconds, t =>
@@ -256,6 +265,7 @@ namespace Fenrir.Presentation
             _stage.anchoredPosition = Vector2.zero;
 
             // Break: the element takes the whole screen.
+            Feedback.Play(SoundCue.ShrineBreak, HapticCue.Medium);
             App.Backdrop.Flash(_colour, BreakFlashSeconds);
             App.Backdrop.Nudge(UnityEngine.Random.insideUnitCircle.normalized * BreakNudge);
             _shrine.SetGlowLevel(BreakGlow);
@@ -295,6 +305,7 @@ namespace Fenrir.Presentation
 
         private IEnumerator Silent()
         {
+            Feedback.Play(SoundCue.ShrineSilent);
             // Long enough that the player starts to expect something.
             StartCoroutine(Fx.Over(SilentCoolSeconds, t => _shrine.SetGlowLevel(Mathf.Lerp(DormantGlow, ColdGlow, Fx.EaseInOut(t)))));
             yield return Fx.Wait(SilentBeatSeconds);
@@ -305,6 +316,7 @@ namespace Fenrir.Presentation
 
         private IEnumerator Answered()
         {
+            Feedback.Play(SoundCue.ShrineAnswered);
             yield return Fx.Over(PulseUpSeconds, t => _shrine.SetGlowLevel(Mathf.Lerp(DormantGlow, PulseGlow, Fx.EaseOut(t))));
             yield return Fx.Over(PulseDownSeconds, t => _shrine.SetGlowLevel(Mathf.Lerp(PulseGlow, DormantGlow, Fx.EaseInOut(t))));
             yield return ShowOutcomeLine();
@@ -319,11 +331,50 @@ namespace Fenrir.Presentation
             yield return Fx.Fade(_continue, ContinueAlpha, ContinueFadeSeconds);
         }
 
+        // ── Skipped ───────────────────────────────────────────────────────────
+
+        /// <summary>The state each sequence ends in, without the way there.</summary>
+        private void ShowAnswerAtOnce()
+        {
+            _acceptGroup.alpha = 0f;
+            _prompt.color = Ui.WithAlpha(_prompt.color, 0f);
+            _stage.anchoredPosition = Vector2.zero;
+            _shrine.Rect.localScale = Vector3.one;
+
+            if (_result.Outcome == ShrineOutcome.Evolved)
+            {
+                _dimmed = true;
+                App.Backdrop.SetDim(1f, 0f);
+                Ui.Group(_stage.gameObject).alpha = 0f;
+                _flood.color = Ui.WithAlpha(_colour, 0f);
+                _black.color = Ui.WithAlpha(Ui.Ink, 1f);
+                _formName.text  = FormLibrary.NameOf(_result.EvolutionId);
+                _formName.color = Ui.WithAlpha(_colour, 1f);
+                _formLine.text  = _result.JournalLine;
+                _formLine.color = Ui.Bone;
+            }
+            else
+            {
+                _shrine.SetGlowLevel(_result.Outcome == ShrineOutcome.Silent ? ColdGlow : DormantGlow);
+                _outcomeLine.text  = _result.JournalLine;
+                _outcomeLine.color = Ui.Bone;
+            }
+
+            _nameShown = _continueShown = true;
+            StartCoroutine(Fx.Fade(_continue, ContinueAlpha, ContinueFadeSeconds));
+        }
+
         // ── Leaving ───────────────────────────────────────────────────────────
 
         private void OnCatcherTap()
         {
             if (_finished) return;
+            if (_skippable && !_nameShown && !_continueShown)
+            {
+                StopAllCoroutines();
+                ShowAnswerAtOnce();
+                return;
+            }
             if (!_continueShown)
             {
                 // Once the name is up, a tap only hurries the rest; it never cuts the name short.

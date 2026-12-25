@@ -135,6 +135,19 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void ThePath_HasTwelveStages_WithAShrineAfterTheAshwoodWaystone_AndOneBeforeTheBoss()
+        {
+            Assert.AreEqual(12, _run.Stages.Count);
+            Assert.AreEqual(StageOf("waystone_ashwood", out _) + 1, StageOf("shrine_ashwood", out _));
+            Assert.Less(StageOf("shrine_ravine", out _), StageOf("boss_emberlord", out _));
+
+            int shrines = 0;
+            foreach (RunStage stage in _run.Stages)
+                if (stage.Options[0].Kind == NodeKind.Shrine) shrines++;
+            Assert.AreEqual(2, shrines);
+        }
+
+        [Test]
         public void EveryFormInTheLibrary_HasANameAndAJournalLine()
         {
             foreach (string id in FormLibrary.AllIds)
@@ -218,6 +231,63 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(0, _save.Current.Codex.Forms.Count);
         }
 
+        [Test]
+        public void ARunThatMeetsNoSignature_FinishesUnchanged_AndTheCodexCountsIt()
+        {
+            Enter("shrine_ashwood");
+            Assert.AreEqual(ShrineOutcome.Silent, _run.ResolveShrine().Outcome);
+            Enter("shrine_ravine");
+            Assert.AreEqual(ShrineOutcome.Silent, _run.ResolveShrine().Outcome);
+            Enter("boss_emberlord");
+            _run.CompleteDuel(Win(50f, RunPath.BossId));
+
+            Assert.IsTrue(_run.IsComplete);
+            Assert.AreEqual("", _run.FinishRun());
+            Assert.AreEqual(1, _save.Current.Codex.RunsUnevolved);
+            Assert.AreEqual(1, _save.Current.Codex.RunsCompleted);
+        }
+
+        // ── Save from an older version ────────────────────────────────────────
+
+        [Test]
+        public void AnOlderSave_LosesOnlyItsRunInProgress()
+        {
+            SaveData old = _save.Current;
+            old.Version = "0.2.0";
+            old.Run.StageIndex = 11;
+            old.Run.PendingNodeId = "shrine_sanctum";
+            old.Character.HasAwakened = true;
+            old.Character.RerollUsed = true;
+            old.Character.CurrentEvolution = "inferno";
+            old.Character.Traits.Set(TraitKey.Aggression, 90f);
+            old.Character.JournalEntries.Add("a line");
+            old.Codex.Forms.Add("inferno");
+            old.Codex.RunsCompleted = 4;
+
+            old.Upgrade();
+
+            Assert.AreEqual(SaveData.CurrentVersion, old.Version);
+            Assert.IsFalse(old.Run.Active);
+            Assert.AreEqual(0, old.Run.StageIndex);
+            Assert.AreEqual(1, old.Run.Number, "the run count goes on");
+            Assert.AreEqual("", old.Character.CurrentEvolution);
+            Assert.AreEqual(GameConfig.TraitNeutral, old.Character.Traits.Get(TraitKey.Aggression), 0.001f);
+            Assert.AreEqual(Element.Fire, old.Character.CurrentElement);
+            Assert.IsTrue(old.Character.HasAwakened && old.Character.RerollUsed);
+            Assert.AreEqual(1, old.Character.JournalEntries.Count);
+            Assert.AreEqual(1, old.Codex.Forms.Count);
+            Assert.AreEqual(4, old.Codex.RunsCompleted);
+        }
+
+        [Test]
+        public void ACurrentSave_KeepsItsRun()
+        {
+            Enter("fields_revenant");
+            _save.Current.Upgrade();
+            Assert.IsTrue(_run.HasActiveRun);
+            Assert.AreEqual("fields_revenant", _run.PendingNode.Id);
+        }
+
         // ── Nodes ─────────────────────────────────────────────────────────────
 
         [Test]
@@ -269,6 +339,45 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(1, Count<SecretAreaDiscoveredEvent>());
         }
 
+        [TestCase("lore_tree", false)]
+        [TestCase("wait_for_dawn", false)]
+        [TestCase("lore_doctrine", false)]
+        [TestCase("threshold_pack", true)]
+        [TestCase("night_wisp", true)]
+        [TestCase("fields_pack", true)]
+        public void AForkWithAWayAroundAFight_SaysWhetherTheFightWasTaken(string nodeId, bool sought)
+        {
+            Enter(nodeId);
+            Assert.AreEqual(sought ? 1 : 0, Count<FightSoughtEvent>());
+            Assert.AreEqual(sought ? 0 : 1, Count<FightAvoidedEvent>());
+        }
+
+        [Test]
+        public void TheCamp_CountsOnlyWhenRead_AndTheTreeWhenApproached()
+        {
+            Enter("lore_camp");
+            _run.ResolveLore(read: false);
+            Assert.AreEqual(0, Count<CampReadEvent>());
+            Enter("lore_camp");
+            _run.ResolveLore(read: true);
+            Assert.AreEqual(1, Count<CampReadEvent>());
+
+            Enter("lore_tree");
+            Assert.AreEqual(1, Count<PathLeftEvent>());
+        }
+
+        [Test]
+        public void HuntingTheStag_CostsMercy_OnceItIsDead()
+        {
+            Enter("creature_stag");
+            _run.CompleteDuel(Loss(RunPath.StagId));
+            Assert.AreEqual(0, Count<CreatureHuntedEvent>());
+
+            _run.CompleteDuel(Win(50f, RunPath.StagId));
+            Assert.AreEqual(1, Count<CreatureHuntedEvent>());
+            Assert.Less(_accumulator.Profile.Get(TraitKey.Mercy), GameConfig.TraitNeutral);
+        }
+
         [Test]
         public void DirectPath_FiresNoHiddenPathSignals()
         {
@@ -284,7 +393,7 @@ namespace Fenrir.Tests.EditMode
             Enter("waystone_ashwood");
             _run.Rest();
 
-            Assert.AreEqual(GameConfig.PlayerMaxHp, _run.PlayerHp, 0.001f);
+            Assert.AreEqual(_run.PlayerMaxHp, _run.PlayerHp, 0.001f);
             Assert.AreEqual(1, Count<ExtendedSafeZoneEvent>());
         }
 
@@ -313,20 +422,35 @@ namespace Fenrir.Tests.EditMode
             _run.CompleteDuel(Win(63f, RunPath.WolfId));
 
             Assert.AreEqual(stage + 1, _run.StageIndex);
-            // The first kill is also the first level, which adds its health on top.
+            // The first stage is also the first level, which adds its health on top.
             Assert.AreEqual(63f + GameConfig.PlayerMaxHpPerLevel, _run.PlayerHp, 0.001f);
         }
 
         [Test]
-        public void Losing_StaysOnTheStage_WithFullHealth()
+        public void Losing_StaysOnTheStage_AtTheHealthTheFightWasEnteredWith()
         {
-            Enter("threshold_wolf");
+            RunNode node = Enter("threshold_wolf");
+            _save.Current.Run.PlayerHp = 60f;
             int stage = _run.StageIndex;
             _run.CompleteDuel(Loss(RunPath.WolfId));
 
             Assert.AreEqual(stage, _run.StageIndex);
-            Assert.AreEqual(GameConfig.PlayerMaxHp, _run.PlayerHp, 0.001f);
+            Assert.AreEqual(60f, _run.PlayerHp, 0.001f);
+            Assert.AreEqual(60f, _run.BuildDuel(node).PlayerHp, 0.001f);
             Assert.IsTrue(_run.HasActiveRun, "death must not end the run");
+        }
+
+        [Test]
+        public void LosingAfterLimpingIn_RetriesAtTheMinimumShare_SoTheRunCannotGetStuck()
+        {
+            _run.AwardXp(4.5f);   // level 4
+            Enter("threshold_wolf");
+            _save.Current.Run.PlayerHp = 1f;
+            _run.CompleteDuel(Loss(RunPath.WolfId));
+            Assert.AreEqual(GameConfig.RetryMinHealthShare * PlayerBuild.MaxHp(4), _run.PlayerHp, 0.001f);
+
+            for (int i = 0; i < 20; i++) _run.CompleteDuel(Loss(RunPath.WolfId));
+            Assert.AreEqual(PlayerBuild.MaxHp(4), _run.PlayerHp, 0.001f, "the least share rises with each death, up to full");
         }
 
         [Test]
@@ -373,6 +497,36 @@ namespace Fenrir.Tests.EditMode
             Assert.IsFalse(_save.Current.Run.Kills.Exists(t => t.Count > 0), "a lost fight resets, so nothing died");
         }
 
+        [Test]
+        public void ADuelsSignals_AreHeldUntilItEnds_WonOrLost()
+        {
+            RunNode node = Enter("threshold_wolf");
+            _run.BuildDuel(node);
+            _run.HoldDuelSignal(new HitTakenNoDodgeEvent());
+            Assert.AreEqual(0, _emitted.Count);
+            _run.CompleteDuel(Loss(RunPath.WolfId));
+            Assert.AreEqual(1, Count<HitTakenNoDodgeEvent>());
+
+            _run.BuildDuel(node);
+            _run.HoldDuelSignal(new BlockUsedEvent());
+            _run.CompleteDuel(Win(50f, RunPath.WolfId));
+            Assert.AreEqual(1, Count<BlockUsedEvent>());
+            Assert.AreEqual(1, Count<HitTakenNoDodgeEvent>(), "each signal counts once");
+        }
+
+        [Test]
+        public void ADuelClosedMidway_LeavesNoSignals_WhenItIsFoughtAgain()
+        {
+            RunNode node = Enter("threshold_wolf");
+            _run.BuildDuel(node);
+            _run.HoldDuelSignal(new HitTakenNoDodgeEvent());
+            Assert.AreEqual(GameConfig.TraitNeutral, _accumulator.Profile.Get(TraitKey.Recklessness), 0.001f);
+
+            _run.BuildDuel(_run.PendingNode);
+            _run.CompleteDuel(Win(50f, RunPath.WolfId));
+            Assert.AreEqual(0, Count<HitTakenNoDodgeEvent>());
+        }
+
         // ── Shrine ────────────────────────────────────────────────────────────
 
         [Test]
@@ -416,11 +570,11 @@ namespace Fenrir.Tests.EditMode
         public void SecondShrine_DoesNotChangeAnExistingForm()
         {
             _accumulator.Profile.Set(TraitKey.Aggression, 80f);
-            Enter("shrine_ravine");
+            Enter("shrine_ashwood");
             _run.ResolveShrine();
 
             _accumulator.Profile.Set(TraitKey.Wisdom, 100f);
-            Enter("shrine_sanctum");
+            Enter("shrine_ravine");
             ShrineResult second = _run.ResolveShrine();
 
             Assert.AreEqual(ShrineOutcome.AlreadyAnswered, second.Outcome);
@@ -442,23 +596,36 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void KillingAnEnemy_GivesOneXp_AndTheFirstLevel()
+        public void TheFirstStage_GivesTheFirstLevel()
         {
             Enter("threshold_wolf");
             _run.CompleteDuel(Win(80f, RunPath.WolfId));
 
-            Assert.AreEqual(1f, _run.Xp, 0.0001f);
+            Assert.AreEqual(GameConfig.XpPerStage, _run.Xp, 0.0001f);
             Assert.AreEqual(2, _run.PlayerLevel);
             Assert.AreEqual(80f + GameConfig.PlayerMaxHpPerLevel, _run.PlayerHp, 0.001f, "the level's health arrives with it");
             Assert.AreEqual(GameConfig.PlayerMaxHp + GameConfig.PlayerMaxHpPerLevel, _run.PlayerMaxHp, 0.001f);
         }
 
         [Test]
-        public void KillingTheBoss_GivesFiveXp()
+        public void EveryStage_GivesTheSameXp_HoweverItIsResolved()
         {
-            Enter("boss_emberlord");
-            _run.CompleteDuel(Win(50f, RunPath.BossId));
-            Assert.AreEqual(GameConfig.XpMultiplierBossKill, _run.Xp, 0.0001f);
+            foreach (RunStage stage in _run.Stages)
+                foreach (RunNode node in stage.Options)
+                    foreach (bool peaceful in new[] { true, false })
+                    {
+                        _run.StartNewRun(seed: 5);
+                        Enter(node.Id);
+                        switch (node.Kind)
+                        {
+                            case NodeKind.Lore:     _run.ResolveLore(peaceful); break;
+                            case NodeKind.Waystone: _run.Rest(); break;
+                            case NodeKind.Shrine:   _run.ResolveShrine(); break;
+                            case NodeKind.Creature when peaceful: _run.SpareCreature(); break;
+                            default: _run.CompleteDuel(Win(50f, node.EnemyIds)); break;
+                        }
+                        Assert.AreEqual(GameConfig.XpPerStage, _run.Xp, 0.0001f, node.Id);
+                    }
         }
 
         [Test]
@@ -467,39 +634,6 @@ namespace Fenrir.Tests.EditMode
             Enter("threshold_wolf");
             _run.CompleteDuel(Loss(RunPath.WolfId));
             Assert.AreEqual(0f, _run.Xp, 0.0001f);
-        }
-
-        [Test]
-        public void ReadingLore_GivesHalfAnXp_WalkingOnGivesNone()
-        {
-            Enter("lore_tree");
-            _run.ResolveLore(read: false);
-            Assert.AreEqual(0f, _run.Xp, 0.0001f);
-
-            Enter("lore_tree");
-            _run.ResolveLore(read: true);
-            Assert.AreEqual(GameConfig.XpMultiplierLoreRead, _run.Xp, 0.0001f);
-        }
-
-        [Test]
-        public void HiddenPath_GivesSecretAndLoreXp_Once()
-        {
-            Enter("lore_doctrine");
-            _run.ResolveLore(read: true);
-            Assert.AreEqual(GameConfig.XpMultiplierSecretArea + GameConfig.XpMultiplierLoreRead, _run.Xp, 0.0001f);
-        }
-
-        [Test]
-        public void TheStag_GivesRareCreatureXp_SparedOrHunted()
-        {
-            Enter("creature_stag");
-            _run.SpareCreature();
-            Assert.AreEqual(GameConfig.XpMultiplierRareCreature, _run.Xp, 0.0001f);
-
-            _run.StartNewRun(seed: 2);
-            Enter("creature_stag");
-            _run.CompleteDuel(Win(90f, RunPath.StagId));
-            Assert.AreEqual(GameConfig.XpMultiplierRareCreature + GameConfig.XpEnemyKill, _run.Xp, 0.0001f);
         }
 
         [Test]
@@ -520,22 +654,13 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void Losing_RestoresTheLevelsFullHealth()
-        {
-            _run.AwardXp(4.5f);   // level 4
-            Enter("threshold_wolf");
-            _run.CompleteDuel(Loss(RunPath.WolfId));
-            Assert.AreEqual(PlayerBuild.MaxHp(4), _run.PlayerHp, 0.001f);
-        }
-
-        [Test]
         public void Resting_RestoresTheLevelsFullHealth()
         {
             _run.AwardXp(2.5f);   // level 3
             _save.Current.Run.PlayerHp = 7f;
             Enter("waystone_ashwood");
             _run.Rest();
-            Assert.AreEqual(PlayerBuild.MaxHp(3), _run.PlayerHp, 0.001f);
+            Assert.AreEqual(_run.PlayerMaxHp, _run.PlayerHp, 0.001f, "including any level the stage itself gave");
         }
 
         /// <summary>Walks the whole path with every fight won; returns the level on reaching the boss.</summary>
@@ -575,17 +700,14 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void TakingEveryFight_MeetsTheEmberlordAtLevelSix_AsARatingSeven()
+        public void TheEmberlord_IsMetAtLevelSix_AsARatingSeven_WhetherFightsWereTakenOrAvoided()
         {
-            Assert.AreEqual(6, LevelAtTheBoss(takeEveryFight: true));
-            Assert.AreEqual(7, DifficultyScale.Rating(6, _run.PlayerLevel, EnemyRank.Boss));
-        }
-
-        [Test]
-        public void AvoidingOptionalFights_MeetsTheEmberlordAtLevelFive_AsARatingEight()
-        {
-            Assert.AreEqual(5, LevelAtTheBoss(takeEveryFight: false));
-            Assert.AreEqual(8, DifficultyScale.Rating(6, _run.PlayerLevel, EnemyRank.Boss));
+            foreach (bool takeEveryFight in new[] { true, false })
+            {
+                _run.StartNewRun(seed: 6);
+                Assert.AreEqual(6, LevelAtTheBoss(takeEveryFight));
+                Assert.AreEqual(7, DifficultyScale.Rating(6, _run.PlayerLevel, EnemyRank.Boss));
+            }
         }
 
         [Test]
@@ -654,9 +776,9 @@ namespace Fenrir.Tests.EditMode
         [Test]
         public void AfterTheLastStage_TheRunIsComplete()
         {
-            _save.Current.Run.StageIndex = _run.Stages.Count - 1;
-            _run.Choose(0);
-            _run.ResolveShrine();
+            Enter("boss_emberlord");
+            Assert.AreEqual(_run.Stages.Count - 1, _run.StageIndex, "nothing follows the boss");
+            _run.CompleteDuel(Win(50f, RunPath.BossId));
 
             Assert.IsTrue(_run.IsComplete);
             Assert.IsNull(_run.CurrentStage);

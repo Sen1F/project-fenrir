@@ -42,8 +42,8 @@ namespace Fenrir.Presentation
         private const float RevealBottom       = 0.11f;
         private const float RevealTop          = 0.28f;
         private const float ChoicesLeft        = 0.25f;
-        private const float ChoicesBottom      = 0.07f;
-        private const float ChoicesTop         = 0.155f;
+        private const float ChoicesBottom      = 0.045f;
+        private const float ChoicesTop         = ChoicesBottom + Ui.TouchHeight;
         private const float ChoiceSplit        = 0.46f;
         private const float SingleChoiceInset  = 0.27f;
         private const float AffordLeft         = 0.35f;
@@ -325,6 +325,7 @@ namespace Fenrir.Presentation
         /// <summary>Call <see cref="Settle"/> before starting it, never from inside it.</summary>
         private IEnumerator Rest()
         {
+            Feedback.Play(SoundCue.Waystone);
             StartCoroutine(Fx.Fade(_choicesGroup, 0f, ClearSeconds));
             StartCoroutine(Fx.Fade(_promptGroup, 0f, ClearSeconds));
             SetDim(RestDim, SwellSeconds);
@@ -385,7 +386,11 @@ namespace Fenrir.Presentation
 
         private void OnTap() => _tapAction?.Invoke();
 
-        private void Begin() => Finish(_onBegin);
+        private void Begin()
+        {
+            Feedback.Play(SoundCue.UiConfirm);
+            Finish(_onBegin);
+        }
 
         private void OnAccept()
         {

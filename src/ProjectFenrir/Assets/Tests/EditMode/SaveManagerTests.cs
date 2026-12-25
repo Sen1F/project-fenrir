@@ -27,7 +27,8 @@ namespace Fenrir.Tests.EditMode
         public void TearDown()
         {
             if (File.Exists(_tempPath)) File.Delete(_tempPath);
-            if (File.Exists(_tempPath + ".tmp")) File.Delete(_tempPath + ".tmp");
+            foreach (string suffix in new[] { ".tmp", ".corrupt", ".corrupt2", ".newer" })
+                if (File.Exists(_tempPath + suffix)) File.Delete(_tempPath + suffix);
         }
 
         [Test]
@@ -150,6 +151,42 @@ namespace Fenrir.Tests.EditMode
             await freshManager.LoadAsync();
 
             Assert.AreEqual(SaveData.CurrentVersion, freshManager.Current.Version);
+        }
+
+        [Test]
+        public async Task ASaveThatCannotBeParsed_IsMovedAside_AndNotOverwritten()
+        {
+            foreach (string broken in new[] { "{ \"Version\": \"0.2.0\", \"Char", "" })
+            {
+                File.WriteAllText(_tempPath, broken);
+                var manager = new SaveManager(overridePath: _tempPath);
+
+                Assert.IsFalse(await manager.LoadAsync());
+                Assert.AreEqual(SaveLoadStatus.SetAside, manager.LastLoad);
+                Assert.IsFalse(File.Exists(_tempPath));
+
+                manager.MarkDirty();
+                await manager.SaveAsync();
+                Assert.IsTrue(File.Exists(_tempPath), "a fresh save can be written");
+            }
+            Assert.AreEqual("{ \"Version\": \"0.2.0\", \"Char", File.ReadAllText(_tempPath + ".corrupt"));
+            Assert.IsTrue(File.Exists(_tempPath + ".corrupt2"), "a second broken save does not replace the first");
+        }
+
+        [Test]
+        public async Task ASaveFromAnOlderVersion_KeepsTheCharacterAndDropsTheRun()
+        {
+            _manager.Current.Character.Name = "Fenrir";
+            _manager.Current.Run.Active = true;
+            await _manager.SaveAsync();
+            File.WriteAllText(_tempPath, File.ReadAllText(_tempPath)
+                .Replace($"\"{SaveData.CurrentVersion}\"", "\"0.0.1\""));
+
+            var fresh = new SaveManager(overridePath: _tempPath);
+            Assert.IsTrue(await fresh.LoadAsync());
+            Assert.AreEqual(SaveLoadStatus.RunDropped, fresh.LastLoad);
+            Assert.AreEqual("Fenrir", fresh.Current.Character.Name);
+            Assert.IsFalse(fresh.Current.Run.Active);
         }
     }
 }

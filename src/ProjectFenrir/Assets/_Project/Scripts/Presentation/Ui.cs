@@ -25,7 +25,12 @@ namespace Fenrir.Presentation
         public const int TitleSize   = 110;
         public const int HeadingSize = 60;
         public const int BodySize    = 38;
-        public const int SmallSize   = 28;
+        /// <summary>The smallest text allowed: 11 pt on a phone 375 pt tall, where 1 pt is 2.88 of these pixels.</summary>
+        public const int SmallSize   = 32;
+
+        /// <summary>Height of a button as a fraction of the screen: 44 pt on the shortest phones, home indicator excluded.</summary>
+        public const float TouchHeight = 0.125f;
+        private const float BackLeft = 0.06f, BackRight = 0.20f, BackBottom = 0.04f;
 
         private const float ButtonIdleAlpha    = 0.10f;
         private const float ButtonHoverAlpha   = 0.20f;
@@ -128,11 +133,16 @@ namespace Fenrir.Presentation
             // Keyboard navigation would leave a button looking stuck in its selected state.
             button.navigation = new Navigation { mode = Navigation.Mode.None };
 
+            button.onClick.AddListener(() => Feedback.Play(SoundCue.UiTap));
             if (onClick != null) button.onClick.AddListener(() => onClick());
 
             Label(rect, "Label", label, BodySize, Bone);
             return button;
         }
+
+        /// <summary>Puts a screen's Back button in its usual place, bottom left.</summary>
+        public static void PlaceBack(Button button)
+            => Anchor((RectTransform)button.transform, BackLeft, BackBottom, BackRight, BackBottom + TouchHeight);
 
         /// <summary>Changes the caption of a button made by <see cref="TextButton"/>.</summary>
         public static void SetCaption(Button button, string caption)

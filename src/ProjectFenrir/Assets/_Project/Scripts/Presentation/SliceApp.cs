@@ -203,6 +203,7 @@ namespace Fenrir.Presentation
             _current = screen;
             screen.Group.alpha = 0f;
             screen.gameObject.SetActive(true);
+            Art.Sweep();
 
             if (_fade != null) StopCoroutine(_fade);
             _fade = StartCoroutine(Fx.Fade(screen.Group, 1f, ScreenFadeSeconds));
@@ -214,6 +215,7 @@ namespace Fenrir.Presentation
 
         private void ShowTitle()
         {
+            Art.Hold(System.Array.Empty<string>());
             Backdrop.SetZone(RunPath.ZoneThreshold, night: false);
             Backdrop.SetAccent(Character.HasAwakened ? Accent : Ui.Ember);
             Backdrop.SetDim(TitleDim, DimChangeSeconds);
@@ -258,6 +260,7 @@ namespace Fenrir.Presentation
 
         private void EnterStage()
         {
+            Art.Hold(System.Array.Empty<string>());   // whatever was fought here is over
             if (_run.IsComplete)
             {
                 FinishRun();
@@ -321,6 +324,9 @@ namespace Fenrir.Presentation
                     _node.ShowEncounter(node, () => StartDuel(node));
                     break;
             }
+
+            // Loads behind the card, so the fight starts with every frame in memory.
+            Art.Hold(CreatureFrames.For(node.EnemyIds));
         }
 
         private ShrineResult TouchShrine()
@@ -333,6 +339,7 @@ namespace Fenrir.Presentation
 
         private void StartDuel(RunNode node)
         {
+            Art.FinishHold();
             bool firstFight = _run.StageIndex == 0;
             // The encounter card dims the forest for its text; the fight wants it back.
             Backdrop.SetDim(0f, DimChangeSeconds);

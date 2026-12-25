@@ -574,7 +574,13 @@ namespace Fenrir.Tests.PlayMode
             }
 
             _report.Say($"fight {label}: {engine.Outcome} in {engine.Time:F0} s, health {engine.PlayerHp:F0}");
-            if (lost)
+            if (lost && !throwIt && Current is DuelScreen)
+            {
+                // The first fight's lesson forgives a loss and starts the fight over.
+                Assert.AreEqual(0, stage, "A lost fight was started over outside the first stage.");
+                _deaths++;
+            }
+            else if (lost)
             {
                 _deaths++;
                 Assert.IsInstanceOf<DeathScreen>(Current, "A lost fight did not lead to the death screen.");

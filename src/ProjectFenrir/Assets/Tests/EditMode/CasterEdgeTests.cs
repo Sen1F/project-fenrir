@@ -76,6 +76,73 @@ namespace Fenrir.Tests.EditMode
             while (Count(DuelEventType.StrikeHitPlayer) == before) engine.Tick(Step);
         }
 
+        // ── Energy ────────────────────────────────────────────────────────────
+
+        [Test]
+        public void AHeldGuardAllowsNoDrawingAfterASpellLetGoTooEarly()
+        {
+            DuelEngine engine = Fight(Idler(), energy: 0f);
+            engine.Choose(Hand.Right, Kindle);
+            engine.HandPress(Hand.Right);
+            Advance(engine, 0.3f);
+            engine.SetBlock(true);
+            engine.HandPress(Hand.Right);
+            Advance(engine, 0.3f);
+            engine.HandRelease(Hand.Right);
+            engine.Channel(true);
+            Advance(engine, 1.2f);
+            Assert.IsFalse(engine.IsBlocking && engine.IsChannelling);
+            Assert.AreEqual(0f, engine.Energy);
+        }
+
+        // ── Never a swallowed input ───────────────────────────────────────────
+
+        [Test]
+        public void DrawingAskedForAMomentTooEarlyBegins()
+        {
+            DuelEngine engine = Fight(Idler(), energy: 0f);
+            engine.Bolt();
+            Advance(engine, 0.2f);
+            engine.Channel(true);
+            Advance(engine, 0.3f);
+            Assert.IsTrue(engine.IsChannelling);
+        }
+
+        [Test]
+        public void DrawingHeldThroughAStepBeginsWhenItEnds()
+        {
+            DuelEngine engine = Fight(Idler(), energy: 0f);
+            engine.Evade(Evasion.Left);
+            Assert.IsTrue(engine.Channel(true));
+            Advance(engine, GameConfig.DodgeDurationSeconds - 0.02f);
+            Assert.IsFalse(engine.IsChannelling);
+            Advance(engine, 0.04f);
+            Assert.IsTrue(engine.IsChannelling);
+        }
+
+        [Test]
+        public void DrawingLetGoBeforeItCouldBeginDoesNotBegin()
+        {
+            DuelEngine engine = Fight(Idler(), energy: 0f);
+            engine.Bolt();
+            Advance(engine, 0.2f);
+            engine.Channel(true);
+            engine.Channel(false);
+            Advance(engine, 0.3f);
+            Assert.IsFalse(engine.IsChannelling);
+        }
+
+        [Test]
+        public void ConjuringWithABusyHandHappensWhenItIsFree()
+        {
+            DuelEngine engine = Fight(Idler());
+            engine.Bolt(Hand.Right);
+            Advance(engine, 0.2f);
+            engine.Conjure(Hand.Right);
+            Advance(engine, 0.3f);
+            Assert.IsTrue(engine.IsArmed);
+        }
+
         // ── Any frame time ────────────────────────────────────────────────────
 
         [TestCase(CastShape.Bolt)]
@@ -186,5 +253,31 @@ namespace Fenrir.Tests.EditMode
             }
         }
 
+        /// <summary>Whatever the hands do, energy only rises while the player draws, and nobody draws while stepping, guarding or casting.</summary>
+        [Test]
+        public void OnlyDrawingGivesEnergyWhateverIsPressed()
+        {
+            for (int seed = 0; seed < 200; seed++)
+            {
+                DuelEngine engine = RandomFight(seed);
+                var random = new Random(seed);
+                float before = engine.Energy;
+                engine.OnTick += () =>
+                {
+                    if (engine.IsChannelling)
+                        Assert.IsFalse(engine.IsBlocking || engine.IsDodging || engine.IsReeling || engine.Hands.Casting,
+                                       $"seed {seed} at {engine.Time}: drawing while defending or casting");
+                    if (engine.Energy > before) Assert.IsTrue(engine.IsChannelling, $"seed {seed} at {engine.Time}: energy from nowhere");
+                    before = engine.Energy;
+                };
+                for (int i = 0; i < 2000 && engine.Outcome == DuelOutcome.Ongoing; i++)
+                {
+                    int presses = random.Next(4);
+                    for (int n = 0; n < presses; n++) RandomInput(engine, random);
+                    before = engine.Energy;
+                    engine.Tick(0.004f + 0.05f * (float)random.NextDouble());
+                }
+            }
+        }
     }
 }

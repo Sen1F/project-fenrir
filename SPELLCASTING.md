@@ -73,8 +73,13 @@ kills, `EnemyDied`, `KillingBlow` and the won outcome are raised from inside the
 
 ## Rules in short (Fire, first duel)
 
-- A bolt or sweep is free. In an opening it does 0.25 S. On a standing guard it wears 7 or 11; during
+- A bolt or sweep is free. In an opening it does 0.15 S. On a standing guard it wears 5 or 8; during
   a string it also lays a mark; an idle guard steps out of a repeat and knocks the third away.
+- A flick within 0.4 s of the last one, from either hand, attacks but does not parry.
+- A guard or a step does not shorten the recovery of a cast already let go.
+- While the weapon is being conjured a second ask is ignored, and a step asked for happens when
+  the conjuring ends.
+- The Revenant has 1.2 times its health against a caster (`CasterHealthScale`): 38.4 S at rating 4.
 - Marks, up to four: from a parry and from a flick landed during a string. A clean hit taken puts
   one out. Paid casts landing in an opening spend them.
 - Fire Surge pours: every 0.4 s held, 12.5 energy, 0.625 S and 1.25 S for a mark, four steps at most.
@@ -115,7 +120,7 @@ draws (`Draw`: `Steps`, `StepSeconds`, `HoldsThroughHit`), a light cast that bit
 
 A temper is the kit's `Temper` block (`Stages`, `UpOn`, `CoolSeconds`, `TopSeconds`, `PourScale`,
 `GuardScale`). An enemy's strings in `EnemyDefinitions.json` take `Fork` (the other ending), `Use`
-(Rush, Thrown), `AfterChange`, and the enemy `ChangeAtHealth`.
+(Rush, Thrown), `AfterChange`, and the enemy `ChangeAtHealth` and `CasterHealthScale`.
 
 Not built yet: effects by a cast's direction or by the order of two casts, states on a place
 of the body or the ground, the ward spell. `CastModifiers`, `Cast.Way`, `StatusBoard` and the

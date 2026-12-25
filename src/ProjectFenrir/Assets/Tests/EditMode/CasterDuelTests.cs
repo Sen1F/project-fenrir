@@ -541,6 +541,18 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void AnEnemysHealthAgainstACasterIsItsOwnNumber()
+        {
+            EnemyDefinition enemy = Swordsman(speed: 0.001f);
+            enemy.MaxHealth = 100f;
+            enemy.CasterHealthScale = 1.5f;
+            Assert.AreEqual(150f, Fight(enemy).Front.MaxHp, 0.01f);
+            Assert.AreEqual(150f, Fight(enemy).Front.Hp, 0.01f);
+            DuelEngine sword = Healer(enemy, null, health: 100f, caster: false);
+            Assert.AreEqual(100f, sword.Front.MaxHp, 0.01f);
+        }
+
+        [Test]
         public void LightCastsDoLittleInAnOpening()
         {
             ElementKit kit = Fire();

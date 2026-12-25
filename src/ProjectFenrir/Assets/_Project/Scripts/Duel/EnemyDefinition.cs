@@ -32,6 +32,8 @@ namespace Fenrir.Duel
         /// change and stalks less. 0 = it never does.
         /// </summary>
         public float    ChangeAtHealth;
+        /// <summary>On its health when the player is a caster, whose fight is tuned apart from the sword's.</summary>
+        public float    CasterHealthScale = 1f;
 
         // COMBAT_MODEL.md §7: the level it usually fights at, and three factors that keep its
         // character on the difficulty scale. Health and BaseAttack apply only to unscaled duels.
@@ -96,6 +98,8 @@ namespace Fenrir.Duel
                 throw new FormatException($"EnemyDefinitions: 'MoveSpeed' in '{id}' must be above 0.");
             if (definition.Level < 1)
                 throw new FormatException($"EnemyDefinitions: 'Level' in '{id}' must be at least 1.");
+            if (!(definition.CasterHealthScale > 0f))
+                throw new FormatException($"EnemyDefinitions: 'CasterHealthScale' in '{id}' must be above 0.");
             if (!(definition.HealthFactor > 0f))
                 throw new FormatException($"EnemyDefinitions: 'HealthFactor' in '{id}' must be above 0.");
             if (!(definition.DamageFactor > 0f))
@@ -141,6 +145,7 @@ namespace Fenrir.Duel
                 Tags         = TagsOf(map, id),
                 Strings      = StringsOf(map, id),
                 ChangeAtHealth = Optional(map, "ChangeAtHealth", id, 0f),
+                CasterHealthScale = Optional(map, "CasterHealthScale", id, 1f),
             };
 
             var phases = new List<EnemyPhase>();

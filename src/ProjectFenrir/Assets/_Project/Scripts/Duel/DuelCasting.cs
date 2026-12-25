@@ -68,6 +68,8 @@ namespace Fenrir.Duel
                 enemy.Guard    = enemy.GuardCeiling;
                 enemy.Distance = 1f;
                 enemy.Movement = EnemyMovement.Stalking;
+                enemy.MaxHp   *= enemy.Definition.CasterHealthScale;
+                enemy.Hp       = enemy.MaxHp;
             }
         }
 

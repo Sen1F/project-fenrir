@@ -1,0 +1,43 @@
+using UnityEngine;
+
+namespace Fenrir.Stage
+{
+    /// <summary>
+    /// How much is drawn, chosen by the machine and never by the place: the composition and every
+    /// tell are the same on both, a Mac only gets finer versions of them.
+    /// </summary>
+    public sealed class StageQuality
+    {
+        public string Name;
+        public int    SurfaceTexture;     // pixels a side
+        public float  GroundStep;         // metres between ground vertices: also how sharp baked shadows are
+        public float  WallStep;
+        public int    TrunkSides;
+        public int    RockDetail;
+        public int    Embers;
+        public int    SparksPerBurst;
+        public float  FogDensity;
+        public int    FogSheetsPerLayer;
+        public int    Antialiasing;       // samples
+        public float  RenderScale;
+        public int    BloomIterations;
+        public bool   FineBloom;
+        public int    FrameRate;          // 0 follows the display
+
+        public static readonly StageQuality Phone = new StageQuality
+        {
+            Name = "phone", SurfaceTexture = 512, GroundStep = 0.42f, WallStep = 0.9f, TrunkSides = 9, RockDetail = 2,
+            Embers = 220, SparksPerBurst = 40, FogDensity = 0.9f, FogSheetsPerLayer = 1, Antialiasing = 4,
+            RenderScale = 0.85f, BloomIterations = 4, FineBloom = false, FrameRate = 60,
+        };
+
+        public static readonly StageQuality Mac = new StageQuality
+        {
+            Name = "mac", SurfaceTexture = 1024, GroundStep = 0.2f, WallStep = 0.5f, TrunkSides = 16, RockDetail = 3,
+            Embers = 700, SparksPerBurst = 90, FogDensity = 1.1f, FogSheetsPerLayer = 2, Antialiasing = 8,
+            RenderScale = 1f, BloomIterations = 6, FineBloom = false, FrameRate = 0,
+        };
+
+        public static StageQuality ForThisMachine() => Application.isMobilePlatform ? Phone : Mac;
+    }
+}

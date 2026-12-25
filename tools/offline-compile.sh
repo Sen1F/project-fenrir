@@ -15,7 +15,8 @@ for d in "$UA/Managed/UnityEngine"/UnityEngine*.dll; do refs+=(-r:"$d"); done
 LIB="$P/Library"
 [ -d "$LIB/ScriptAssemblies" ] || LIB="$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")/src/ProjectFenrir/Library"
 SA="$LIB/ScriptAssemblies"
-pk=(-r:"$SA/Unity.InputSystem.dll" -r:"$SA/Unity.TextMeshPro.dll" -r:"$SA/Unity.AI.Navigation.dll" -r:"$SA/Unity.Cinemachine.dll" -r:"$SA/UnityEngine.UI.dll")
+pk=(-r:"$SA/Unity.InputSystem.dll" -r:"$SA/Unity.TextMeshPro.dll" -r:"$SA/Unity.AI.Navigation.dll" -r:"$SA/Unity.Cinemachine.dll" -r:"$SA/UnityEngine.UI.dll"
+    -r:"$SA/Unity.RenderPipelines.Core.Runtime.dll" -r:"$SA/Unity.RenderPipelines.Universal.Runtime.dll")
 base=(-nologo -target:library -langversion:9.0 -nostdlib+ -nowarn:CS1701,CS1702,CS0169,CS0649,CS0414 -define:UNITY_6000_0_OR_NEWER -define:ENABLE_INPUT_SYSTEM)
 common=($base -define:UNITY_EDITOR -define:DEVELOPMENT_BUILD -define:UNITY_EDITOR_OSX)
 rt=("${(@f)$(find "$P/Assets/_Project/Scripts" -name '*.cs')}")

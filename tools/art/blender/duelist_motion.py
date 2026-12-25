@@ -66,12 +66,12 @@ def smooth(x):
 
 class Clip:
     def __init__(self, name, start, end, keys, length, loop=False, contact=None, chain=None,
-                 snap=False, sway=None, **info):
+                 snap=False, sway=None, lead=1.0, **info):
         """start, end: names of the held poses it begins and ends in. snap: the clip opens at full
         speed (a body being hit). sway: extra motion added per frame, f(phase 0..1) -> channels."""
         self.name, self.start, self.end, self.length = name, start, end, length
         self.loop, self.contact, self.chain, self.snap, self.sway = loop, contact, chain, snap, sway
-        self.info = info
+        self.info, self.lead = info, lead
         self.curves = {}
         for ch in CHANNELS:
             at = {f: k[ch] for f, k in keys if ch in k}  # a later key at the same frame wins
@@ -87,7 +87,7 @@ class Clip:
         if self.snap:
             ease = smooth((self.length - frame) / 6) * min(1.0, frame / 2)
         for ch, cv in self.curves.items():
-            v = cv.at(frame + LEAD.get(ch, 0.0) * ease)
+            v = cv.at(frame + LEAD.get(ch, 0.0) * self.lead * ease)
             if ch in ARC:
                 v = v[:3] / max(1e-6, np.linalg.norm(v[:3])) * v[3]
             out[ch] = v
@@ -98,6 +98,40 @@ class Clip:
 
 
 # ------------------------------------------------------------------------------------- cloth
+
+def calm_elbow(frames, side, limit=26.0):
+    """A nearly straight arm can swing its elbow round in a frame; spread such a swing out. The
+    shoulder, the hand and the first and last frames are left alone."""
+    up, low, hand = f"upperarm.{side}", f"forearm.{side}", f"hand.{side}"
+    ref, last, around = None, None, []
+    for b in frames:
+        a, e, w = b[up][1], b[low][1], b[hand][1]
+        u = R.unit(w - a)
+        ref = np.cross(u, R.UP) if ref is None else R.turn_to(last, u) @ ref
+        ref = R.unit(ref - u * float(ref @ u))
+        last = u
+        side_ = np.cross(u, ref)
+        out = (e - a) - u * float((e - a) @ u)
+        around.append((u, ref, side_, float((e - a) @ u), math.sqrt(float(out @ out)), math.atan2(float(out @ side_), float(out @ ref))))
+    turn = np.degrees(np.unwrap([x[5] for x in around]))
+    n = len(turn)
+    was = turn.copy()
+    for _ in range(80):
+        step = np.abs(np.diff(turn))
+        if step.max() <= limit:
+            break
+        busy = {j for i in np.nonzero(step > limit)[0] for j in range(i - 1, i + 3)}
+        turn = np.array([(turn[i - 1] + 2 * t + turn[i + 1]) / 4 if i in busy and 0 < i < n - 1 else t for i, t in enumerate(turn)])
+    for i, b in enumerate(frames):
+        if abs(turn[i] - was[i]) < 0.01:
+            continue
+        u, ref, side_, x, r, _ = around[i]
+        t = math.radians(turn[i])
+        a, w = b[up][1], b[hand][1]
+        elbow = a + u * x + (ref * math.cos(t) + side_ * math.sin(t)) * r
+        tu, tf = R.limb_turns(R.REST_ARM[side], [a, elbow, w])
+        b[up], b[low] = (tu, a), (tf, elbow)
+
 
 def calm_hand(frames, side="L", limit=38.0):
     """Letting go of the grip or taking it can ask the wrist for half a turn at once; spread any such
@@ -120,6 +154,12 @@ def calm_hand(frames, side="L", limit=38.0):
         b[hand] = (turn, wrist)
         for k in held:
             b[k] = (fix @ b[k][0], wrist + fix @ (b[k][1] - wrist))
+
+
+def steady(frames):
+    for side in "LR":
+        calm_elbow(frames, side)
+    calm_hand(frames, "L")
 
 
 class Cloth:
@@ -247,23 +287,33 @@ class Cloth:
 WIND = {"force": 1.5, "rate": 0.7, "dir": (0.8, 0.6)}
 
 
+def breeze(clip):
+    """A walk done on the spot still meets the air it would walk through."""
+    x, y = clip.info.get("wind", (0, 0))
+    push = (WIND["dir"][0] * WIND["force"] + x, WIND["dir"][1] * WIND["force"] + y)
+    size = math.hypot(*push)
+    return dict(WIND, force=size, dir=(push[0] / size, push[1] / size))
+
+
 def animate(clips, solver, cloth):
     """Solve every clip. Loops come first: the cloth of the pose they hold is where every other clip
-    starts and ends, so clips can follow one another without a jump."""
-    held, done, report = {}, {}, {}
-    for clip in sorted(clips, key=lambda c: not c.loop):
+    starts and ends, so clips can follow one another without a jump. Blows leave their cloth at the
+    moment another blow may take over, and at contact, for the links and parries that start there."""
+    held, done, report, local = {}, {}, {}, {}
+    order = {c.name: (0 if c.loop else 1 if c.chain and "follows" not in c.info else 2) for c in clips}
+    for clip in sorted(clips, key=lambda c: order[c.name]):
         solver.notes = {}
         frames = []
         for f in range(clip.length + 1):
             solver.at = f
             frames.append(solver.solve(clip.channels(f)))
-        calm_hand(frames)
+        steady(frames)
         report[clip.name] = dict(solver.notes)
+        n = clip.length
         if clip.loop:
-            pts = cloth.run(frames, cloth.rest(frames[0]), WIND, loops=3)
+            pts = cloth.run(frames, cloth.rest(frames[0]), breeze(clip), loops=3)
             loc = [cloth.local(b, p) for b, p in zip(frames, pts)]
             first, last = loc[0], loc[-1]
-            n = clip.length
             for f in range(n + 1):  # spread the small leftover difference over the lap
                 loc[f] = [a + (s - e) * (f / n) for a, s, e in zip(loc[f], first, last)]
             held[clip.start] = first
@@ -271,11 +321,21 @@ def animate(clips, solver, cloth):
             start = held.get(clip.start) or cloth.local(frames[0], cloth.rest(frames[0]))
             pts = cloth.run(frames, cloth.world(frames[0], start), WIND)
             loc = [cloth.local(b, p) for b, p in zip(frames, pts)]
-            if clip.end in held:
-                back = min(14, clip.length // 2)
-                for f in range(clip.length + 1):
-                    w = smooth((f - (clip.length - back)) / back)
+            same = local.get(clip.info.get("becomes"))
+            if same:  # from here on this clip is that one, cloth included
+                shift = len(same) - len(loc)
+                for f in range(clip.contact, n + 1):
+                    w = smooth((f - clip.contact) / (clip.chain - clip.contact))
+                    loc[f] = [a * (1 - w) + b * w for a, b in zip(loc[f], same[f + shift])]
+            elif clip.end in held:
+                back = min(14, n // 2)
+                for f in range(n + 1):
+                    w = smooth((f - (n - back)) / back)
                     loc[f] = [a * (1 - w) + b * w for a, b in zip(loc[f], held[clip.end])]
+            if clip.chain and not same:
+                name = clip.name.replace("blow_", "")
+                held["after_" + name], held["met_" + name] = loc[clip.chain], loc[clip.contact or 0]
+        local[clip.name] = loc
         for b, l in zip(frames, loc):
             cloth.bones(b, cloth.world(b, l))
         done[clip.name] = frames

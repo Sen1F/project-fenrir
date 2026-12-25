@@ -84,7 +84,8 @@ the left of the screen.
 
 A **heavy** blow is shown in red and can only be moved out of. A **fake** is a wind-up that is
 pulled; the real blow follows at once with its own full tell. No blow, at any rating, gives less
-than 0.35 s from the start of its tell to contact.
+than 0.35 s from the start of its tell to contact, and a blow that starts while the player reels
+lands no sooner than 0.1 s after they are free.
 
 An enemy **answers what the player repeats**: after the same kind of answer three times running
 it picks a string written against that habit (a heavy blow against a guard, a low sweep against

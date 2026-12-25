@@ -125,6 +125,8 @@ namespace Fenrir.Config
         // ── Duel: strings of blows (COMBAT_MODEL.md §3) ──────────────────────
         /// <summary>No blow gives less than this to react, whatever the rating; fakes are exempt.</summary>
         public const float MinTellSeconds         = 0.35f;
+        /// <summary>A blow that starts while the player reels lands no sooner than this after they are free, so it can be answered.</summary>
+        public const float FreeBeforeBlowSeconds  = 0.1f;
         /// <summary>Pause between the strings of an enemy that fights with strings, at wind-up scale 1.</summary>
         public const float StringGapSeconds       = 0.6f;
         /// <summary>How long an enemy is off balance when its string's last blow missed or was knocked aside.</summary>

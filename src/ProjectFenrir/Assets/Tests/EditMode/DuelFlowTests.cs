@@ -697,5 +697,30 @@ namespace Fenrir.Tests.EditMode
             Advance(engine, 0.5f);
             Assert.AreEqual(1, CountOf(DuelEventType.AttackDeflected), "the older swipe comes out after the guard");
         }
+
+        [Test]
+        public void AfterAnAttackIsKnockedAway_TheNextBlowCanStillBeAnswered_AtTheHighestRating()
+        {
+            var setup = new DuelSetup { PlayerElement = Element.Water, ScaleToBuild = true, Seed = 3 };
+            EnemyDefinition enemy = Swordsman(100000f);             // no strings: it waits long enough to be pressed three times
+            enemy.Behaviours  = new[] { AttackLibrary.SpiralBurst };
+            enemy.TempoFactor = 1.25f;
+            setup.AddEnemy(enemy, GameConfig.RatingMax + 5, EnemyRank.Standard);
+            var engine = new DuelEngine(setup, null);
+            engine.OnEvent += _events.Add;
+            for (int i = 0; i < 6000 && !Has(DuelEventType.AttackParried); i++)
+            {
+                if (engine.Front.State == EnemyState.Idle && engine.CanAct) engine.Slash((SlashDirection)(i % 4));
+                engine.Tick(Step);
+            }
+            Assert.IsTrue(Has(DuelEventType.AttackParried), "never greedy enough");
+            _events.Clear();
+            for (int i = 0; i < 60 && !Has(DuelEventType.StrikeDodged) && !Has(DuelEventType.StrikeHitPlayer); i++)
+            {
+                if (engine.Front.State == EnemyState.Telegraph && !Has(DuelEventType.PlayerDodged)) engine.Evade(Evasion.Duck);
+                engine.Tick(Step);
+            }
+            Assert.IsTrue(Has(DuelEventType.StrikeDodged), "the blow landed before the player could move");
+        }
     }
 }

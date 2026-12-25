@@ -604,6 +604,8 @@ namespace Fenrir.Duel
             if (_setup.ScaleToBuild && !strike.Feint) seconds = Math.Max(seconds, GameConfig.MinTellSeconds);
             if (Time < enemy.SlowUntil) seconds *= enemy.SlowFactor;
             if (index == FrontIndex && !enemy.GuardStruck) seconds *= 1f + _form.PatienceSlow;
+            // A player thrown off balance is free again before the blow that follows lands.
+            if (IsReeling && !strike.Feint) seconds = Math.Max(seconds, _actionTimer + GameConfig.FreeBeforeBlowSeconds);
             float delay = enemy.DelayedStrikes && !strike.Feint && _rng.NextDouble() < GameConfig.DelayedStrikeChance
                 ? GameConfig.DelayedStrikeExtraSeconds : 0f;
 

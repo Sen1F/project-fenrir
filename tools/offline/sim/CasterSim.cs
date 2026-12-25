@@ -12,7 +12,7 @@ using Fenrir.Duel;
 /// </summary>
 public static partial class Sim
 {
-    private enum CasterStyle { SpendsWell, Hoards, FreeCastsOnly, WeaponOnly, DrawsAtEveryChance }
+    private enum CasterStyle { SpendsWell, Hoards, FreeCastsOnly, WeaponOnly, DrawsAtEveryChance, KindleThenPour, GreatCasts, WeaponAndDraw }
 
     private sealed class CasterTally
     {
@@ -83,6 +83,10 @@ public static partial class Sim
         Console.WriteLine($"  free casts only             {Row(CasterStyle.FreeCastsOnly, 0.10)}");
         Console.WriteLine($"  conjures and only cuts      {Row(CasterStyle.WeaponOnly, 0.10)}");
         Console.WriteLine($"  draws at every chance       {Row(CasterStyle.DrawsAtEveryChance, 0.10)}");
+        Console.WriteLine("Loops, to see whether one beats the rest (missing 20%, 10%, 5%):");
+        foreach (CasterStyle loop in new[] { CasterStyle.SpendsWell, CasterStyle.KindleThenPour, CasterStyle.GreatCasts, CasterStyle.WeaponAndDraw })
+            foreach (double miss in new[] { 0.20, 0.10, 0.05 })
+                Console.WriteLine($"  {loop,-16} misses {miss,4:P0}   {Row(loop, miss)}");
     }
 
     private static CastWay WayAgainst(StrikeSide side) => side switch
@@ -117,11 +121,26 @@ public static partial class Sim
             else if (e.Type == DuelEventType.OpeningStarted) openAt = engine.Time;
             else if (e.Type == DuelEventType.GuardBroken) { broken++; drawFirst = false; }
             // A player who reads that it is ready for the pour draws first instead; a missed read walks into the answer.
-            else if (e.Type == DuelEventType.EnemyWary) drawFirst = style == CasterStyle.SpendsWell && e.Detail >= 10 && rng.NextDouble() >= miss;
+            else if (e.Type == DuelEventType.EnemyWary)
+                drawFirst = rng.NextDouble() >= miss
+                         && ((style == CasterStyle.SpendsWell && e.Detail >= 10) || (style == CasterStyle.GreatCasts && e.Detail == 1)
+                             || (style == CasterStyle.KindleThenPour && e.Detail == 11));
+        };
+
+        bool pours = style == CasterStyle.SpendsWell || style == CasterStyle.KindleThenPour;
+        bool weapon = style == CasterStyle.WeaponOnly || style == CasterStyle.WeaponAndDraw;
+        bool holdLeft = false, holdRight = false; float heldAt = 0f; int wary = 0;
+        if (style == CasterStyle.KindleThenPour) engine.Choose(Hand.Left, 1);
+        engine.OnEvent += e =>
+        {
+            if (e.Type == DuelEventType.GuardBroken) wary = 0;
+            else if (e.Type == DuelEventType.EnemyWary && rng.NextDouble() >= miss) wary = e.Detail;
         };
 
         void StopHands()
         {
+            if (holdLeft)  { engine.HandRelease(Hand.Left);  holdLeft = false; }
+            if (holdRight) { engine.HandRelease(Hand.Right); holdRight = false; }
             if (pouring) { engine.HandRelease(Hand.Right); pouring = false; }
             if (drawing) { engine.Channel(false); drawing = false; }
         }
@@ -144,12 +163,12 @@ public static partial class Sim
                     else if (answer == 2 && seen <= 0.15f) { StopHands(); block = true; if (seen <= 0.02f) answered = true; }
                 }
                 // A lash thrown early in the warning lays a mark and leaves time for the answer.
-                if (!flicked && seen > 0.45f && style != CasterStyle.WeaponOnly && engine.Hands.IsFree(Hand.Right) && !pouring && !drawing)
+                if (!flicked && seen > 0.45f && !weapon && engine.Hands.IsFree(Hand.Right) && !pouring && !drawing)
                 {
                     engine.Sweep(lash++ % 2 == 0 ? CastWay.Right : CastWay.Left, Hand.Right);
                     flicked = true;
                 }
-                else if (!flicked && seen > 0.45f && style == CasterStyle.WeaponOnly && engine.IsArmed && engine.Hands.IsFree(Hand.Right))
+                else if (!flicked && seen > 0.45f && weapon && engine.IsArmed && engine.Hands.IsFree(Hand.Right))
                 {
                     engine.Bolt(Hand.Right);
                     flicked = true;
@@ -159,24 +178,36 @@ public static partial class Sim
             {
                 float left = enemy.StateTimer;
                 bool noticed = engine.Time - openAt >= 0.15f;
-                bool spend = style == CasterStyle.SpendsWell || (style == CasterStyle.DrawsAtEveryChance && engine.Energy >= 99f);
+                bool spend = pours || (style == CasterStyle.DrawsAtEveryChance && engine.Energy >= 99f);
                 if (!noticed) { }
+                else if (holdLeft && holdRight) { if (engine.Hands.GreatReady || left <= 0.3f) { engine.HandRelease(Hand.Left); engine.HandRelease(Hand.Right); holdLeft = holdRight = false; } }
+                else if (holdRight) { if (engine.Hands.GreatReady || left <= 0.3f) { engine.HandRelease(Hand.Right); holdRight = false; } }
+                else if (holdLeft) { if (engine.Time - heldAt >= 0.9f || left <= 0.3f) { engine.HandRelease(Hand.Left); holdLeft = false; } }
+                else if (style == CasterStyle.KindleThenPour && !pouring && !drawing && !drawFirst && wary != 11 && engine.EmpoweredSlashesLeft == 0
+                         && engine.Energy >= 45f && left > 1.7f && engine.Hands.IsFree(Hand.Left))
+                { engine.HandPress(Hand.Left); holdLeft = true; heldAt = engine.Time; }
+                else if (style == CasterStyle.GreatCasts && !drawing && !drawFirst && engine.Energy >= 80f && left > 1.5f && engine.Hands.BothFree)
+                { engine.HandPress(Hand.Left); engine.HandPress(Hand.Right); holdLeft = holdRight = true; }
+                else if (style == CasterStyle.WeaponAndDraw && !drawing && engine.IsArmed && engine.Hands.WeaponUsesLeft <= 2 && left > 1.5f && engine.Hands.IsFree(Hand.Right))
+                { engine.HandPress(Hand.Right); holdRight = true; }
+                else if (style == CasterStyle.WeaponAndDraw && !drawing && !engine.IsArmed && engine.Energy >= 50f) engine.Conjure();
+                else if (style == CasterStyle.WeaponAndDraw && !drawing && !engine.IsArmed && left > 0.8f && engine.Hands.BothFree) drawing = engine.Channel(true);
                 else if (pouring) { if (left <= 0.3f) { engine.HandRelease(Hand.Right); pouring = false; } }
                 else if (drawing)
                 {
                     if (left <= 0.25f || (drawFirst && engine.Hands.ChannelSeconds >= 0.55f)) { engine.Channel(false); drawing = false; drawFirst = false; }
                 }
                 else if (drawFirst && engine.Hands.BothFree) drawing = engine.Channel(true);
-                else if (style == CasterStyle.WeaponOnly) { if (engine.IsArmed && engine.Hands.IsFree(Hand.Right)) engine.Bolt(Hand.Right); }
+                else if (weapon && !drawing) { if (engine.IsArmed && engine.Hands.IsFree(Hand.Right)) engine.Bolt(Hand.Right); }
                 else if (spend && engine.Energy >= 12.5f && left > 0.7f && engine.Hands.IsFree(Hand.Right)) { engine.HandPress(Hand.Right); pouring = true; }
-                else if (style != CasterStyle.FreeCastsOnly && style != CasterStyle.Hoards && engine.Energy < 60f && left > 0.8f && engine.Hands.BothFree)
+                else if (style != CasterStyle.FreeCastsOnly && style != CasterStyle.Hoards && engine.Energy < (style == CasterStyle.GreatCasts ? 80f : 60f) && left > 0.8f && engine.Hands.BothFree)
                     drawing = engine.Channel(true);
                 else if (engine.Hands.IsFree(Hand.Right)) engine.Sweep(lash++ % 2 == 0 ? CastWay.Right : CastWay.Left, Hand.Right);
             }
             else
             {
                 StopHands();
-                if (style == CasterStyle.WeaponOnly && !engine.IsArmed && engine.Energy >= 50f && !armedOnce) { engine.Conjure(); }
+                if (weapon && !engine.IsArmed && engine.Energy >= 50f && !armedOnce) { engine.Conjure(); }
                 else if (style == CasterStyle.DrawsAtEveryChance && engine.Energy < 100f && engine.Hands.BothFree) drawing = engine.Channel(true);
             }
 

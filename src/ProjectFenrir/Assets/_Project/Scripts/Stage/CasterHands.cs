@@ -148,7 +148,7 @@ namespace Fenrir.Stage
                 {
                     // Driven into place shut, and opened there as the fire comes: a palm that drifts up is a greeting.
                     arm.PourTime = -PourAfter;
-                    arm.Motion.Script().Go(HandMotion.Drives, PourAfter + Frame, _style.Braces(arm), Pace.Drive, 1.2f, 0.45f);
+                    arm.Motion.Script().Go(HandMotion.Drives, PourAfter, _style.Braces(arm), Pace.Drive, 1.2f, 0.45f);
                     arm.Flare = 1f;
                     _stance.Lead = i;
                     _changes = 0f;
@@ -157,7 +157,7 @@ namespace Fenrir.Stage
                 }
                 bool ends = !on && arm.Pours;
                 arm.Pours  = on;
-                if (ends) Back(arm);
+                if (ends) Back(arm, ShutsAfter);
                 arm.PourAt = target;
             }
         }
@@ -289,12 +289,12 @@ namespace Fenrir.Stage
         }
 
         // Out of a hold and into the stance in one go, the fist shutting on the way.
-        private void Back(CasterHandsArm arm)
+        private void Back(CasterHandsArm arm, float opens = 0f)
         {
             if (!_stance.Ready || _stance.Fallen || arm.Pours || arm.Striking > 0f || arm.Motion.Scripted) return;
-            arm.Motion.Script().Go(HandMotion.Return, BackSeconds, _style.Waits(arm, _stance.Lead == arm.Index), Pace.Even);
+            arm.Motion.Script().Go(HandMotion.Return, BackSeconds, _style.Waits(arm, _stance.Lead == arm.Index), Pace.Even, 1f, opens);
         }
-        private const float Frame = 1f / 60f, BackSeconds = 8f / 60f, PourAfter = 4f / 60f;
+        private const float BackSeconds = 8f / 60f, ShutsAfter = 0.40f;     // a hand that poured shuts only once its fire is out
         private const float GripSeconds = 3f / 60f, RakeSeconds = 5f / 60f, ParryRests = 5f / 60f;
 
         public void WardStruck(float weight, bool perfect)
@@ -445,6 +445,7 @@ namespace Fenrir.Stage
                 arm.Striking = Mathf.Max(0f, arm.Striking - seconds);
                 HandPose rest = _style.Rest(arm, _stance, out float hz);
                 arm.Motion.Advance(seconds, rest, hz);
+                Press(arm, seconds);
                 Pose(arm);
                 arm.Track(seconds);
                 _fx.Swarm.Track(arm.Index, arm.Rig.Palm);
@@ -462,7 +463,50 @@ namespace Fenrir.Stage
             _fx.Advance(seconds);
         }
 
-        private void Pose(CasterHandsArm arm) => arm.Rig.Show(arm.Motion.Shown, new Vector3(CasterHandsRig.Shoulder.x * arm.Side, CasterHandsRig.Shoulder.y, CasterHandsRig.Shoulder.z));
+        private void Pose(CasterHandsArm arm)
+        {
+            HandPose pose = arm.Motion.Shown;
+            pose.Shoulder += LeanWay * arm.Lean;
+            pose.At       += LeanWay * (arm.Lean * HandGoes) + KickWay * arm.Kick;
+            pose.Turn      = Quaternion.Euler(-KickTurn * arm.Kick, 0f, 0f) * pose.Turn;
+            arm.Rig.Show(pose, new Vector3(CasterHandsRig.Shoulder.x * arm.Side, CasterHandsRig.Shoulder.y, CasterHandsRig.Shoulder.z));
+        }
+
+        // What pours pushes back. The hand is thrown back as it begins; then the shoulder is driven in behind it
+        // ahead of every count of its damage, the hand kicks on the count, and a part of the ground won is kept.
+        private void Press(CasterHandsArm arm, float seconds)
+        {
+            arm.Kick *= Mathf.Exp(-KickFades * seconds);
+            if (!arm.Pours)
+            {
+                arm.Lean *= Mathf.Exp(-LeanFades * seconds);
+                return;
+            }
+            float before = arm.PourTime + PourAfter, now = before + seconds;
+            int   counts = Mathf.FloorToInt(now / PourStep);
+            float since  = now - counts * PourStep, until = PourStep - since;
+            if (before < PourAfter && now >= PourAfter) { arm.Kick = 1f; Lunge(arm, 1f); }
+            if (counts > Mathf.FloorToInt(before / PourStep)) arm.Kick = CountKicks;
+            if (until <= LeansOver && until + seconds > LeansOver) Lunge(arm, CountTurns);
+            float settles = counts > 0 ? 1f - Mathf.SmoothStep(0f, 1f, (since - LeanStands) / LeanEases) : 0f;
+            arm.Lean = LeanKept * Mathf.Min(counts, MostKept) + (counts > MostKept ? 1f : 1f - LeanKept) * settles + Mathf.SmoothStep(0f, 1f, 1f - until / LeansOver);
+        }
+
+        // The body goes into it as well; of two hands that pour together only the first one says so.
+        private void Lunge(CasterHandsArm arm, float share)
+        {
+            bool both = _arms[1 - arm.Index].Pours;
+            if (both && arm.Index == 1) return;
+            float side = both ? 0f : arm.Side;
+            _body.Strike(new Vector3(PourHips.x, PourHips.y * side, 0f) * share, PourWeight * share, 0f, LeansOver, LeanStands, BodyBack);
+        }
+        /// <summary>Seconds from the call until a pour flows, and between two counts of its damage, the first of them one step after the call.</summary>
+        internal const float PourAfter = 5f / 60f, PourStep = 0.4f;
+        private const float LeansOver = 6f / 60f, LeanStands = 3f / 60f, LeanEases = 12f / 60f, LeanKept = 0.4f, LeanFades = 12f, HandGoes = 0.45f;
+        private const int   MostKept  = 3;
+        private const float KickFades = 13f, KickTurn = 5f, CountKicks = 0.7f, CountTurns = 0.7f;
+        private static readonly Vector3 LeanWay = new Vector3(0f, 0f, 0.020f), KickWay = new Vector3(0f, 0.005f, -0.017f);
+        private static readonly Vector3 PourHips = new Vector3(0.7f, -1.5f, 0f), PourWeight = new Vector3(0f, -0.010f, 0.030f);
 
         private void Advance(ref Shot shot, float seconds)
         {

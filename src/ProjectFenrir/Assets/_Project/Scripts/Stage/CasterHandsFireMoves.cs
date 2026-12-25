@@ -42,10 +42,10 @@ namespace Fenrir.Stage
         public static readonly HandPose LeftShield  = P(V(0.035f, -0.203f, 0.500f), V(-0.88f, 0.42f, 0.30f), V(-0.25f, 0.16f, -0.95f), FingerShape.Fist, V(0.01f, 0.03f, 0.08f), Out);
         public static readonly HandPose RightShield = P(V(0.050f, -0.198f, 0.495f), V(-0.84f, 0.48f, 0.28f), V(-0.30f, 0.12f, -0.95f), FingerShape.Clench, V(0.01f, 0.03f, 0.08f), Out);
 
-        // Pouring: the heel of the hand low and beside the line, the fingers thrown outwards, so that the enemy's
+        // Pouring: the hand of the palm strike, its middle on the line to the enemy, held low so that the enemy's
         // body and weapon are seen over it all the while.
-        public static readonly HandPose LeftPour  = B(V(0.148f, -0.200f, 0.565f), V(-0.12f, 0.13f, 0.98f), V(0.88f, 0.42f, -0.22f), V(0.03f, 0.12f, 0.99f), FingerShape.Brace, V(-0.030f, 0.020f, 0.070f));
-        public static readonly HandPose RightPour = B(V(0.140f, -0.205f, 0.570f), V(-0.14f, 0.14f, 0.98f), V(0.93f, 0.28f, -0.22f), V(0.05f, 0.10f, 0.99f), FingerShape.Brace, V(-0.030f, 0.020f, 0.070f));
+        public static readonly HandPose LeftPour  = B(V(0.112f, -0.210f, 0.585f), V(-0.12f, 0.34f, 0.93f), V(0.40f, 0.80f, -0.40f), V(-0.02f, 0.42f, 0.90f), FingerShape.Heel, V(-0.060f, 0.045f, 0.070f));
+        public static readonly HandPose RightPour = B(V(0.100f, -0.215f, 0.600f), V(-0.10f, 0.34f, 0.93f), V(0.22f, 0.86f, -0.42f), V(-0.05f, 0.42f, 0.90f), FingerShape.Heel, V(-0.060f, 0.045f, 0.070f));
 
         // Gathering in one hand, drawn back to the hip; in both, the heart of it between the palms.
         public static readonly HandPose LeftGather  = P(V(0.215f, -0.200f, 0.400f), V(-0.45f, 0.40f, 0.80f), V(-0.42f, 0.86f, -0.20f), FingerShape.Cup);

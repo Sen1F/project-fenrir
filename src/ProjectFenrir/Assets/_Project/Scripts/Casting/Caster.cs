@@ -418,15 +418,20 @@ namespace Fenrir.Casting
                     _host.Gain(_kit.Draw.StepEnergy(step) * _mods.ChannelScale);
             }
 
-            TickGreat(dt);
+            // Every clock moves before anything happens: what begins in this step starts with its full
+            // time, or a long frame would shorten it.
             foreach (Unit unit in _units)
             {
                 if (unit.Recover > 0f && (unit.Recover -= dt) <= Epsilon) { unit.Recover = 0f; _host.HandsChanged(); }
                 if (unit.SinceLeft < float.MaxValue) unit.SinceLeft += dt;
-                TickHand(unit, dt);
+                if (unit.Streaming) unit.StreamNext -= dt;
             }
-            TickFlights(dt);
-            foreach (Unit unit in _units) TickStream(unit, dt);
+            foreach (Cast cast in _flights) cast.PhaseLeft -= dt;
+
+            TickGreat(dt);
+            foreach (Unit unit in _units) TickHand(unit, dt);
+            LandDue();
+            foreach (Unit unit in _units) PourDue(unit);
             foreach (Unit unit in _units) TryBeginPress(unit);
         }
 
@@ -509,12 +514,11 @@ namespace Fenrir.Casting
             }
             _host.HandsChanged();
             // A cast with no flight lands in the same instant it leaves the hand.
-            TickFlights(0f);
+            LandDue();
         }
 
-        private void TickFlights(float dt)
+        private void LandDue()
         {
-            for (int i = 0; i < _flights.Count; i++) _flights[i].PhaseLeft -= dt;
             // Landing may start or end other casts; take them one at a time, soonest first.
             while (true)
             {
@@ -529,10 +533,8 @@ namespace Fenrir.Casting
             }
         }
 
-        private void TickStream(Unit unit, float dt)
+        private void PourDue(Unit unit)
         {
-            if (!unit.Streaming) return;
-            unit.StreamNext -= dt;
             while (unit.Streaming && unit.StreamNext <= Epsilon)
             {
                 if (!_host.Poured(unit.Hand, unit.Choice, unit.StreamIndex, out bool last)) { EndStream(unit, CastEnd.Fizzled); return; }

@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using Fenrir.Awakening;
 using Fenrir.Config;
 using Fenrir.Core;
@@ -6,9 +8,6 @@ using Fenrir.Run;
 using Fenrir.Save;
 using Fenrir.Traits;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.InputSystem.UI;
-using UnityEngine.UI;
 
 namespace Fenrir.Presentation
 {
@@ -20,12 +19,10 @@ namespace Fenrir.Presentation
     /// </summary>
     public sealed class SliceApp : MonoBehaviour
     {
-        private const float ReferenceWidth    = 1920f;
-        private const float ReferenceHeight   = 1080f;
-        // Landscape phones differ in width, not height, so scale by height and let anchors absorb the rest.
-        private const float MatchHeight       = 1f;
         private const float ScreenFadeSeconds = 0.35f;
         private const float DimChangeSeconds  = 0.6f;
+        private const string SaveSetAsideNotice = "Your last save could not be read. It has been kept aside, and you begin again.";
+        private const string RunDroppedNotice   = "Your last run belongs to another version and cannot go on. All you have become is kept.";
         private const float TitleDim          = 0.35f;
         private const float SummaryDim        = 0.6f;
         private const int   TargetFrameRate   = 60;
@@ -39,10 +36,12 @@ namespace Fenrir.Presentation
         private Rect          _appliedSafeArea;
         private SliceScreen   _current;
         private Coroutine     _fade;
+        private string        _notice;
 
         private TitleScreen     _title;
         private CodexScreen     _codex;
         private JournalScreen   _journal;
+        private SettingsScreen  _settings;
         private AwakeningScreen _awakening;
         private PathScreen      _path;
         private NodeScreen      _node;
@@ -53,17 +52,40 @@ namespace Fenrir.Presentation
 
         public Backdrop Backdrop { get; private set; }
         public Element  PlayerElement => Character.CurrentElement;
-        public Color    Accent        => ElementPalette.ColourOf(PlayerElement);
+        public Color    Accent        => Character.HasAwakened ? ElementPalette.ColourOf(PlayerElement) : Ui.Ember;
 
         private CharacterData Character => _save.Current.Character;
+        private RunData       Run       => _save.Current.Run;
 
         // ── Start-up ──────────────────────────────────────────────────────────
+
+        /// <summary>What became of the save at start-up. Set before the first frame; told once, on the title.</summary>
+        public SaveLoadStatus SaveStatus { get; set; } = SaveLoadStatus.Loaded;
 
         private void Start()
         {
             Application.targetFrameRate = TargetFrameRate;
             LockToLandscape();
+            _notice = SaveStatus switch
+            {
+                SaveLoadStatus.SetAside   => SaveSetAsideNotice,
+                SaveLoadStatus.RunDropped => RunDroppedNotice,
+                _                         => null,
+            };
 
+            try
+            {
+                Begin();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                StartupFailure.Show(transform, StartupFailure.UnknownMessage);
+            }
+        }
+
+        private void Begin()
+        {
             _save        = ServiceLocator.Get<ISaveManager>();
             _accumulator = ServiceLocator.Get<ITraitAccumulator>();
             _seeds       = ServiceLocator.Get<ElementSeedService>();
@@ -85,24 +107,7 @@ namespace Fenrir.Presentation
 
         private void BuildCanvas()
         {
-            EnsureCamera();
-            EnsureEventSystem();
-
-            var canvasObject = new GameObject("SliceCanvas", typeof(RectTransform));
-            canvasObject.transform.SetParent(transform, false);
-
-            var canvas = canvasObject.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-
-            var scaler = canvasObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode         = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(ReferenceWidth, ReferenceHeight);
-            scaler.screenMatchMode     = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight  = MatchHeight;
-
-            canvasObject.AddComponent<GraphicRaycaster>();
-
-            var canvasRect = (RectTransform)canvasObject.transform;
+            RectTransform canvasRect = CanvasRig.Create(transform, "SliceCanvas");
             // The forest bleeds to the physical edges; everything interactive stays inside the safe area.
             Backdrop  = Backdrop.Create(canvasRect);
             _safeArea = Ui.Rect(canvasRect, "SafeArea");
@@ -111,6 +116,7 @@ namespace Fenrir.Presentation
             _title     = AddScreen<TitleScreen>();
             _codex     = AddScreen<CodexScreen>();
             _journal   = AddScreen<JournalScreen>();
+            _settings  = AddScreen<SettingsScreen>();
             _awakening = AddScreen<AwakeningScreen>();
             _path      = AddScreen<PathScreen>();
             _node      = AddScreen<NodeScreen>();
@@ -125,45 +131,6 @@ namespace Fenrir.Presentation
             T screen = Ui.Rect(_safeArea, typeof(T).Name).gameObject.AddComponent<T>();
             screen.Init(this);
             return screen;
-        }
-
-        private void EnsureCamera()
-        {
-            // An overlay canvas needs no camera, but with none at all nothing clears the frame.
-            if (Camera.allCamerasCount > 0) return;
-
-            var cameraObject = new GameObject("SliceCamera");
-            cameraObject.transform.SetParent(transform, false);
-            var view = cameraObject.AddComponent<Camera>();
-            view.clearFlags      = CameraClearFlags.SolidColor;
-            view.backgroundColor = Color.black;
-            view.cullingMask     = 0;
-            view.orthographic    = true;
-        }
-
-        private void EnsureEventSystem()
-        {
-            EventSystem events = EventSystem.current;
-            if (events == null)
-            {
-                var eventObject = new GameObject("EventSystem");
-                eventObject.transform.SetParent(transform, false);
-                events = eventObject.AddComponent<EventSystem>();
-            }
-
-            if (events.GetComponent<InputSystemUIInputModule>() != null) return;
-
-            // The scene's event system may carry the legacy input module, which throws every
-            // frame when only the Input System package is active and delivers no clicks. Disabled
-            // first because Destroy waits for the end of the frame and the module would tick once more.
-            foreach (BaseInputModule legacy in events.GetComponents<BaseInputModule>())
-            {
-                legacy.enabled = false;
-                Destroy(legacy);
-            }
-
-            // A module added from code has no actions until told to take the defaults.
-            events.gameObject.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
         }
 
         private void Update()
@@ -185,7 +152,10 @@ namespace Fenrir.Presentation
 
         private void OnApplicationPause(bool paused)
         {
-            if (paused && _save != null) Save();
+            if (!paused || _save == null) return;
+            // Waited for: iOS may never run this process again once the callback returns.
+            _save.MarkDirty();
+            _save.SaveAsync().Wait(GameConfig.SaveFlushTimeoutMs);
         }
 
         // ── Screen switching ──────────────────────────────────────────────────
@@ -206,9 +176,17 @@ namespace Fenrir.Presentation
             Art.Sweep();
 
             if (_fade != null) StopCoroutine(_fade);
-            _fade = StartCoroutine(Fx.Fade(screen.Group, 1f, ScreenFadeSeconds));
+            _fade = StartCoroutine(FadeIn(screen.Group));
 
             screen.OnShown();
+        }
+
+        // Deaf while it fades in: the second tap of a double tap on the last screen must not land here.
+        private static IEnumerator FadeIn(CanvasGroup group)
+        {
+            group.blocksRaycasts = false;
+            yield return Fx.Fade(group, 1f, ScreenFadeSeconds);
+            group.blocksRaycasts = true;
         }
 
         // ── Title and meta screens ────────────────────────────────────────────
@@ -217,14 +195,17 @@ namespace Fenrir.Presentation
         {
             Art.Hold(System.Array.Empty<string>());
             Backdrop.SetZone(RunPath.ZoneThreshold, night: false);
-            Backdrop.SetAccent(Character.HasAwakened ? Accent : Ui.Ember);
+            Backdrop.SetAccent(Accent);
             Backdrop.SetDim(TitleDim, DimChangeSeconds);
 
-            _title.Show(_run.HasActiveRun, _save.Current.Run.Number,
+            Element known = Character.HasAwakened ? PlayerElement : Element.None;
+            _title.Show(_run.HasActiveRun, Run.Number, _notice,
                         onContinue: EnterStage,
                         onNewRun:   BeginNewRun,
-                        onCodex:    () => _codex.Show(_save.Current.Codex, PlayerElement, ShowTitle),
-                        onJournal:  () => _journal.Show(Character.JournalEntries, ShowTitle));
+                        onCodex:    () => _codex.Show(_save.Current.Codex, known, ShowTitle),
+                        onJournal:  () => _journal.Show(Character.JournalEntries, ShowTitle),
+                        onSettings: () => _settings.Show(ShowTitle));
+            _notice = null;
         }
 
         private void BeginNewRun()
@@ -236,9 +217,11 @@ namespace Fenrir.Presentation
             }
 
             int slot = Character.SlotIndex;
-            Element seedElement = _seeds.GetSlotElement(slot);
-            bool canReroll = !Character.RerollUsed && !_seeds.IsRerollUsed(slot);
-            _awakening.Show(seedElement, canReroll, current => _seeds.Reroll(slot, current), (playerName, element, rerolled) =>
+            // Closed after the reroll but before accepting it: what was given up must not come back.
+            bool rolled = Character.RerollUsed && PlayerElement != Element.None;
+            Element offered = rolled ? PlayerElement : _seeds.GetSlotElement(slot);
+            bool canReroll  = !Character.RerollUsed && !_seeds.IsRerollUsed(slot);
+            _awakening.Show(offered, canReroll, current => Reroll(slot, current), (playerName, element, rerolled) =>
             {
                 Character.Name           = playerName;
                 Character.CurrentElement = element;
@@ -248,9 +231,18 @@ namespace Fenrir.Presentation
             });
         }
 
+        private Element Reroll(int slot, Element current)
+        {
+            Character.CurrentElement = _seeds.Reroll(slot, current);
+            Character.RerollUsed     = true;
+            Save();
+            return Character.CurrentElement;
+        }
+
         private void StartRun()
         {
-            _run.StartNewRun(System.Environment.TickCount);
+            _run.StartNewRun(Environment.TickCount);
+            OnboardingProgress.StartRun();
             Backdrop.SetAccent(Accent);
             Save();
             EnterStage();
@@ -293,6 +285,7 @@ namespace Fenrir.Presentation
         private void Commit(RunStage stage, int option)
         {
             RunNode node = _run.Choose(option);
+            Run.InDuel = false;
             Save();
             Backdrop.SetZone(stage.Zone, node.IsNight);
             EnterNode(node);
@@ -306,6 +299,11 @@ namespace Fenrir.Presentation
                     _node.ShowLore(node, read => { _run.ResolveLore(read); Advance(); });
                     break;
 
+                // Hunting was already chosen when the fight was left; it may not be taken back.
+                case NodeKind.Creature when Run.InDuel:
+                    _node.ShowEncounter(node, () => StartDuel(node));
+                    break;
+
                 case NodeKind.Creature:
                     _node.ShowCreature(node,
                         onSpare: () => { _run.SpareCreature(); Advance(); },
@@ -317,7 +315,7 @@ namespace Fenrir.Presentation
                     break;
 
                 case NodeKind.Shrine:
-                    _shrine.Show(node, PlayerElement, TouchShrine, EnterStage);
+                    _shrine.Show(node, PlayerElement, TouchShrine, OnboardingProgress.MaySkipShrine, EnterStage);
                     break;
 
                 default:
@@ -337,26 +335,44 @@ namespace Fenrir.Presentation
             return result;
         }
 
-        private void StartDuel(RunNode node)
+        private void StartDuel(RunNode node, bool restarted = false)
         {
             Art.FinishHold();
-            bool firstFight = _run.StageIndex == 0;
+            Run.InDuel = true;
+            Save();
+
+            // The boss teaches nothing: a player who has reached it has done without the lesson.
+            DuelLesson lesson = node.Kind == NodeKind.Boss ? null : OnboardingProgress.ResumeLesson();
+            bool forgiving    = lesson != null && _run.StageIndex == 0;
+
             // The encounter card dims the forest for its text; the fight wants it back.
             Backdrop.SetDim(0f, DimChangeSeconds);
-            _duel.Begin(node, _run.BuildDuel(node), firstFight, _run.HoldDuelSignal, result => FinishDuel(node, result));
+            _duel.Begin(node, _run.BuildDuel(node), lesson, restarted, _run.HoldDuelSignal,
+                        result => FinishDuel(node, result, forgiving && !lesson.Skipped),
+                        onQuit: () => { Save(); ShowTitle(); });
         }
 
-        private void FinishDuel(RunNode node, DuelResult result)
+        /// <param name="forgiving">The first fight's lesson: losing starts it over, and its wounds do not last.</param>
+        private void FinishDuel(RunNode node, DuelResult result, bool forgiving)
         {
+            if (forgiving && result.Outcome == DuelOutcome.Lost)
+            {
+                StartDuel(node, restarted: true);
+                return;
+            }
+            if (forgiving) result.PlayerHp = _run.PlayerMaxHp;
+
             _run.CompleteDuel(result);
 
             if (result.Outcome == DuelOutcome.Lost)
             {
                 Save();
-                _death.Show(result.DeathType, () => StartDuel(node));
+                _death.Show(result.DeathType, node.EnemyIds.Length > 1, OnboardingProgress.MaySkipDeath(),
+                            () => StartDuel(node));
                 return;
             }
 
+            Run.InDuel = false;
             Advance();
         }
 
@@ -376,7 +392,7 @@ namespace Fenrir.Presentation
 
             Backdrop.SetDim(SummaryDim, DimChangeSeconds);
             _summary.Show(form, PlayerElement, form.Length > 0 && !alreadyKnown,
-                          _save.Current.Run, codex, ShowTitle);
+                          Run, codex, ShowTitle);
         }
 
         // ── Plumbing ──────────────────────────────────────────────────────────

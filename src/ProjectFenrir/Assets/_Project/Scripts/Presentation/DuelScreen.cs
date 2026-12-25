@@ -25,8 +25,6 @@ namespace Fenrir.Presentation
         private const float MaxTickSeconds     = 1f / 30f;   // a hitch must not swallow a telegraph
         private const float WinBeatSeconds     = 0.85f;
         private const float LossFreezeSeconds  = 0.18f;
-        private const float HintSeconds        = 7f;
-        private const float HintFadeSeconds    = 1.2f;
         private const float HitStopLight       = 0f;
         private const float HitStopHeavy       = 0.06f;
         private const float HitStopSpell       = 0.08f;
@@ -177,8 +175,6 @@ namespace Fenrir.Presentation
         private static readonly Color DullSpark = new Color(0.62f, 0.58f, 0.55f, 1f);
         private static readonly Color HotWhite  = new Color(1f, 0.96f, 0.88f, 1f);
 
-        private const string TouchHint = "Tap to jab  ·  swipe to slash, or toward a strike to parry  ·  hold, then release, for a heavy blow\nStrike when it glows pale  ·  dodge, guard and spells are the buttons";
-        private const string KeyHint   = "J jab  ·  arrows slash and parry  ·  hold K heavy  ·  A / D dodge  ·  hold S guard  ·  1 2 3 spells  ·  4 ultimate\nStrike when it glows pale";
         private const string LevelFormat = "Lv {0}";
 
         private sealed class Spark
@@ -239,16 +235,17 @@ namespace Fenrir.Presentation
         private Text  _armourLabel;
         private readonly Image[] _phaseMarks = new Image[MaxPhaseMarks];
         private Image _openingTrack, _openingFill;
-        private Text  _hint;
         private DuelGesturePad _pad;
         private DuelControls _controls;
+        private DuelCoach _coach;
+        private DuelPause _pause;
 
         // ── Fight state ───────────────────────────────────────────────────────
         private DuelEngine _engine;
         private DuelEngine _subscribed;
         private Action<DuelEvent> _onEvent;
         private Action<DuelResult> _onFinished;
-        private bool  _showHints;
+        private Action _onQuit;
         private bool  _deciding;      // outcome reached, finish pending
         private bool  _fired;
         private bool  _frozen;
@@ -265,7 +262,6 @@ namespace Fenrir.Presentation
         private float _energyFlash, _healGlow;
         private float _armourFlash;
         private float _openingTotal, _openingFlash, _openingAlpha;
-        private float _hintAge;
         private int   _shownFront = -1;
         private bool  _armourShown;
         private int   _shownStatus = -1;
@@ -275,14 +271,19 @@ namespace Fenrir.Presentation
 
         // ── Public entry ──────────────────────────────────────────────────────
 
-        public void Begin(RunNode node, DuelSetup setup, bool showHints, Action<BehaviorEvent> emit,
-                          Action<DuelResult> onFinished)
+        /// <param name="lesson">What is left to teach, or null.</param>
+        /// <param name="restarted">The last attempt was lost during the lesson and is being forgiven.</param>
+        /// <param name="onQuit">The player left for the title from the pause panel.</param>
+        public void Begin(RunNode node, DuelSetup setup, DuelLesson lesson, bool restarted, Action<BehaviorEvent> emit,
+                          Action<DuelResult> onFinished, Action onQuit)
         {
             Unsubscribe();
             _engine     = new DuelEngine(setup, emit);
             _onFinished = onFinished;
-            _showHints  = showHints;
+            _onQuit     = onQuit;
             ResetFight();
+            _coach.Begin(_engine, lesson, restarted);
+            _pause.Close();
             App.Present(this);
         }
 
@@ -348,6 +349,11 @@ namespace Fenrir.Presentation
             _controls.DodgeRight += () => { if (InputLive) _engine.Dodge(StrikeSide.Right); };
             _controls.Spell      += slot => { if (InputLive) TrySpell(slot); };
             _controls.Ultimate   += () => { if (InputLive) TrySpell(DuelEngine.UltimateSlot); };
+
+            _coach = new DuelCoach(Root);
+            _pause = new DuelPause(Root);
+            _pause.Requested += Pause;
+            _pause.Left      += Quit;
         }
 
         private void BuildHud()
@@ -389,9 +395,6 @@ namespace Fenrir.Presentation
             _openingTrack = Ui.Solid(Root, "OpeningTrack", Ui.Clear);
             Place(_openingTrack.rectTransform, OpeningAnchors);
             _openingFill = Ui.Solid(_openingTrack.transform, "OpeningFill", Ui.Clear);
-
-            _hint = Ui.Label(Root, "Hint", "", Ui.SmallSize, Ui.Clear);
-            Ui.Anchor(_hint.rectTransform, 0.1f, 0.76f, 0.9f, 0.83f);
 
             _chargeGlow = Ui.Picture(Root, "Charge", Art.Get("glow_soft"), Ui.Clear);
             Ui.Anchor(_chargeGlow.rectTransform, 0.42f, 0.24f, 0.58f, 0.48f);
@@ -468,7 +471,6 @@ namespace Fenrir.Presentation
             _energyFlash = _healGlow = _armourFlash = 0f;
             _openingTotal = _openingFlash = _openingAlpha = 0f;
             _rendPending = _readPending = false;
-            _hintAge = 0f;
             _ghostHp = _engine.PlayerHp;
             _ghostHold = 0f;
             for (int i = 0; i < _hurt.Length; i++) _hurt[i] = 0f;
@@ -501,8 +503,6 @@ namespace Fenrir.Presentation
             _shownStatus = -1;
             _status.text = "";
 
-            _hint.text = Application.isMobilePlatform ? TouchHint : KeyHint;
-            _hint.color = Ui.Clear;
             _shownFront = -1;
             RefreshFrontHud();
         }
@@ -538,12 +538,14 @@ namespace Fenrir.Presentation
             if (_engine == null) return;
 
             float frame = Time.deltaTime;
+            if (_pause.Holds(frame)) return;
+
             if (_engine.Outcome == DuelOutcome.Ongoing)
             {
                 ReadKeys();
                 ReadHold();
                 if (_hitStop > 0f) _hitStop -= frame;
-                else               _engine.Tick(Mathf.Min(frame, MaxTickSeconds));
+                else               _engine.Tick(Mathf.Min(frame, MaxTickSeconds) * _coach.TimeScale());
             }
 
             if (_engine.Outcome != DuelOutcome.Ongoing && !_deciding) Decide();
@@ -552,6 +554,26 @@ namespace Fenrir.Presentation
             _clock += animDt;
             Draw(frame, animDt);
         }
+
+        // ── Pause ─────────────────────────────────────────────────────────────
+
+        private void Pause()
+        {
+            if (!InputLive) return;
+            ReleaseInput();
+            _pause.Open();
+        }
+
+        private void Quit()
+        {
+            if (_fired) return;
+            _fired = true;
+            _onQuit?.Invoke();
+        }
+
+        // A batch-mode player never has focus, and would sit in the pause panel for good.
+        private void OnApplicationFocus(bool focused) { if (!focused && !Application.isBatchMode) Pause(); }
+        private void OnApplicationPause(bool paused)  { if (paused) Pause(); }
 
         private void Decide()
         {
@@ -667,6 +689,7 @@ namespace Fenrir.Presentation
             DuelEnemyView view = e.Enemy >= 0 && e.Enemy < _views.Count ? _views[e.Enemy] : null;
             DuelEnemy enemy = e.Enemy >= 0 && e.Enemy < _engine.Enemies.Count ? _engine.Enemies[e.Enemy] : null;
             Color accent = App.Accent;
+            _coach.On(e);
 
             switch (e.Type)
             {
@@ -1182,12 +1205,7 @@ namespace Fenrir.Presentation
                 _armourFrame.color = Color.Lerp(frame0, Ui.Bone, _armourFlash);
             }
 
-            if (_showHints && _hintAge < HintSeconds + HintFadeSeconds)
-            {
-                _hintAge += frame;
-                float fade = _hintAge < HintSeconds ? 1f : 1f - (_hintAge - HintSeconds) / HintFadeSeconds;
-                _hint.color = Ui.WithAlpha(Ui.Faint, Ui.Faint.a * Mathf.Clamp01(fade));
-            }
+            _coach.Draw(frame);
         }
 
         private bool AnySpellReady()

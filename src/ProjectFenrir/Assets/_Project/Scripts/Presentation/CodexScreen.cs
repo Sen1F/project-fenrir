@@ -18,6 +18,7 @@ namespace Fenrir.Presentation
     {
         private const string HeadingText      = "Forms";
         private const string SublineFormat    = "What the {0} has made of you, and what it has not.";
+        private const string NoElementLine    = "Nothing has answered you yet.";
         private const string UnknownName      = "Unknown";
         private const string UnknownLine      = "Not yet.";
         private const string BackCaption      = "Back";
@@ -60,10 +61,6 @@ namespace Fenrir.Presentation
 
         private const float StatsYMin         = 0.17f;
         private const float StatsYMax         = 0.26f;
-        private const float BackXMin          = 0.06f;
-        private const float BackXMax          = 0.20f;
-        private const float BackYMin          = 0.07f;
-        private const float BackYMax          = 0.15f;
 
         private const float FirstDelay        = 0.15f;
         private const float Stagger           = 0.22f;
@@ -113,7 +110,7 @@ namespace Fenrir.Presentation
             _order.Add(Ui.Group(stats.gameObject));
 
             _back = Ui.TextButton(Root, "Back", BackCaption, OnBack);
-            Ui.Anchor((RectTransform)_back.transform, BackXMin, BackYMin, BackXMax, BackYMax);
+            Ui.PlaceBack(_back);
             _order.Add(Ui.Group(_back.gameObject));
         }
 
@@ -149,7 +146,8 @@ namespace Fenrir.Presentation
             _done   = false;
 
             Color accent = ElementPalette.ColourOf(element);
-            _subline.text = string.Format(SublineFormat, element.ToString().ToLowerInvariant());
+            _subline.text = element == Element.None ? NoElementLine
+                          : string.Format(SublineFormat, element.ToString().ToLowerInvariant());
 
             List<string> ids = FormLibrary.IdsFor(element);
             for (int i = 0; i < _cards.Count; i++)

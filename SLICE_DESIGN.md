@@ -178,6 +178,30 @@ window and Burn are not in the slice.
 
 ---
 
+### Onboarding
+
+A player's first fight teaches the controls by having them used, one short line at a time: dodge,
+strike while it glows pale, slash, guard, parry, heavy. A line goes away once the player has done
+the thing, and anything done early is not taught. While a step is open, wind-ups run slower and a
+strike is held just before impact until the player answers it (`DuelLesson`, driven by duel events;
+it scales the time step and changes no rule). A loss in that fight starts it over without counting,
+and its wounds do not carry on. Steps left over go on into the next fights, except the boss. The
+lesson can be skipped, and once finished or skipped it never returns. Patterns, ratings and traits
+are never mentioned. A newly unlocked spell gets one line at the start of the next fight.
+
+---
+
+## Shell
+
+- Title: continue, new run (asks first while a run is in progress), forms, journal, settings
+  (sound and haptics).
+- A duel can be paused, and pauses itself when the app loses focus. Quitting to the title keeps
+  the run at that fight, which starts from its beginning, at the health it was entered with.
+- From the third time on, the death and shrine sequences can be tapped through.
+- If the game's data or save cannot be read at start, a message says so.
+
+---
+
 ## Evolutions
 
 Twelve Tier 1 forms, three per Common element, using the names already reserved in
@@ -229,9 +253,12 @@ of its reactions). *Early* means the Ashwood Shrine answers it.
 - Traits reset to neutral and session event counts reset at the start of each run.
 - The element seed, the one-reroll rule and the Keychain rules are unchanged.
 - The save holds the active run (stage, health, level, XP, choices, deaths and kills per
-  enemy) and the codex. `SaveData.CurrentVersion` is `0.3.0`. Loading an
-  older save drops the run in progress, because its stage numbers belong to the old path; the
-  character, journal and codex are kept.
+  enemy) and the codex. `SaveData.CurrentVersion` is `0.3.0`.
+- A save from another version drops the run in progress, because its stage numbers belong to the
+  old path, and keeps the character, journal and codex. A save that cannot be parsed is moved
+  aside (`save.json.corrupt`), and the player is told.
+- What the player has been shown (lesson steps, sequences seen) and the sound and haptics switches
+  are kept on the device, outside the save.
 
 ---
 

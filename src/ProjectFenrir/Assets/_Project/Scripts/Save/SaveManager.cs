@@ -19,7 +19,12 @@ namespace Fenrir.Save
         private int _markCount;
         private int _savedMark;
 
-        private const string TempSuffix = ".tmp";
+        private const string TempSuffix    = ".tmp";
+        private const string CorruptSuffix = ".corrupt";
+        private const string NewerSuffix   = ".newer";
+
+        /// <summary>What the last <see cref="LoadAsync"/> came to.</summary>
+        public SaveLoadStatus LastLoad { get; private set; } = SaveLoadStatus.NoSave;
 
         public SaveManager(string overridePath = null)
         {
@@ -36,6 +41,9 @@ namespace Fenrir.Save
         /// </summary>
         public Task SaveAsync()
         {
+            // Writing now would replace a save that is only out of reach for the moment.
+            if (LastLoad == SaveLoadStatus.Unreadable) return Task.CompletedTask;
+
             string json;
             int mark = Volatile.Read(ref _markCount);
             try
@@ -90,34 +98,89 @@ namespace Fenrir.Save
                 }
                 catch (Exception ex)
                 {
+                    // Carrying on would start a new game and overwrite the only copy.
                     Debug.LogError($"[SaveManager] Could not recover the interrupted save: {ex}");
+                    LastLoad = SaveLoadStatus.Unreadable;
+                    return false;
                 }
             }
 
             if (!File.Exists(_savePath))
             {
                 Debug.Log("[SaveManager] No save file found — starting fresh.");
+                LastLoad = SaveLoadStatus.NoSave;
                 return false;
             }
 
+            string json;
             try
             {
-                string json = await File.ReadAllTextAsync(_savePath);
-                SaveData loaded = JsonUtility.FromJson<SaveData>(json);
-                if (loaded == null)
-                {
-                    Debug.LogWarning("[SaveManager] Save file is empty — starting fresh.");
-                    return false;
-                }
-                Debug.Log($"[SaveManager] Loaded save v{loaded.Version}");
-                loaded.Upgrade();
-                Current = loaded;
+                json = await File.ReadAllTextAsync(_savePath);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[SaveManager] The save could not be opened: {ex}");
+                LastLoad = SaveLoadStatus.Unreadable;
+                return false;
+            }
+
+            SaveData loaded = Parse(json);
+            if (loaded == null)
+            {
+                LastLoad = TrySetAside() ? SaveLoadStatus.SetAside : SaveLoadStatus.Unreadable;
+                return false;
+            }
+
+            if (SaveMigration.IsNewer(loaded.Version)) KeepCopy();
+            string from = loaded.Version;
+            LastLoad = SaveMigration.Apply(loaded);
+            Current  = loaded;
+            Debug.Log($"[SaveManager] Loaded save v{from}: {LastLoad}");
+            return true;
+        }
+
+        private static SaveData Parse(string json)
+        {
+            try
+            {
+                SaveData data = JsonUtility.FromJson<SaveData>(json);
+                if (data == null) Debug.LogError("[SaveManager] The save file is empty.");
+                return data;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[SaveManager] The save file could not be parsed: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>Moves a broken save out of the way, so it can still be looked at or repaired.</summary>
+        private bool TrySetAside()
+        {
+            try
+            {
+                string aside = _savePath + CorruptSuffix;
+                for (int i = 2; File.Exists(aside); i++) aside = _savePath + CorruptSuffix + i;
+                File.Move(_savePath, aside);
+                Debug.LogWarning($"[SaveManager] Moved the broken save to {Path.GetFileName(aside)}.");
                 return true;
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[SaveManager] Load failed: {ex}");
+                Debug.LogError($"[SaveManager] The broken save could not be moved aside: {ex}");
                 return false;
+            }
+        }
+
+        private void KeepCopy()
+        {
+            try
+            {
+                File.Copy(_savePath, _savePath + NewerSuffix, overwrite: true);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[SaveManager] The newer save could not be copied: {ex}");
             }
         }
 

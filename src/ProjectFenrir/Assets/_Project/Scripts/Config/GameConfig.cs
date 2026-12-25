@@ -185,6 +185,19 @@ namespace Fenrir.Config
         public const float RetryMinHealthPerDeath   = 0.15f;
         public const int   MaxNameLength         = 24;
 
+        // ── Onboarding (SLICE_DESIGN.md, Onboarding) ─────────────────────────
+        // Seconds before impact at which a taught strike is held for the player's answer. Each
+        // must sit inside the window that makes that answer work.
+        public const float LessonDodgeHoldSeconds = 0.15f;  // inside DodgeInvincibilitySeconds, so either side is safe
+        public const float LessonGuardHoldSeconds = 0.50f;
+        public const float LessonParryHoldSeconds = 0.20f;  // inside ParryWindowSeconds
+        /// <summary>Speed while held. Above zero, so no state the player can get into can stop the fight for good.</summary>
+        public const float LessonHoldTimeScale    = 0.02f;
+        public const float LessonWindupTimeScale  = 0.60f;
+        public const float LessonOpeningTimeScale = 0.35f;
+        /// <summary>Death and shrine sequences can be tapped through once this many have been seen in full.</summary>
+        public const int   SequencesBeforeSkip    = 2;
+
         // ── Elemental Resistance ─────────────────────────────────────────────
         public const float ElementalResistanceMod  = -0.25f; // same element
         public const float ElementalWeaknessMod    =  0.25f; // opposite element

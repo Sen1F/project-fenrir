@@ -14,9 +14,9 @@
         { "Enemy": "ash_revenant", "EmpowerCasts": 2, "GuardedPourMend": 10 }
       ],
       "Bolt":   { "Gather": 0.08, "Release": 0.06, "FlightNear": 0.08, "FlightFar": 0.30, "Recover": 0.22,
-                  "Damage": 0.25, "Wear": 5 },
+                  "Damage": 0.25, "Wear": 7 },
       "Sweep":  { "Gather": 0.10, "Release": 0.08, "FlightNear": 0.08, "FlightFar": 0.28, "Recover": 0.30,
-                  "Damage": 0.25, "Wear": 8 },
+                  "Damage": 0.25, "Wear": 11 },
       "Stream": { "Gather": 0, "Release": 0, "FlightNear": 0, "FlightFar": 0, "Recover": 0.25,
                   "Interval": 0.4, "Count": 4 },
       "Great":  { "Gather": 0.9, "Release": 0.12, "FlightNear": 0.10, "FlightFar": 0.30, "Recover": 0.5,

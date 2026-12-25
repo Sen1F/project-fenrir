@@ -21,7 +21,8 @@ src+=("$S/Evolution/EvolutionCandidate.cs" "$S/Evolution/EvolutionChecker.cs"
       "$S/Save/ISaveManager.cs" "$S/Save/SaveData.cs" "$S/Save/SaveMigration.cs"
       "$S/Presentation/CreatureFrames.cs"
       "$S/Stage/PlaceDefinition.cs" "$S/Stage/PlaceReader.cs" "$S/Stage/IDuelStage.cs"
-      "$S/Stage/ActorClips.cs" "$S/Stage/DemoDuel.cs" "$S/Stage/StageDuel.cs" "$S/Stage/WatchedPlayer.cs"
+      "$S/Stage/ActorClips.cs" "$S/Stage/DemoDuel.cs" "$S/Stage/StageDuel.cs"
+      "$S"/Stage/StagePlayer{Moves,Fingers,Mind,Edges,Energy,Ledger,Duelist,Route,Report}.cs
       "$S/Presentation/FeedbackCues.cs" "$S/Presentation/DuelFeedback.cs" "$S/Presentation/FeedbackSettings.cs")
 tests=("${(@f)$(find "$P/Assets/Tests/EditMode" -name '*.cs' ! -name 'SaveManagerTests.cs')}")
 

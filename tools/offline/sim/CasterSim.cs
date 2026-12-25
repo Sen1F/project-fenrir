@@ -98,7 +98,8 @@ public static partial class Sim
     {
         bool missed = false, answered = false, flicked = false, pouring = false, drawing = false;
         int answer = 0; Evasion move = Evasion.Left;
-        int lash = 0; float openAt = -1f;
+        int lash = 0, broken = 0; float openAt = -1f;
+        bool drawFirst = false;   // every third broken guard is punished differently, so the enemy has no habit to answer
 
         engine.OnEvent += e =>
         {
@@ -114,6 +115,7 @@ public static partial class Sim
                 move = moves[rng.Next(moves.Count)];
             }
             else if (e.Type == DuelEventType.OpeningStarted) openAt = engine.Time;
+            else if (e.Type == DuelEventType.GuardBroken) drawFirst = style == CasterStyle.SpendsWell && ++broken % 3 == 0;
         };
 
         void StopHands()
@@ -158,7 +160,11 @@ public static partial class Sim
                 bool spend = style == CasterStyle.SpendsWell || (style == CasterStyle.DrawsAtEveryChance && engine.Energy >= 99f);
                 if (!noticed) { }
                 else if (pouring) { if (left <= 0.3f) { engine.HandRelease(Hand.Right); pouring = false; } }
-                else if (drawing) { if (left <= 0.25f) { engine.Channel(false); drawing = false; } }
+                else if (drawing)
+                {
+                    if (left <= 0.25f || (drawFirst && engine.Hands.ChannelSeconds >= 0.55f)) { engine.Channel(false); drawing = false; drawFirst = false; }
+                }
+                else if (drawFirst && engine.Hands.BothFree) drawing = engine.Channel(true);
                 else if (style == CasterStyle.WeaponOnly) { if (engine.IsArmed && engine.Hands.IsFree(Hand.Right)) engine.Bolt(Hand.Right); }
                 else if (spend && engine.Energy >= 12.5f && left > 0.7f && engine.Hands.IsFree(Hand.Right)) { engine.HandPress(Hand.Right); pouring = true; }
                 else if (style != CasterStyle.FreeCastsOnly && style != CasterStyle.Hoards && engine.Energy < 60f && left > 0.8f && engine.Hands.BothFree)

@@ -114,6 +114,11 @@ namespace Fenrir.Config
         public const int   WeaponWarnUses         = 2;
         /// <summary>Seconds an enemy takes to close the distance when it comes in with a string.</summary>
         public const float CloseInSeconds         = 0.4f;
+        /// <summary>How often a string forks to its other ending, and how often a stalking enemy throws instead of closing.</summary>
+        public const float StringForkChance       = 0.5f;
+        public const float ThrownChance           = 0.2f;
+        /// <summary>A broken guard punished the same way this many times running is answered the next time.</summary>
+        public const int   PunishesBeforeAnswer   = 2;
         /// <summary>A pointer that moves this share of the screen's height while pressed has flicked.</summary>
         public const float FlickScreenFraction    = 0.035f;
         /// <summary>

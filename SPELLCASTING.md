@@ -58,6 +58,10 @@ In these, `Side` names the hand: Left, Right, Center for both. A cast is shown l
 | `ChannelStarted`, `ChannelStep`, `ChannelEnded` | Started: Flag = the enemy was not open. Step: Amount = energy gained. Ended: Amount = total drawn |
 | `StatusChanged`, `StatusSpent`, `StatusHurt` | Marks on the enemy. Detail = `StatusKind`, Count = marks now, or marks spent |
 | `RangeChanged` | Amount = distance, Detail = `EnemyMovement` |
+| `TemperChanged` | Detail = stage now, Count = stage before, Flag = the top stage ran out |
+| `StringStarted` | Now also Flag = the other ending, Detail = `StringUse` (Ordinary, Rush, Thrown) |
+| `EnemyChanged` | It passed the health at which it changes |
+| `PunishAnswered` | Detail = 1 great cast, 2 drawing, 10 + slot a spell: the opening has just closed |
 
 The earlier events (`TelegraphStarted`, `StrikeParried`, `GuardWorn`, `GuardBroken`, `OpeningStarted`,
 `AttackParried`, `AttackSlipped`, `Finisher`, `KillingBlow` and the rest) are unchanged. When a cast
@@ -67,7 +71,7 @@ kills, `EnemyDied`, `KillingBlow` and the won outcome are raised from inside the
 
 ## Rules in short (Fire, first duel)
 
-- A bolt or sweep is free. In an opening it does 0.25 S. On a standing guard it wears 5 or 8; during
+- A bolt or sweep is free. In an opening it does 0.25 S. On a standing guard it wears 7 or 11; during
   a string it also lays a mark; an idle guard steps out of a repeat and knocks the third away.
 - Marks, up to four: from a parry and from a flick landed during a string. A clean hit taken puts
   one out. Paid casts landing in an opening spend them.
@@ -79,8 +83,17 @@ kills, `EnemyDied`, `KillingBlow` and the won outcome are raised from inside the
 - Great cast: 80 energy, 0.9 s, 3.5 S and 1.5 S a mark. Kindle does not feed it.
 - Weapon: 50 energy, eight cuts (0.5 S, or wear 8, no mark), then it dissipates. A held cut shatters
   it for 1.5 S and 1 S a mark.
-- Drawing: 5, 10, 15, 20 for each half second. It ends the combo; an enemy that is not open starts
-  its next string within half a second. Any cast, defence or clean hit ends it.
+- Drawing: 5, 10, 15, 20 for each half second. It ends the combo; an enemy that is not open answers
+  within half a second with one of its rush strings, which has its own warning and is never the
+  same twice running. Any cast, defence or clean hit ends it.
+- Heat (`engine.Temper`): cold, flame, white. Up one for a parry or a flick landed during a string,
+  down one after 2 s without either. Pouring does 1, 1.15, 1.35 times as much; at white the player's
+  guard stops only 70% of what it would, and after 4 s white flares out to cold.
+- The enemy learns. Each of its strings may take another ending after the first blow. The first
+  paid thing done with a broken guard is remembered (a spell, the great cast, drawing); done the
+  same way twice, the third is answered: it gets away before the cast counts, and a draw is met at
+  once by its rush. At half health it changes once: two more strings and less stalking. From a
+  distance it sometimes throws one blow instead of closing in.
 - The enemy stalks for three seconds at most, closes in with its string and draws off after it.
 
 ## A new element or spell is data
@@ -92,6 +105,10 @@ draws (`Draw`: `Steps`, `StepSeconds`, `HoldsThroughHit`), a light cast that bit
 (`RowAt`, `RowBonus`) and its pair against an enemy (`Against`: `EmpowerCasts`, `MarkEffectScale`,
 `GuardedPourMend`). A spell in `Spells.json` adds `Delivery` (Gather or Pour), `PerMark` and `Gather`.
 
-Not built yet: heat, effects by a cast's direction or by the order of two casts, states on a place
+A temper is the kit's `Temper` block (`Stages`, `UpOn`, `CoolSeconds`, `TopSeconds`, `PourScale`,
+`GuardScale`). An enemy's strings in `EnemyDefinitions.json` take `Fork` (the other ending), `Use`
+(Rush, Thrown), `AfterChange`, and the enemy `ChangeAtHealth`.
+
+Not built yet: effects by a cast's direction or by the order of two casts, states on a place
 of the body or the ground, the ward spell. `CastModifiers`, `Cast.Way`, `StatusBoard` and the
 `Against` block are where they attach.

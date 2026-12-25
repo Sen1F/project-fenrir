@@ -16,6 +16,9 @@ namespace Fenrir.Stage
     {
         private const int Orbs = 4, Crescents = 4, Wards = 2, Jets = 2, Rings = 1;
         private const float Unculled = 100f;
+        // Each shape is drawn once, faded out, as the fight is built: the graphics card prepares what it has
+        // never drawn at first sight, and that must not happen in the middle of a cast.
+        private const float WarmSeconds = 0.10f;
         private const int OrbColumns = 24, OrbRows = 14, FanColumns = 28, FanRows = 6, JetColumns = 20;
 
         private static class Id
@@ -38,7 +41,7 @@ namespace Fenrir.Stage
 
         private readonly Body[] _bodies = new Body[Orbs + Crescents + Wards + Jets + Rings];
         private int _filled;
-        private float _seed;
+        private float _seed, _warm = WarmSeconds;
 
         public SpellFxBodies(Transform root, StageMaterials materials, SpellColours colours)
         {
@@ -60,8 +63,9 @@ namespace Fenrir.Stage
                 look.SetColor(Id.Body, colours.Body);
                 look.SetColor(Id.Core, colours.Core);
                 MeshRenderer view = StageParts.Renderer(root, shape.ToString(), mesh, look);
-                if (shape != BodyShape.Orb) view.localBounds = new Bounds(Vector3.zero, Vector3.one * Unculled);
-                view.enabled = false;
+                look.SetFloat(Id.Fade, 1f);
+                look.SetFloat(Id.Power, 0f);
+                view.localBounds = new Bounds(Vector3.zero, Vector3.one * Unculled);
                 _bodies[_filled++] = new Body { Shape = shape, View = view, At = view.transform, Look = look };
             }
         }
@@ -125,6 +129,8 @@ namespace Fenrir.Stage
 
         public void Advance(float seconds)
         {
+            if (_warm > 0f && (_warm -= seconds) <= 0f)
+                foreach (Body b in _bodies) if (!b.Used) b.View.enabled = false;
             for (int i = 0; i < _bodies.Length; i++)
             {
                 ref Body b = ref _bodies[i];

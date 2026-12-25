@@ -322,6 +322,7 @@ namespace Fenrir.Stage
                 arm.Motion.Advance(seconds, rest, hz);
                 Pose(arm);
                 arm.Track(seconds);
+                _fx.Swarm.Track(arm.Index, arm.Rig.Palm);
                 arm.Flare    = Mathf.Max(0f, arm.Flare - seconds / FlareSeconds);
                 arm.Guttered = Mathf.Max(0f, arm.Guttered - seconds / GutterSeconds);
                 arm.Glow    += (arm.GlowWanted - arm.Glow) * (1f - Mathf.Exp(-GlowEasing * seconds));

@@ -136,12 +136,15 @@ namespace Fenrir.Tests.PlayMode
             Build(phone ? StageQuality.Phone : StageQuality.Mac, phone ? PhoneWidth : FullWidth, phone ? PhoneHeight : FullHeight);
             _sheet = new Texture2D(_target.width, _target.height, TextureFormat.RGB24, false);
             yield return null;
-            // Once through the busiest part first, so that nothing is built for the first time while counting.
             for (int i = 0; i < 30; i++) Step(false);
+            Renderer[] swarm = Named("Swarm"), skin = Named("Skin"), rest = Others();
             var code = new List<double>();
-            var with = new List<double>();
-            var without = new List<double>();
+            var parts = new[] { "all", "no flames", "no skin", "no shapes or sparks", "none" };
+            var times = new List<double>[parts.Length];
+            for (int i = 0; i < parts.Length; i++) times[i] = new List<double>();
+            var table = new System.Text.StringBuilder("clock,code," + string.Join(",", parts) + "\n");
             var clock = new Stopwatch();
+            var now = new double[parts.Length];
             long allocated = 0;
             for (int i = 0; i < TimedFrames; i++)
             {
@@ -152,19 +155,49 @@ namespace Fenrir.Tests.PlayMode
                 _hands.Advance(Frame);
                 code.Add(clock.Elapsed.TotalMilliseconds);
                 allocated += GC.GetAllocatedBytesForCurrentThread() - before;
-                with.Add(Draw(clock));
-                if (i % 4 == 0) { _hands.Hide(true); without.Add(Draw(clock)); _hands.Hide(false); }
-                if (i == 90) { yield return null; Draw(clock); Save($"{level}_full"); }
-                if (i % 5 == 0) yield return null;
+                yield return null;
+                // Every part left out in turn, on the same picture, starting with another one each time:
+                // whatever else this machine is doing then falls on all of them alike.
+                for (int j = 0; j < parts.Length; j++)
+                {
+                    int part = (i + j) % parts.Length;
+                    Dim(swarm, part == 1 || part == 4);
+                    Dim(skin, part == 2 || part == 4);
+                    Dim(rest, part == 3 || part == 4);
+                    now[part] = Draw(clock);
+                    times[part].Add(now[part]);
+                }
+                Dim(swarm, false); Dim(skin, false); Dim(rest, false);
+                table.Append($"{_demo.Clock:F2},{code[i]:F2}");
+                foreach (double t in now) table.Append($",{t:F2}");
+                table.Append('\n');
+                if (i == 90) { Draw(clock); Save($"{level}_full"); }
             }
-            string line = $"{level}: {_target.width}x{_target.height}, hands and effects: code {At(code, 0.5):F2} ms median, {At(code, 0.95):F2} at 95%; "
-                        + $"a frame {At(with, 0.5):F2} ms with them, {At(without, 0.5):F2} without; 95%: {At(with, 0.95):F2} and {At(without, 0.95):F2}; {allocated / TimedFrames} bytes a frame (in the Editor)";
+            File.WriteAllText(Path.Combine(_folder, level + "_frames.csv"), table.ToString());
+            string line = $"{level}: {_target.width}x{_target.height}, code {At(code, 0.5):F2} ms median, {At(code, 0.95):F2} at 95%, {allocated / TimedFrames} bytes a frame (in the Editor)";
+            for (int i = 0; i < parts.Length; i++) line += $"\n  {parts[i],-20} {At(times[i], 0.5):F2} ms median, {At(times[i], 0.95):F2} at 95%";
             Debug.Log("[Caster] " + line);
             File.AppendAllText(Path.Combine(_folder, "report.txt"), line + "\n");
             CollectionAssert.IsEmpty(_errors);
         }
 
         // ── Tools ─────────────────────────────────────────────────────────────
+
+        private Renderer[] Named(string name) => Array.FindAll(AllOfHands(), r => r.name == name);
+        private Renderer[] Others() => Array.FindAll(AllOfHands(), r => r.name != "Swarm" && r.name != "Skin");
+
+        private Renderer[] AllOfHands()
+        {
+            var all = new List<Renderer>(_hands.GetComponentsInChildren<Renderer>(true));
+            all.AddRange(_view.Eyes.Head.Find("Arms").GetComponentsInChildren<Renderer>(true));
+            return all.ToArray();
+        }
+
+        // Left out of the picture without being switched off, which would cost time of its own.
+        private static void Dim(Renderer[] parts, bool dim)
+        {
+            foreach (Renderer part in parts) part.forceRenderingOff = dim;
+        }
 
         private double Draw(Stopwatch clock)
         {

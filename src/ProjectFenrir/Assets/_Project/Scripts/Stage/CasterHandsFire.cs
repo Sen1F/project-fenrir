@@ -21,7 +21,7 @@ namespace Fenrir.Stage
         // ── On the hands: pieces a second ─────────────────────────────────────
         private const float FingerFlames = 105f, FlamesPerSpeed = 42f, FastestCounted = 4f, PalmFlames = 30f;
         private const float WalkShare = 0.40f, GuardShare = 0.35f;   // a guard must leave the enemy in plain sight
-        private const float Dragged = 0.66f;          // of the hand's own speed, kept by the flame it leaves
+        private const float Dragged = 0.25f;          // of the hand's own speed, thrown on by the flame it carries
         private const float HandLight = 0.55f, HandLightRange = 2.6f, FlareLight = 1.1f;
         private const float RestGlow = 0.34f, FlareGlow = 0.75f, ChargeGlow = 0.9f;
         private const float WanderSize = 0.011f, WanderRate = 0.31f, WanderTurn = 5f, WanderFingers = 0.10f;
@@ -106,8 +106,8 @@ namespace Fenrir.Stage
 
         // ── Living fire ───────────────────────────────────────────────────────
 
-        private void Flame(Vector3 at, Vector3 speed, float life, float from, float to, float heat, float slim = 1.9f, float lift = 1.5f, float curl = 0.30f, float drag = 2.6f)
-            => Fx.Swarm.Throw(new Puff { Kind = PuffKind.Tongue, At = at, Speed = speed, Life = life, From = from, To = to, Heat = heat, Long = slim, Lift = lift, Drag = drag, Curl = curl });
+        private void Flame(Vector3 at, Vector3 speed, float life, float from, float to, float heat, float slim = 1.9f, float lift = 1.5f, float curl = 0.30f, float drag = 2.6f, int on = 0)
+            => Fx.Swarm.Throw(new Puff { Kind = PuffKind.Tongue, On = on, At = at, Speed = speed, Life = life, From = from, To = to, Heat = heat, Long = slim, Lift = lift, Drag = drag, Curl = curl });
 
         private void Ember(Vector3 at, Vector3 speed, float life, float size, float heat = 1.2f, float lift = 0.5f, float curl = 0.5f)
             => Fx.Swarm.Throw(new Puff { Kind = PuffKind.Speck, At = at, Speed = speed, Life = life, From = size, To = size * 0.5f, Heat = heat, Long = 1.6f, Lift = lift, Drag = 1.2f, Curl = curl });
@@ -133,7 +133,7 @@ namespace Fenrir.Stage
                 // Born anywhere along this frame's movement, or a fast hand would leave rows of flames.
                 at -= arm.Speed * (seconds * swarm.Random01());
                 Flame(at, arm.Speed * Dragged + Vector3.up * 0.10f + swarm.Within() * 0.07f, swarm.Range(0.20f, 0.42f),
-                      swarm.Range(0.0090f, 0.0130f), swarm.Range(0.0120f, 0.0210f) * (1f + arm.Flare * 0.5f), swarm.Range(0.70f, 1.10f), swarm.Range(1.8f, 2.8f));
+                      swarm.Range(0.0090f, 0.0130f), swarm.Range(0.0120f, 0.0210f) * (1f + arm.Flare * 0.5f), swarm.Range(0.70f, 1.10f), swarm.Range(1.8f, 2.8f), on: arm.Index + 1);
             }
             Hold(arm, there * (spent ? 0f : stance.Guarding ? GuardShare : 1f), seconds);
             if (stance.Guarding) Sleeves(arm, stance, seconds);
@@ -164,7 +164,7 @@ namespace Fenrir.Stage
                     {
                         Vector3 way = (rig.PalmWay * 0.45f + rig.FingerWay).normalized;
                         Flame(palm + swarm.Within() * 0.006f, arm.Speed * 0.8f + way * swarm.Range(0.45f, 0.75f), swarm.Range(0.14f, 0.24f),
-                              0.0085f, 0.0125f, swarm.Range(1.0f, 1.35f), 3.4f, 0.25f, 0.05f, 1.2f);
+                              0.0085f, 0.0125f, swarm.Range(1.0f, 1.35f), 3.4f, 0.25f, 0.05f, 1.2f, arm.Index + 1);
                         break;
                     }
                     case Carried.Kindled:      // hardly a flame: the hand itself burns, and sheds embers
@@ -180,8 +180,8 @@ namespace Fenrir.Stage
                         break;
                     }
                     default:
-                        Flame(palm + rig.PalmWay * 0.006f + swarm.Within() * 0.011f, arm.Speed * 0.55f + Vector3.up * 0.16f, swarm.Range(0.26f, 0.46f),
-                              swarm.Range(0.013f, 0.017f), swarm.Range(0.020f, 0.027f), swarm.Range(0.85f, 1.15f), 2.1f, 1.3f);
+                        Flame(palm + rig.PalmWay * 0.006f + swarm.Within() * 0.011f, arm.Speed * Dragged + Vector3.up * 0.16f, swarm.Range(0.26f, 0.46f),
+                              swarm.Range(0.013f, 0.017f), swarm.Range(0.020f, 0.027f), swarm.Range(0.85f, 1.15f), 2.1f, 1.3f, on: arm.Index + 1);
                         break;
                 }
             }

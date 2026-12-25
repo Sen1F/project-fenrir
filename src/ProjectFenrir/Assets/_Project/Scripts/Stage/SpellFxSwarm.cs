@@ -18,6 +18,7 @@ namespace Fenrir.Stage
         public float    Lift, Drag, Curl;    // metres a second each second upwards; share of speed lost a second; wandering
         public Transform Pull;               // drawn to this, if anything
         public float    PullStrength;
+        public int      On;                  // 1 left hand, 2 right: it burns there, goes along and dies if left behind; 0 for the open air
     }
 
     /// <summary>
@@ -30,6 +31,8 @@ namespace Fenrir.Stage
         private const int   MacMost = 1100, PhoneMost = 480;
         private const float FullRichness = 90f;          // the sparks a burst has on the best machine
         private const float Unculled = 200f;
+        private const float Leash = 0.105f, LeftBehindSeconds = 0.13f;   // a flame further than this from its hand has nothing left to burn
+        private const float GoesAlong = 0.80f;           // of the hand's movement, when young; less as it ages
         private const float CurlRate = 2.3f, CurlSize = 5.5f;
         private const float SlowestStretch = 0.25f;      // metres a second below which a piece simply stands upright
         private const float SpeedStretch = 0.10f, MostStretch = 2.4f;
@@ -43,6 +46,7 @@ namespace Fenrir.Stage
         private readonly Mesh _mesh;
         private readonly MeshRenderer _view;
         private NativeArray<Corner> _corners;
+        private readonly Vector3[] _hands = new Vector3[2], _handMoved = new Vector3[2];
         private int _count;
         private uint _random = 0x9E3779B9;
 
@@ -77,7 +81,8 @@ namespace Fenrir.Stage
             _mesh.SetIndexBufferData(indices, 0, 0, indices.Length);
             _mesh.bounds = new Bounds(Vector3.zero, Vector3.one * Unculled);
             _view = StageParts.Renderer(root, "Swarm", _mesh, material);
-            _view.enabled = false;
+            // Drawn once at the start, too small to see: the first real flame must not wait for the graphics card.
+            Throw(new Puff { At = root.position, Life = 0.1f, Long = 1f });
         }
 
         // ── Throwing ──────────────────────────────────────────────────────────
@@ -127,6 +132,13 @@ namespace Fenrir.Stage
 
         public void Clear() => _count = 0;
 
+        /// <summary>Where a hand is now. Call it every frame, before new flames are born on it.</summary>
+        public void Track(int hand, Vector3 at)
+        {
+            _handMoved[hand] = at - _hands[hand];
+            _hands[hand]     = at;
+        }
+
         // ── Time ──────────────────────────────────────────────────────────────
 
         public void Advance(float seconds, float clock, float ground, Transform eye)
@@ -151,6 +163,11 @@ namespace Fenrir.Stage
                     float near = to.magnitude;
                     w.Speed += to * (w.PullStrength * seconds / Mathf.Max(0.05f, near));
                     if (near < 0.03f) p.Age = w.Life;       // it has arrived
+                }
+                if (w.On > 0)
+                {
+                    w.At += _handMoved[w.On - 1] * (GoesAlong * (1f - p.Age / w.Life));
+                    if ((w.At - _hands[w.On - 1]).sqrMagnitude > Leash * Leash) p.Age += seconds * w.Life / LeftBehindSeconds;
                 }
                 w.At += w.Speed * seconds;
                 if (w.At.y < ground + 0.01f) { w.At.y = ground + 0.01f; w.Speed.y = Mathf.Abs(w.Speed.y) * 0.3f; }

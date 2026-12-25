@@ -44,7 +44,7 @@ def _cape_point(u, t):
 # The coat is open at the front so that the legs can be read; strips 4 and 5 are the cloth between them.
 ROBE = [-155, -115, -75, -8, 8, 75, 115, 155]
 CAPE = [-1, -0.5, 0, 0.5, 1]
-HOOD = [(0, 0.030, 2.130), (0.012, 0.055, 2.260), (0.050, 0.125, 2.385)]
+HOOD = [(0, 0.0, 2.120), (0.026, 0.056, 2.245), (0.074, 0.118, 2.368)]
 LEGS = [(f"{a}.{s}", f"{b}.{s}", r) for s in "LR"
         for a, b, r in (("thigh", "shin", 0.125), ("shin", "foot", 0.095))]
 
@@ -70,7 +70,7 @@ def cloth_groups():
               LEGS + [("hips", "spine1", 0.17)], "coat"),
         group([f"cape{i + 1}_" for i in range(5)], "chest", cape, (0.070, 0.022, 0.010, 0.007), 2.8, 0.9,
               torso + [(a, b, r + 0.05) for a, b, r in LEGS], "open"),
-        group(["hood_"], "head", hood, (0.42, 0.26), 7.0, 0.25, [], None),
+        group(["hood_"], "head", hood, (0.62, 0.48), 9.0, 0.25, [], None),
     ]
 
 
@@ -295,37 +295,39 @@ def head(b):
         rows.append(row)
     b.shell(rows, "head", METAL, thick=0.010)
 
-    # Hood: a deep, heavy cowl whose brim overhangs the face. The crown is drawn up into a tall point
-    # that leans back and to one side; the empty part lags on two bones of its own.
-    # y, half width, bottom, top, how far the brim nods, how much of a point the crown makes
-    sec = [(-0.172, 0.090, 1.800, 2.090, 0.046, 0.0), (-0.154, 0.114, 1.785, 2.142, 0.038, 0.10), (-0.110, 0.136, 1.775, 2.180, 0.020, 0.25),
-           (-0.062, 0.147, 1.772, 2.212, 0.010, 0.50), (-0.018, 0.151, 1.770, 2.256, 0.004, 0.75), (0.020, 0.151, 1.770, 2.330, 0.0, 0.95),
-           (0.052, 0.147, 1.770, 2.412, 0.0, 1.0), (0.086, 0.138, 1.775, 2.265, 0.0, 0.8), (0.118, 0.122, 1.780, 2.130, 0.0, 0.4),
-           (0.150, 0.095, 1.785, 2.010, 0.0, 0.1), (0.174, 0.050, 1.790, 1.890, 0.0, 0.0)]
-    spire = [(0.0, (1.0,)), (0.35, (1.0,)), (0.48, (0.93,)), (0.60, (0.72,)), (0.72, (0.47,)), (0.84, (0.25,)), (0.94, (0.10,)), (1.0, (0.0,))]
+    # Hood: a heavy cone round the head, open at the face up to the brow and gathered at the nape. It
+    # is as deep as it is wide, so it keeps its bulk from every side; the empty point leans back and
+    # to one side and lags a little on two bones of its own.
+    # height, half width, half depth, centre across and back, half the opening in degrees, how gathered behind
+    level = [(1.772, 0.140, 0.146, 0.0, 0.004, 62, 0.0), (1.825, 0.134, 0.146, 0.0, -0.004, 48, 0.7), (1.880, 0.138, 0.150, 0.0, -0.010, 40, 1.0),
+             (1.940, 0.146, 0.154, 0.0, -0.012, 36, 0.5), (1.995, 0.146, 0.156, 0.0, -0.012, 34, 0.0), (2.045, 0.138, 0.154, 0.0, -0.014, 27, 0.0),
+             (2.088, 0.123, 0.144, 0.0, -0.012, 14, 0.0), (2.124, 0.104, 0.126, 0.002, -0.002, 0, 0.0), (2.162, 0.083, 0.099, 0.007, 0.016, 0, 0.0),
+             (2.204, 0.063, 0.072, 0.016, 0.038, 0, 0.0), (2.250, 0.047, 0.051, 0.027, 0.058, 0, 0.0), (2.296, 0.033, 0.035, 0.036, 0.074, 0, 0.0),
+             (2.338, 0.019, 0.020, 0.052, 0.094, 0, 0.0), (2.368, 0.004, 0.004, 0.074, 0.118, 0, 0.0)]
     wob = [b.rnd.uniform(-1, 1) for _ in range(40)]
     rows = []
-    for i, (y, hw, zb, top, nod, point) in enumerate(sec):
+    for i, (z, rx, ry, cx, cy, gap, nape) in enumerate(level):
         row = []
-        for j, t in enumerate(np.linspace(-1, 1, 21)):
-            u = (1 - abs(t)) ** 0.85
-            dome = (1 - u ** 2.7) ** 0.55 if u < 1 else 0.0
-            x = math.copysign(hw * (dome * (1 - point) + lerp_table(spire, u)[0] * point), t)
-            tuck = 0.93 + 0.07 * min(1, u / 0.35)
-            crease = 0.007 * math.sin(j * 1.9 + i * 0.8) + 0.004 * wob[(i * 3 + j) % 40]
-            # The middle of the brim dips to a point over the brow.
-            beak = 0.026 * max(0, 1 - abs(t) * 3.2) * (i < 2)
-            z = zb + (top - zb) * u - beak * 0.9 + crease
-            bent = max(0.0, z - 2.13)
-            row.append(v3(x * tuck + crease * (1 - 0.6 * point * u) + 0.75 * bent * bent, y - nod * u + 0.045 * (1 - u) * (y < 0) - beak + 1.05 * bent * bent,
-                          z - 0.30 * bent * bent))
+        for j, t in enumerate(np.linspace(-1, 1, 23)):
+            # Above the brow the two edges lap over one another.
+            a = math.radians(t * (180 - gap if gap else 187))
+            behind = max(0.0, math.cos(a))
+            # Folds run from the point down to the shoulders, deeper where the cloth is gathered.
+            fold = 1 + (0.05 + 0.05 * nape * behind) * math.sin(5 * a + 0.45 * i) + 0.035 * math.sin(9 * a - 0.7 * i) + 0.02 * wob[(3 * i + j) % 40]
+            fold += 0.05 * (not gap and j < 2)
+            # The brim stands off the face, and its middle dips to a point over the brow.
+            lip = max(0.0, 1 - (1 - abs(t)) * 6) * (1 <= i <= 7)
+            hem = 0.034 * lip * (1.0 if i < 5 else 1.25)
+            brow = 0.034 * max(0.0, 1 - (1 - abs(t)) * 5) * (5 <= i <= 7)
+            row.append(v3(cx + math.sin(a) * (rx * fold + 0.012 * lip), cy + math.cos(a) * (ry * fold - 0.022 * nape * behind) - hem,
+                          z - brow - 0.018 * behind * (i > 8)))
         rows.append(row)
 
     def hw(i, j):
-        x, y, z = rows[i][j]
-        low = max(0.0, min(1.0, (1.90 - z) / 0.12)) * 0.6 * max(0.0, min(1.0, (0.15 - y) / 0.09))
-        k, k2 = max(0.0, min(1.0, (z - 2.13) / 0.12)), max(0.0, min(1.0, (z - 2.25) / 0.09))
-        return {n: v for n, v in {"neck": low, "head": 1 - low - k, "hood_1": k - k2, "hood_2": k2}.items() if v > 0.01}
+        z, k = level[i][0], abs(np.linspace(-1, 1, 23)[j])
+        low = max(0.0, min(1.0, (1.93 - z) / 0.13)) * (0.75 - 0.35 * k)
+        k1, k2 = max(0.0, min(1.0, (z - 2.12) / 0.13)), max(0.0, min(1.0, (z - 2.23) / 0.10))
+        return {n: v for n, v in {"neck": low, "head": 1 - low - k1, "hood_1": k1 - k2, "hood_2": k2}.items() if v > 0.01}
     b.shell(rows, hw, CLOTH, thick=0.014)
 
     # Cowl: the hood's skirt over collar and shoulders, torn to points front and back.

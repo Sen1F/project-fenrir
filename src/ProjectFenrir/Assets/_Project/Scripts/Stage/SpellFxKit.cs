@@ -13,6 +13,7 @@ namespace Fenrir.Stage
 
         public readonly SpellFxSwarm  Swarm;
         public readonly SpellFxBodies Bodies;
+        public readonly SpellFxShield Shield;
         public readonly SpellFxLight  Light = new();
         public readonly ContactSparks Sparks;
         public readonly SpellColours  Colours;
@@ -20,6 +21,8 @@ namespace Fenrir.Stage
         public readonly float         Ground;
 
         public float Clock { get; private set; }
+        /// <summary>0 embers, 1 the element as it is, 2 white; eased, so nothing jumps.</summary>
+        public float Hot = 1f;
         /// <summary>What burns goes on burning on this: the enemy's chest. Null for nobody.</summary>
         public Transform Victim;
 
@@ -36,6 +39,7 @@ namespace Fenrir.Stage
             look.SetColor(Smoke, colours.Smoke);
             Swarm  = new SpellFxSwarm(root, look, quality);
             Bodies = new SpellFxBodies(root, materials, colours);
+            Shield = new SpellFxShield(root, materials, colours);
             Sparks = ContactSparks.Create(root, materials, quality, ground);
         }
 
@@ -43,6 +47,7 @@ namespace Fenrir.Stage
         {
             Clock += seconds;
             Bodies.Advance(seconds);
+            Shield.Advance(seconds, Hot);
             Sparks.Advance(seconds, Eye);
             Light.Advance(seconds, Clock);
             Swarm.Advance(seconds, Clock, Ground, Eye);

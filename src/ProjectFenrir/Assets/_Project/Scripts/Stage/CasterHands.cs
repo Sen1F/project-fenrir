@@ -24,6 +24,7 @@ namespace Fenrir.Stage
         private const float GlowEasing = 9f;
         private const float CounterSeconds = 0.30f;
         private const float DrawBreaks = 0.25f;       // energy held above which letting go of it is seen to snap
+        private static readonly Vector3 OpenGuard = new Vector3(0f, -0.10f, 0.60f);     // where a blow would meet a guard that is not up
         private static readonly Vector3 Shoulder = new Vector3(0.215f, -0.335f, -0.020f);
         private static readonly Vector3 CounterMove = new Vector3(0.012f, -0.018f, -0.050f);
         private static readonly int ChargeId = Shader.PropertyToID("_Charge"), HurtId = Shader.PropertyToID("_Hurt");
@@ -38,6 +39,7 @@ namespace Fenrir.Stage
         private Spring3 _lag = new Spring3(LagStiffness, LagDamping);
         private Vector3 _walk;
         private float _breathTime, _hurt;
+        private const float HeatRise = 9f, HeatFall = 4f;
 
         /// <summary>The element of this run decides everything about how the hands move and burn.</summary>
         /// <param name="host">What the effects live in: the place, not the camera.</param>
@@ -54,6 +56,8 @@ namespace Fenrir.Stage
             CasterHandsModel model = CasterHandsModel.Load(materials);
             for (int i = 0; i < hands._arms.Length; i++) hands._arms[i] = new CasterHandsArm(i, hands._root, materials, model);
             hands._style.Take(hands._fx, hands._arms);
+            hands._stance.HeatStage = 1;     // until the rules say otherwise it simply burns
+            hands._stance.HeatLeft  = float.PositiveInfinity;
             foreach (CasterHandsArm arm in hands._arms) arm.Motion.Stand(hands._style.Rest(arm, hands._stance, out _));
             hands.Advance(0f);
             return hands;
@@ -197,27 +201,27 @@ namespace Fenrir.Stage
 
         // ── Defence ───────────────────────────────────────────────────────────
 
+        /// <summary>A shield of the element on the forearm: the left one's, if both hands are asked for.</summary>
         public void Ward(Hand hand, bool up)
         {
-            if (hand == Hand.Both)
+            for (int i = 0; i < _arms.Length; i++)
             {
-                // The bare guard: both forearms, no spell.
-                if (up && !_stance.Guarding) foreach (CasterHandsArm arm in _arms) arm.Motion.Stop();
-                _stance.Guarding = up;
-                if (up) return;
+                bool bears = up && (hand == Hand.Both ? i == 0 : (int)hand == i);
+                if (!up && !Has(hand, i)) continue;
+                if (up && !_stance.Guarding) _arms[i].Motion.Stop();
+                _arms[i].Wards = bears;
             }
-            Each(hand, arm => arm.Wards = up);
+            _stance.Guarding = _arms[0].Wards || _arms[1].Wards;
         }
 
         public void WardStruck(float weight, bool perfect)
         {
             _stance.GuardJolt = perfect ? 0.35f : Mathf.Clamp(weight, 0.4f, 1.4f);
-            _style.GuardStruck(_stance.GuardAt, weight, perfect);
+            _style.GuardStruck(weight, perfect);
             foreach (CasterHandsArm arm in _arms)
             {
-                if (!_stance.Guarding && !arm.Wards) continue;
-                arm.Motion.Push(new Vector3(arm.Side * 0.15f, perfect ? 0.10f : -0.35f, perfect ? 0.6f : -1.5f) * weight, new Vector3(-70f, arm.Side * 40f, 0f) * weight);
-                if (arm.Shield >= 0) _fx.Bodies.Struck(arm.Shield, Vector2.zero, 0f, weight);
+                float share = arm.Wards ? 1f : 0.35f;     // the shield arm takes it, the other feels it
+                arm.Motion.Push(new Vector3(arm.Side * 0.15f, perfect ? 0.10f : -0.35f, perfect ? 0.7f : -1.6f) * (weight * share), new Vector3(-70f, arm.Side * 40f, 0f) * (weight * share));
             }
         }
 
@@ -239,6 +243,14 @@ namespace Fenrir.Stage
                 _style.Split(arm, arm.Rig.OnForearm(0.9f) + _fx.Eye.forward * 0.25f, way);
                 arm.SinceCast = 0f;
             });
+        }
+
+        // ── Heat ──────────────────────────────────────────────────────────────
+
+        public void Heat(int stage, float left)
+        {
+            _stance.HeatStage = Mathf.Clamp(stage, 0, 2);
+            _stance.HeatLeft  = left;
         }
 
         // ── Drawing, conjuring ────────────────────────────────────────────────
@@ -278,6 +290,7 @@ namespace Fenrir.Stage
         public void Throw(float weight)
         {
             _hurt = Mathf.Max(_hurt, Mathf.Clamp01(weight));
+            if (_stance.Guarding) _style.GuardBeaten();
             _stance.Guarding = _stance.Drawing = false;
             _stance.Drawn = 0f;
             foreach (CasterHandsArm arm in _arms)
@@ -305,6 +318,7 @@ namespace Fenrir.Stage
         public void Advance(float seconds)
         {
             _stance.Clock += seconds;
+            _fx.Hot += (_stance.HeatStage - _fx.Hot) * (1f - Mathf.Exp(-(_stance.HeatStage > _fx.Hot ? HeatRise : HeatFall) * seconds));
             _breathTime   += seconds;
             float cycle = _breathTime / (_stance.Drawing ? DrawBreathSeconds : BreathSeconds) * 2f * Mathf.PI;
             // In quicker than out, as people breathe.
@@ -329,7 +343,8 @@ namespace Fenrir.Stage
                 arm.Rig.Skin.SetFloat(ChargeId, arm.Glow);
                 arm.Rig.Skin.SetFloat(HurtId, _hurt);
             }
-            _stance.GuardAt = (_arms[0].Rig.OnForearm(0.95f) + _arms[1].Rig.OnForearm(0.95f)) * 0.5f + _fx.Eye.forward * 0.08f;
+            if (_stance.Guarding) _stance.GuardAt = _fx.Shield.At;
+            else _stance.GuardAt = _fx.Eye.TransformPoint(OpenGuard);
 
             for (int i = 0; i < MostShots; i++) if (_shots[i].On) Advance(ref _shots[i], seconds);
             foreach (CasterHandsArm arm in _arms) _style.Live(arm, _stance, seconds);

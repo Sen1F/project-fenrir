@@ -24,10 +24,12 @@ namespace Fenrir.Stage
         public static readonly HandPose LeftWalk   = P(V(0.265f, -0.335f, 0.430f), V(-0.08f, 0.10f, 0.99f), V(-0.90f, -0.35f, 0.10f), FingerShape.Relaxed);
         public static readonly HandPose RightWalk  = P(V(0.255f, -0.305f, 0.420f), V(-0.16f, 0.22f, 0.96f), V(-0.80f, 0.55f, 0.10f), FingerShape.Relaxed);
 
-        // The guard: the forearms cross before the breast, the left outside.
-        public static readonly HandPose LeftGuard  = P(V(0.015f, -0.165f, 0.450f), V(-0.62f, 0.77f, 0.15f), V(-0.35f, -0.10f, -0.93f), FingerShape.Fist, V(0.02f, 0.02f, 0.05f), Out);
-        public static readonly HandPose RightGuard = P(V(0.005f, -0.185f, 0.395f), V(-0.66f, 0.74f, 0.10f), V(-0.20f, -0.05f, -0.98f), FingerShape.Clench, V(0.02f, 0.01f, 0.03f), Out);
-        public static readonly HandPose OneWard    = P(V(0.075f, -0.120f, 0.500f), V(-0.10f, 0.98f, 0.14f), V(-0.05f, -0.05f, 1f), FingerShape.Push, V(-0.03f, 0.03f, 0.06f), Low);
+        // The guard: a shield on the forearm, held across and away from the body; the other fist is drawn
+        // back to the ribs, loaded.
+        public static readonly HandPose LeftShield  = P(V(0.035f, -0.172f, 0.500f), V(-0.74f, 0.58f, 0.34f), V(-0.25f, 0.16f, -0.95f), FingerShape.Fist, V(0.01f, 0.03f, 0.08f), Out);
+        public static readonly HandPose RightShield = P(V(0.050f, -0.165f, 0.495f), V(-0.66f, 0.68f, 0.32f), V(-0.30f, 0.12f, -0.95f), FingerShape.Clench, V(0.01f, 0.03f, 0.08f), Out);
+        public static readonly HandPose LeftBehind  = P(V(0.215f, -0.205f, 0.385f), V(-0.12f, 0.72f, 0.68f), V(-0.90f, 0.02f, 0.10f), FingerShape.Clench);
+        public static readonly HandPose RightBehind = P(V(0.245f, -0.210f, 0.365f), V(-0.18f, 0.62f, 0.76f), V(-0.80f, 0.40f, -0.10f), FingerShape.Fist);
 
         // Pouring: a palm driven forward on a long breath, braced from below.
         public static readonly HandPose LeftPour  = P(V(0.105f, -0.145f, 0.565f), V(-0.02f, 0.80f, 0.60f), V(0.02f, -0.50f, 0.86f), FingerShape.Push, V(-0.03f, 0.03f, 0.09f), Low);

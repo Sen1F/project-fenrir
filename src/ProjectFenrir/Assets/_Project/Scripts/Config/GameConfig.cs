@@ -95,6 +95,17 @@ namespace Fenrir.Config
 
         // ── Casting (SPELLCASTING.md); an element's own numbers are in Casting.json ──
         /// <summary>A press on a hand held this long is a hold, not a tap: a stream, or with both hands the great cast. No flick is read after it.</summary>
+        /// <summary>
+        /// A caster's evasions have weight: a drop that does not yet protect, a protected middle, and
+        /// a rise in which neither another evasion nor the guard is to be had. Seconds from the
+        /// press, in the order of <c>Evasion</c>: left, right, duck, back.
+        /// </summary>
+        public static readonly float[] EvasionProtectFrom = { 0.03f, 0.03f, 0.05f, 0.03f };
+        public static readonly float[] EvasionProtectTo   = { 0.35f, 0.35f, 0.37f, 0.39f };
+        /// <summary>The rise when nothing was evaded: the price of dodging air or a feint.</summary>
+        public static readonly float[] EvasionRiseSeconds = { 0.14f, 0.14f, 0.22f, 0.18f };
+        /// <summary>The rise after a blow was evaded, counted from the blow, however early the evasion began.</summary>
+        public const float EvasionRiseAfterBlowSeconds = 0.12f;
         /// <summary>A flick this soon after the last one, from either hand, still attacks but does not parry.</summary>
         public const float FlickParryRearmSeconds = 0.4f;
         public const float StreamAfterSeconds     = 0.22f;

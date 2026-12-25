@@ -110,8 +110,9 @@ namespace Fenrir.Duel
         public bool  IsChargeReady  => IsCharging && _actionTimer >= GameConfig.HeavyAttackChargeSeconds;
         public float ChargeProgress => IsCharging
             ? Math.Min(1f, _actionTimer / GameConfig.HeavyAttackChargeSeconds) : 0f;
-        public bool  IsDodging      => Time - _dodgeStart <= GameConfig.DodgeDurationSeconds;
-        public bool  CanDodge       => Outcome == DuelOutcome.Ongoing && Time >= _dodgeReadyAt
+        /// <summary>In an evasion. For a caster that is the whole of it, the rise included.</summary>
+        public bool  IsDodging      => IsCaster ? Time < _riseEnd - Epsilon : Time - _dodgeStart <= GameConfig.DodgeDurationSeconds;
+        public bool  CanDodge       => Outcome == DuelOutcome.Ongoing && Time >= _dodgeReadyAt && !(IsCaster && IsDodging)
                                        && _action != PlayerAction.HitStun && !Committed && !HandsCommitted;
         /// <summary>Reeling from a hit or from having an attack knocked away.</summary>
         public bool  IsReeling      => _action == PlayerAction.HitStun;
@@ -285,6 +286,7 @@ namespace Fenrir.Duel
             _dodgeStart   = Time;
             _evasion      = evasion;
             _dodgeReadyAt = Time + _form.DodgeRepeatSeconds;
+            BeginWeightedEvasion();
             _dodgedThisFight = true;
             // A sidestep or a duck carries one gathered spell with it; a step back drops everything.
             _caster?.Withdraw(keepGathered: evasion != Evasion.Back);
@@ -337,6 +339,8 @@ namespace Fenrir.Duel
             if (IsCaster && FlushCast()) return;
             // A step asked for while the weapon is being drawn waits for the hands, however long that takes.
             if (_buffered == Intent.Evade && _caster != null && _caster.Conjuring) _bufferedAt = Time;
+            // So does one asked for in an evasion's rise: it happens when the rise ends.
+            if (_buffered == Intent.Evade && IsCaster && Phase == EvasionPhase.Rise) _bufferedAt = Time;
             // A charge is dropped by letting go, not by age: the button is still down.
             if (_buffered != Intent.Charge && Time - _bufferedAt > GameConfig.InputBufferSeconds) { _buffered = Intent.None; return; }
 
@@ -450,7 +454,8 @@ namespace Fenrir.Duel
             if (_committedUntil > Time) next = Math.Min(next, _committedUntil - Time);
             if (_buffered == Intent.Evade && _dodgeReadyAt > Time) next = Math.Min(next, _dodgeReadyAt - Time);
             // A guard held through an evasion engages as it ends, and its perfect window starts there.
-            if (_blockHeld && IsDodging) next = Math.Min(next, _dodgeStart + GameConfig.DodgeDurationSeconds - Time);
+            if (_blockHeld && IsDodging) next = Math.Min(next, EvasionEndsAt - Time);
+            next = Math.Min(next, NextEvasionPhaseIn());
             if (IsCaster) next = Math.Min(next, NextCastChangeIn());
             return next;
         }
@@ -491,6 +496,7 @@ namespace Fenrir.Duel
                     _healedSinceEvent = 0f;
                 }
             }
+            TickEvasion();
             RefreshBlock();
             TickCasting(dt);
             FlushBuffer();
@@ -712,8 +718,9 @@ namespace Fenrir.Duel
             }
 
             float sinceDodge = impactTime - _dodgeStart;
-            if (sinceDodge >= 0f && sinceDodge <= EvasionSeconds && DuelRules.Avoids(_evasion, strike.Side))
+            if ((IsCaster ? Protects(impactTime) : sinceDodge >= 0f && sinceDodge <= EvasionSeconds) && DuelRules.Avoids(_evasion, strike.Side))
             {
+                BlowEvaded(impactTime);
                 enemy.LastBlowBeaten = true;
                 NoteAnswer(DuelRules.AnswerOf(_evasion));
                 Raise(new DuelEvent(DuelEventType.StrikeDodged, index, strike.Side, detail: (int)_evasion));
@@ -1500,8 +1507,7 @@ namespace Fenrir.Duel
                 _readySince  = Time;
             }
             if (now && !_blocking)
-                _blockStart = Math.Max(_blockHeldSince,
-                              Math.Max(_readySince, _dodgeStart + GameConfig.DodgeDurationSeconds));
+                _blockStart = Math.Max(_blockHeldSince, Math.Max(_readySince, EvasionEndsAt));
             if (now && !_blocking && IsCaster)
             {
                 if (!_guardFresh) _blockStart = Never;

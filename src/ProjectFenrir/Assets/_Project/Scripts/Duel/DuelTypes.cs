@@ -22,6 +22,9 @@ namespace Fenrir.Duel
     /// <summary>How the player moves out of a blow's path. Which blows each one avoids is in DuelRules.</summary>
     public enum Evasion { Left, Right, Duck, Back }
 
+    /// <summary>Where a caster's evasion is: dropping (not yet protected), protected, rising (no evasion, no guard), or over.</summary>
+    public enum EvasionPhase { None, Drop, Protected, Rise }
+
     /// <summary>How the player met a blow; the enemy remembers the last few and answers a habit.</summary>
     public enum AnswerKind { None, Sidestep, Duck, Back, Guard, Parry }
 
@@ -118,7 +121,10 @@ namespace Fenrir.Duel
         EnemyWary,           // Enemy, Detail = the punish it expects (as in PunishAnswered): sent as its guard breaks
         PunishAnswered,      // Enemy, Detail = 1 great cast, 2 drawing, 10 + slot a spell: the third equal punish of a broken guard; it got away
         TemperChanged,       // Detail = the stage now, Count = the stage before, Flag = the top stage ran out
-        WeaponFading,        // Side = hand, Amount = share of its uses left, Count = uses left: the weapon is about to dissipate
+        WeaponFading,
+        // A caster's evasion moved on. Detail = (int)EvasionPhase now begun (None = free again),
+        // Count = (int)Evasion, Amount = seconds that phase lasts, Flag = a blow was evaded by it.
+        EvasionPhaseChanged,        // Side = hand, Amount = share of its uses left, Count = uses left: the weapon is about to dissipate
     }
 
     public readonly struct DuelEvent

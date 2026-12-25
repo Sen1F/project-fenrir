@@ -224,6 +224,10 @@ namespace Fenrir.Tests.EditMode
             Assert.IsTrue(engine.CanDodge);
         }
 
+        /// <summary>A sidestep that evades nothing, from the press to being free again.</summary>
+        private static float SidestepSeconds
+            => GameConfig.EvasionProtectTo[(int)Evasion.Left] + GameConfig.EvasionRiseSeconds[(int)Evasion.Left];
+
         [Test]
         public void ASpellIsCarriedThroughOneStepOnlyAlsoWhilePouring()
         {
@@ -234,7 +238,7 @@ namespace Fenrir.Tests.EditMode
             Advance(engine, 0.4f);
             engine.Evade(Evasion.Left);
             Assert.IsNotNull(engine.Hands.InHand(Hand.Left));
-            Advance(engine, 0.4f);
+            Advance(engine, SidestepSeconds + 0.02f);
             engine.Evade(Evasion.Right);
             Assert.IsNull(engine.Hands.InHand(Hand.Left));
         }
@@ -274,7 +278,7 @@ namespace Fenrir.Tests.EditMode
             DuelEngine engine = Fight(Idler(), energy: 0f);
             engine.Evade(Evasion.Left);
             Assert.IsTrue(engine.Channel(true));
-            Advance(engine, GameConfig.DodgeDurationSeconds - 0.02f);
+            Advance(engine, SidestepSeconds - 0.02f);
             Assert.IsFalse(engine.IsChannelling);
             Advance(engine, 0.04f);
             Assert.IsTrue(engine.IsChannelling);

@@ -282,7 +282,7 @@ namespace Fenrir.Duel
             if (WantedDrawCanBegin) next = 0f;
             for (int h = 0; h < _chosen.Length; h++)
                 if (_chosen[h] != NotChosen && !_caster.CastsWith((Hand)h)) next = 0f;
-            if (_drawWanted && IsDodging) next = Math.Min(next, _dodgeStart + GameConfig.DodgeDurationSeconds - Time);
+            if (_drawWanted && IsDodging) next = Math.Min(next, EvasionEndsAt - Time);
             if (_temper != null) next = Math.Min(next, _temper.NextChangeIn);
             next = Math.Min(next, Math.Max(_answerIn, 0f));
             return next;
@@ -426,6 +426,86 @@ namespace Fenrir.Duel
             for (int i = _punished.Length - 1; i > 0; i--) _punished[i] = _punished[i - 1];
             _punished[0] = _punish;
             _punish = 0;
+        }
+
+        // ── Evasions with weight ──────────────────────────────────────────────
+
+        private float _protectFrom = Never, _protectTo = Never, _riseEnd = Never;
+        private bool  _blowEvaded;
+        private EvasionPhase _phaseTold;
+
+        /// <summary>Where the evasion under way is. Always None in the sword's fight, whose evasions have no parts.</summary>
+        public EvasionPhase Phase
+            => !IsCaster || Time >= _riseEnd - Epsilon ? EvasionPhase.None
+             : Time < _protectFrom - Epsilon ? EvasionPhase.Drop
+             : Time < _protectTo - Epsilon ? EvasionPhase.Protected
+             : EvasionPhase.Rise;
+
+        private float EvasionEndsAt => IsCaster ? _riseEnd : _dodgeStart + GameConfig.DodgeDurationSeconds;
+
+        /// <summary>
+        /// What quickens the repeat of an evasion in the sword's fight shortens the rise here, by the
+        /// same share; the rise takes the place of the repeat time.
+        /// </summary>
+        private float RiseScale => _form.DodgeRepeatSeconds / GameConfig.DodgeRepeatSeconds;
+
+        private void BeginWeightedEvasion()
+        {
+            if (!IsCaster) return;
+            int kind = (int)_evasion;
+            // The rise is the wait before the next one; the sword's repeat time does not also apply.
+            _dodgeReadyAt = Time;
+            _protectFrom  = Time + GameConfig.EvasionProtectFrom[kind];
+            _protectTo    = Time + GameConfig.EvasionProtectTo[kind] + (EvasionSeconds - GameConfig.DodgeDurationSeconds);
+            _riseEnd      = _protectTo + GameConfig.EvasionRiseSeconds[kind] * RiseScale;
+            _blowEvaded   = false;
+            TellEvasion();
+        }
+
+        private bool Protects(float impactTime) => impactTime >= _protectFrom - Epsilon && impactTime <= _protectTo + Epsilon;
+
+        /// <summary>The blow has passed: the caster comes up at once and is free a moment later, however early the evasion began.</summary>
+        private void BlowEvaded(float impactTime)
+        {
+            if (!IsCaster) return;
+            _blowEvaded = true;
+            _protectTo  = impactTime;
+            _riseEnd    = impactTime + GameConfig.EvasionRiseAfterBlowSeconds * RiseScale;
+            TellEvasion();
+        }
+
+        private float NextEvasionPhaseIn()
+        {
+            if (!IsCaster) return float.PositiveInfinity;
+            float next = Phase switch
+            {
+                EvasionPhase.Drop      => _protectFrom - Time,
+                EvasionPhase.Protected => _protectTo - Time,
+                EvasionPhase.Rise      => _riseEnd - Time,
+                _                      => float.PositiveInfinity,
+            };
+            return Math.Max(next, 0f);
+        }
+
+        private void TickEvasion()
+        {
+            if (IsCaster && Phase != _phaseTold) TellEvasion();
+        }
+
+        private void TellEvasion()
+        {
+            EvasionPhase phase = Phase;
+            if (phase == _phaseTold && phase != EvasionPhase.Drop) return;
+            _phaseTold = phase;
+            float lasts = phase switch
+            {
+                EvasionPhase.Drop      => _protectFrom - Time,
+                EvasionPhase.Protected => _protectTo - Time,
+                EvasionPhase.Rise      => _riseEnd - Time,
+                _                      => 0f,
+            };
+            Raise(new DuelEvent(DuelEventType.EvasionPhaseChanged, FrontIndex, amount: Math.Max(lasts, 0f),
+                                flag: _blowEvaded, detail: (int)phase, count: (int)_evasion));
         }
 
         // ── Healing ───────────────────────────────────────────────────────────

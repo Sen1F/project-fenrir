@@ -22,13 +22,43 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(Contact, pacing.At(untilContact), 0.0001f);
         }
 
-        [TestCase(0.20f)]
-        [TestCase(3.00f)]
-        public void ABlow_IsNeverStretchedPastBelief(float untilContact)
+        [TestCase(0.20f, 2.6f)]
+        [TestCase(0.35f, 2.6f)]
+        [TestCase(0.60f, 2.2f)]
+        [TestCase(1.00f, 1.6f)]
+        [TestCase(3.00f, 1.5f)]
+        public void ABlow_MovesForwardWithoutAJump(float untilContact, float fastest)
         {
             BlowPacing pacing = BlowPacing.Fit(Contact, untilContact);
-            Assert.GreaterOrEqual(pacing.Rate, 0.5f);
-            Assert.LessOrEqual(pacing.Rate, 2.5f);
+            const float step = 0.005f;
+            float before = pacing.At(0f);
+            for (float t = step; t < untilContact + 0.5f; t += step)
+            {
+                float now = pacing.At(t);
+                Assert.GreaterOrEqual(now, before - 0.0001f, $"it runs backwards at {t}");
+                Assert.LessOrEqual((now - before) / step, fastest * 1.45f, $"it jumps at {t}");
+                before = now;
+            }
+        }
+
+        [TestCase(0.60f)]
+        [TestCase(1.00f)]
+        [TestCase(1.60f)]
+        public void TheSwing_KeepsNearlyItsOwnSpeed(float untilContact)
+        {
+            BlowPacing pacing = BlowPacing.Fit(Contact, untilContact);
+            Assert.GreaterOrEqual(pacing.SwingRate, 0.9f);
+            Assert.LessOrEqual(pacing.SwingRate, 1.5f);
+            Assert.AreEqual(Contact - 0.1f * pacing.SwingRate, pacing.At(untilContact - 0.1f), 0.001f);
+        }
+
+        [Test]
+        public void ALink_NeedsAContactOfItsOwn()
+        {
+            Assert.AreEqual("left_to_right", ActorClips.Link(Blow.Left, Blow.Right));
+            Dictionary<string, ClipTiming> timings = ClipTiming.Parse(@"{ ""left_to_right"": { ""length"": 1.4, ""contact"": 0.6 } }");
+            Assert.AreEqual(0.6f, timings["left_to_right"].Contact, 0.0001f);
+            Assert.Throws<FormatException>(() => ClipTiming.Parse(@"{ ""left_to_right"": { ""length"": 1.4 } }"));
         }
 
         [Test]
@@ -36,7 +66,7 @@ namespace Fenrir.Tests.EditMode
         {
             BlowPacing pacing = BlowPacing.Fit(Contact, 3f);
             Assert.Greater(pacing.Hold, 0f);
-            Assert.AreEqual(0f, pacing.At(pacing.Hold * 0.5f));
+            Assert.AreEqual(0f, pacing.At(pacing.Hold * 0.5f), 0.0001f);
         }
 
         [Test]

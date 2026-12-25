@@ -9,8 +9,8 @@ namespace Fenrir.Stage
     public sealed class DuelStage : MonoBehaviour, IDuelStage
     {
         // ── Hit-stop, in seconds ──────────────────────────────────────────────
-        private const float StopGuarded = 0.045f, StopHit = 0.075f, StopParry = 0.10f, StopCut = 0.040f, StopHeavyCut = 0.085f;
-        private const float StopWorn = 0.035f, StopBroken = 0.13f, StopFinisher = 0.17f;
+        private const float StopGuarded = 0.045f, StopHit = 0.075f, StopParry = 0.10f, StopCut = 0.040f, StopHeavyCut = 0.085f, StopPerfect = 0.08f, StopThrown = 0.07f, StopSpell = 0.07f;
+        private const float StopWorn = 0.035f, StopBroken = 0.13f, StopFinisher = 0.15f, StopKill = 0.26f;
         private const float CreepInStop = 0.05f;      // the picture never freezes outright
 
         // ── The player's steps: metres off the line, degrees of lean ──────────
@@ -20,7 +20,10 @@ namespace Fenrir.Stage
         private static readonly Vector3 GuardStep = new Vector3(0f, -0.05f, -0.06f),  GuardLean = new Vector3(0.6f, 0f, 0f);
         private static readonly Vector3 FallStep = new Vector3(0.18f, -1.22f, -0.35f), FallLean = new Vector3(-14f, 6f, 27f);
 
-        private const float FinisherWait = 0.46f;
+        // After the blow that ends it, time comes back slowly.
+        private const float SlowSeconds = 1.3f, SlowRate = 0.28f;
+        private const float SettleBeforeFight = 0.35f;
+        private const float DrivenByBreak = 0.4f, DrivenByGreat = 1f, DrivenByHit = 0.25f;
         private const float DeathEmbersEvery = 0.22f, DeathEmbersFor = 2.8f, DeathEmbersFrom = 0.9f;
 
         private const float EnemyTrailStrength = 1.35f;
@@ -36,13 +39,18 @@ namespace Fenrir.Stage
         private BladeTrail _enemyTrail;
         private Transform _trailBase, _trailTip;
 
-        private float _stop, _stepLeft, _finisherIn = -1f, _deadFor = -1f, _nextEmbers;
-        private Slash _finisher;
+        private PlaceStage _place;
+        private Color _accent;
+        private float _stop, _slowLeft, _stepLeft, _deadFor = -1f, _nextEmbers;
+        private int _slips;
         private Blow _blow;
-        private bool _guarding, _open, _enemyFalls, _playerFell;
+        private bool _guarding, _open, _playerFell;
 
         public DuelActor Enemy => _enemy;
         public PlayerHands Hands => _hands;
+        /// <summary>The name its rules, model and timings go by.</summary>
+        public string Creature { get; private set; }
+
 
         /// <summary>The enemy stands here, waiting, from the moment the place is built.</summary>
         public static DuelStage Create(PlaceStage place, StageCamera eyes, PlacePoint point, Color accent)
@@ -52,21 +60,51 @@ namespace Fenrir.Stage
             var duel = root.AddComponent<DuelStage>();
             Vector3 at = place.Terrain.OnGround(point.EnemyAt);
             duel._eyes   = eyes;
+            duel._place  = place;
+            duel._accent = accent;
+            duel.Creature = point.Enemy;
             duel._enemy  = DuelActor.Create(root.transform, point.Enemy, place.Materials, at);
             duel._hands  = PlayerHands.Create(eyes, place.Materials, accent);
             duel._sparks = ContactSparks.Create(root.transform, place.Materials, place.Quality, at.y);
             Material trail = place.Materials.Glow(StageMaterials.GlowShape.Trail, BlowTrail, EnemyTrailStrength);
             trail.SetFloat(StageMaterials.Id.Near, EnemyTrailNear);
             duel._enemyTrail = BladeTrail.Create(root.transform, duel._enemy.Body.BladeBase, duel._enemy.Body.BladeTip, trail);
+            duel._enemy.Wait(duel._enemy.Furthest, onGuard: false);
             return duel;
         }
 
-        /// <summary>The two face each other: the enemy lifts its sword.</summary>
-        public void Begin()
+        /// <summary>
+        /// Puts right everything a fight left behind, for another. The enemy is on its feet at the
+        /// distance it fights from, and the player holds this colour.
+        /// </summary>
+        public void Restore(Color accent, bool waiting = false)
+        {
+            if (_playerFell || accent != _accent)
+            {
+                Destroy(_hands.gameObject);
+                _hands = PlayerHands.Create(_eyes, _place.Materials, accent);
+            }
+            _accent   = accent;
+            _guarding = _open = _playerFell = false;
+            _stop     = _slowLeft = 0f;
+            _deadFor  = -1f;
+            StandUpright();
+            _hands.Guard(false);
+            _enemy.Wait(waiting ? _enemy.Furthest : Mathf.Min(StageDuel.StalkMetres, _enemy.Furthest), onGuard: !waiting);
+        }
+
+        /// <summary>The two face each other: the enemy comes to where it fights from. Returns the seconds until it is there.</summary>
+        /// <param name="distance">Metres behind the mark where its blows land.</param>
+        public float Begin(float distance = 0f)
         {
             _hands.Ready(true);
-            _enemy.React(ActorClips.Approach, ActorClips.Guard);
+            _enemy.Stand(ActorClips.Guard);
+            _enemy.Range(distance);
+            return Mathf.Max(SettleBeforeFight, _enemy.SecondsToRange);
         }
+
+        /// <summary>It is over: the player's weapon goes down.</summary>
+        public void Lower() => _hands.Ready(false);
 
         // ── Time ──────────────────────────────────────────────────────────────
 
@@ -75,20 +113,21 @@ namespace Fenrir.Stage
             float held   = Mathf.Min(_stop, seconds);
             _stop       -= held;
             float played = seconds - held * (1f - CreepInStop);
+            if (_slowLeft > 0f && held <= 0f)
+            {
+                float back = 1f - _slowLeft / SlowSeconds;
+                _slowLeft -= seconds;
+                played    *= Mathf.Lerp(SlowRate, 1f, back * back);
+            }
 
             if (_stepLeft > 0f && !_playerFell)
             {
                 _stepLeft -= played;
                 if (_stepLeft <= 0f) StandUpright();
             }
-            if (_finisherIn >= 0f)
-            {
-                _finisherIn -= played;
-                if (_finisherIn < 0f) FinisherBites();
-            }
             if (_deadFor >= 0f) ShedEmbers(played);
 
-            _enemy.Advance(played);
+            _enemy.Advance(played, transform.InverseTransformPoint(_eyes.Head.position));
             _eyes.Advance(played, seconds);
             _hands.Advance(played, seconds, _eyes);
             _enemyTrail.Advance(played, _enemy.Swinging);
@@ -134,11 +173,21 @@ namespace Fenrir.Stage
                     Hold(StopGuarded);
                     break;
 
+                case BlowEnd.GuardedPerfectly:
+                    _hands.TakeOnGuard(0.35f);
+                    _eyes.Knock(new Vector3(0.8f, way.x * 1.2f, -way.x), new Vector3(0f, 0f, 0.05f));
+                    _eyes.Shake(0.35f);
+                    _sparks.Fly(_hands.BladeMiddle.position, _eyes.Head.rotation * new Vector3(-way.x * 0.6f, 0.8f, 0.4f), SteelSpark, 1.5f, 1.2f);
+                    Hold(StopPerfect);
+                    break;
+
                 default:
                     _eyes.Shake(0.10f);     // the wind of it
                     break;
             }
         }
+
+        public void BlowPulled() => _enemy.Pull();
 
         public void KnockedAside(Blow blow)
         {
@@ -153,8 +202,23 @@ namespace Fenrir.Stage
             Hold(StopParry);
         }
 
-        public void Approaches() => _enemy.Gesture(ActorClips.Approach);
+        public void Approaches() => _enemy.Range(0f);
+        public void EnemyRange(float metres) => _enemy.Range(metres);
         public void Taunts()     => _enemy.Gesture(ActorClips.Taunt);
+
+        // It leans to each side in turn.
+        public void EnemySlips() => _enemy.Slip((_slips++ & 1) == 0 ? 1f : -1f);
+
+        public void EnemyStruck(Slash way, float weight, bool staggers)
+        {
+            Vector3 along = WayOf(way);
+            if (staggers) _enemy.React(ActorClips.For(way), _open ? ActorClips.Open : ActorClips.Guard, weight);
+            else          _enemy.Flinch(weight);
+            _enemy.Drive(weight * DrivenByHit);
+            Bleed(along, 0.5f + weight);
+            _eyes.Shake(0.45f * weight);
+            if (weight >= 1f) Hold(StopSpell);
+        }
 
         // ── Guards ────────────────────────────────────────────────────────────
 
@@ -186,6 +250,7 @@ namespace Fenrir.Stage
             {
                 _open = true;
                 _enemy.React(ActorClips.GuardBreak, ActorClips.Open, 0.6f);
+                _enemy.Drive(DrivenByBreak);
                 _eyes.Knock(new Vector3(1.4f, 0f, 0f), new Vector3(0f, 0f, 0.16f));
                 Vector3 at = _enemy.Body.Chest.position;
                 _sparks.Fly(at + Vector3.back * 0.3f, new Vector3(0.5f, 0.8f, -0.7f), SteelSpark, 1.9f, 1.6f);
@@ -203,7 +268,7 @@ namespace Fenrir.Stage
         public void OpeningClosed()
         {
             _open = false;
-            if (_deadFor < 0f && !_enemyFalls) _enemy.React(ActorClips.Recover, ActorClips.Guard);
+            if (_deadFor < 0f) _enemy.Recover();
         }
 
         // ── The player ────────────────────────────────────────────────────────
@@ -227,6 +292,17 @@ namespace Fenrir.Stage
             _guarding = up;
             _hands.Guard(up);
             if (_stepLeft <= 0f) StandUpright();
+        }
+
+        public void PlayerThrown()
+        {
+            _enemy.React(ActorClips.GuardHit, ActorClips.Guard);
+            _hands.Throw(1f);
+            _eyes.Knock(new Vector3(-3.5f, 2.5f, -3f), new Vector3(0f, 0f, -0.18f));
+            _eyes.Shake(0.6f);
+            Vector3 at = Vector3.Lerp(_enemy.Body.BladeBase.position, _enemy.Body.BladeTip.position, 0.3f);
+            _sparks.Fly(at, new Vector3(0f, 0.7f, -0.8f), SteelSpark, 1.6f, 1.3f);
+            Hold(StopThrown);
         }
 
         public void SlashLanded(Slash slash, bool heavy)
@@ -260,17 +336,10 @@ namespace Fenrir.Stage
 
         public void Finisher(Slash slash)
         {
-            _finisher   = slash;
-            _finisherIn = FinisherWait;
-            _hands.GreatCut(slash, FinisherWait);
-            _eyes.Lean(new Vector3(0f, 0.04f, -0.16f), new Vector3(-2f, 0f, 0f));
-            _stepLeft = FinisherWait;
-        }
-
-        private void FinisherBites()
-        {
-            Vector3 way = WayOf(_finisher);
-            _enemy.React(ActorClips.FinisherHit, _open ? ActorClips.Open : ActorClips.Guard, 1f);
+            Vector3 way = WayOf(slash);
+            _hands.Cut(slash, heavy: true);
+            _enemy.React(ActorClips.FinisherHit, ActorClips.Open, 1f);
+            _enemy.Drive(DrivenByGreat);
             _eyes.Lean(new Vector3(0f, -0.05f, 0.30f), new Vector3(2f, 0f, 0f));
             _stepLeft = 0.4f;
             _eyes.Knock(new Vector3(-way.y * 4f, way.x * 4f, -way.x * 4f), new Vector3(0f, 0f, 0.12f));
@@ -278,20 +347,15 @@ namespace Fenrir.Stage
             Bleed(way, 2.2f);
             Bleed(-way, 1.4f);
             Hold(StopFinisher);
-            if (_enemyFalls) Fall();
         }
 
         public void EnemyDies()
         {
-            _enemyFalls = true;
-            if (_finisherIn < 0f) Fall();
-        }
-
-        private void Fall()
-        {
             _enemy.Die();
+            _slowLeft   = SlowSeconds;
             _deadFor    = 0f;
             _nextEmbers = DeathEmbersFrom;
+            Hold(StopKill);
         }
 
         private void ShedEmbers(float seconds)
@@ -306,6 +370,7 @@ namespace Fenrir.Stage
         public void PlayerDies()
         {
             _playerFell = true;
+            _slowLeft   = SlowSeconds;
             _hands.Drop();
             _eyes.Lean(FallStep, FallLean);
             _eyes.Hurt(1.4f);

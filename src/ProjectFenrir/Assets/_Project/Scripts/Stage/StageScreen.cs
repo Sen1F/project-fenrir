@@ -53,9 +53,9 @@ namespace Fenrir.Stage
 
         private StageDuelFlow _flow;
         private PlaceView     _view;
-        private IStageFight   _fight;
+        private StageFight    _fight;
         private Element       _builtFor;
-        private bool          _fought;       // the place has seen a fight and must be made afresh for the next
+        private bool          _fought;       // the place has seen a fight and must be put right for the next
         private float         _dark, _shown;
 
         private Action    _onLeave;
@@ -174,9 +174,9 @@ namespace Fenrir.Stage
         protected internal override void OnHidden()
         {
             _flow.Leave();
+            DropFight();
             if (_view != null) Destroy(_view.gameObject);
             _view  = null;
-            _fight = null;
             _choice.Clear();
             _paused.Clear();
             _lost.Clear();
@@ -215,15 +215,17 @@ namespace Fenrir.Stage
 
         private void Rebuild()
         {
-            // At once, not at the end of the frame: a place gives back the pipeline's settings as it
-            // goes, which must happen before the next one borrows them.
-            if (_view != null) DestroyImmediate(_view.gameObject);
-            _fight    = null;
-            _fought   = false;
+            DropFight();
             _builtFor = _flow.Element;
-            _view = PlaceView.Create(null, PlaceId, StageQuality.ForThisMachine(), ElementPalette.ColourOf(_builtFor));
-            _view.Walker.Arrived += OnArrived;
-            _name.text = _view.Scene.Place.Name;
+            Color accent = ElementPalette.ColourOf(_builtFor);
+            if (_view == null)
+            {
+                _view = PlaceView.Create(null, PlaceId, StageQuality.ForThisMachine(), accent);
+                _view.Walker.Arrived += OnArrived;
+                _name.text = _view.Scene.Place.Name;
+            }
+            else _view.Restore(accent, waiting: !_fought);
+            _fought = false;
             if (_flow.AtEnemy) _view.Walker.Stand(_view.Scene.Place.Points.Find(point => point.HasEnemy).Id);
             if (_flow.Phase == StageDuelPhase.Walking) _shown = 0f;
             else _view.Walker.CloseWays();
@@ -266,13 +268,17 @@ namespace Fenrir.Stage
 
         // ── The fight ─────────────────────────────────────────────────────────
 
-        // The one place that knows which fight it is. The real one takes this line over.
-        private IStageFight CreateFight() => StageDuelFlowStandIn.Create(_view);
+        private void DropFight()
+        {
+            if (_fight != null) Destroy(_fight.gameObject);
+            _fight = null;
+        }
 
         private void BeginFight(Element element, bool withLesson, Action<bool> onEnded)
         {
             _fought = true;
-            _fight  = CreateFight();
+            DropFight();
+            _fight  = StageFight.Create(App, _fightLayer, _view);
             _fight.Begin(element, withLesson, onEnded);
         }
 
@@ -289,7 +295,7 @@ namespace Fenrir.Stage
 
             _flow.Advance(seconds, ready: !Stale);
             bool fighting = _flow.Phase == StageDuelPhase.Fighting;
-            if (_fight is Behaviour body) body.enabled = fighting && !_flow.Paused;
+            if (_fight != null) _fight.enabled = fighting && !_flow.Paused;
             // A fight moves the picture itself, so that its rules and what is seen share one clock.
             if (!fighting && !_flow.Paused) _view.Advance(seconds);
 
@@ -341,7 +347,7 @@ namespace Fenrir.Stage
         // The dark after a defeat, and whatever hides the place being made afresh.
         private void DrawVeil(float seconds)
         {
-            // A frame late on purpose: making the place holds the picture still, and what it holds must be the dark.
+            // In the dark, so that nobody sees the dead get up.
             if (Stale && _dark >= 1f) Rebuild();
             bool dark = Stale || _flow.Phase == StageDuelPhase.Lost && _flow.AnswersOpen;
             _dark = Mathf.MoveTowards(_dark, dark ? 1f : 0f, seconds / VeilSeconds);

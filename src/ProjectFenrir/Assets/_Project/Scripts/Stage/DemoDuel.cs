@@ -85,7 +85,8 @@ namespace Fenrir.Stage
             d.Then(0.42f, "cut left", s => s.SlashLanded(Slash.Left, false));
             d.Then(0.42f, "cut up", s => s.SlashLanded(Slash.Up, false));
             d.Then(0.52f, "heavy cut down", s => s.SlashLanded(Slash.Down, true));
-            d.Then(0.75f, "finisher", s => { s.Finisher(Slash.Right); s.EnemyDies(); });
+            d.Then(0.75f, "finisher", s => s.Finisher(Slash.Right));
+            d.Then(1.5f, "it falls", s => s.EnemyDies());
             d.Then(4.2f, "over", s => { });
             return d;
         }

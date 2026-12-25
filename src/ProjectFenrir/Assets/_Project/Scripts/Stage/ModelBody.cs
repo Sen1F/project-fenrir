@@ -15,7 +15,6 @@ namespace Fenrir.Stage
     public sealed class ModelBody : IActorBody, IDisposable
     {
         private const string Folder = "Creatures/";
-        private const float  UvScale = 5f;            // the model's own texture coordinates run 0..1, not in metres
         private const float  PlainEdge = 0.35f, PlainSway = 0.15f, PlainEmber = 0f;
         private const float  BladeBaseShare = 0.25f;
 
@@ -75,16 +74,13 @@ namespace Fenrir.Stage
             figure.name = model.name;
 
             Renderers = figure.GetComponentsInChildren<Renderer>();
-            var joints = new List<Transform>();
+            // Everything that could move, not only what bends the skin: the hand that holds the sword bends nothing.
+            var joints = new List<Transform>(figure.GetComponentsInChildren<Transform>());
+            joints.Remove(figure.transform);
             foreach (Renderer renderer in Renderers)
             {
                 Dress(renderer);
-                if (renderer is SkinnedMeshRenderer skinned)
-                {
-                    skinned.updateWhenOffscreen = true;
-                    foreach (Transform bone in skinned.bones)
-                        if (bone != null && !joints.Contains(bone)) joints.Add(bone);
-                }
+                if (renderer is SkinnedMeshRenderer skinned) skinned.updateWhenOffscreen = true;
             }
             Joints = joints.ToArray();
             Chest  = Find(joints, "chest", "spine") ?? figure.transform;
@@ -108,7 +104,6 @@ namespace Fenrir.Stage
             renderer.sharedMaterials = parts;
 
             Mesh mesh = renderer is SkinnedMeshRenderer skinned ? skinned.sharedMesh : renderer.GetComponent<MeshFilter>()?.sharedMesh;
-            foreach (Material part in parts) part.SetFloat(StageMaterials.Id.Scale, UvScale);
             if (mesh != null && mesh.HasVertexAttribute(VertexAttribute.Color)) return;
             // Without colours of its own every vertex counts as all ember, all edge and all loose.
             Skin.Body.SetFloat(StageMaterials.Id.Ember, PlainEmber);
@@ -162,7 +157,7 @@ namespace Fenrir.Stage
             return marker;
         }
 
-        public bool Has(string clip) => _clips.ContainsKey(clip);
+        public bool Has(string clip) => _clips.ContainsKey(clip) && _timings.ContainsKey(clip);
         public ClipTiming Timing(string clip) => _timings[clip];
 
         public void Pose(string clip, float time)

@@ -35,6 +35,14 @@ namespace Fenrir.Stage
             return view;
         }
 
+        /// <summary>Ready for another fight at once: building the place again would take seconds.</summary>
+        /// <param name="waiting">The two have not met yet: the enemy stands at ease.</param>
+        public void Restore(Color accent, bool waiting)
+        {
+            Duel.Restore(accent, waiting);
+            Walker.Hands = Duel.Hands;
+        }
+
         /// <summary>Returns the seconds of fight that passed, less any hit-stop.</summary>
         public float Advance(float seconds)
         {
@@ -50,7 +58,9 @@ namespace Fenrir.Stage
             _samplesBefore = pipeline.msaaSampleCount;
             _scaleBefore   = pipeline.renderScale;
             pipeline.msaaSampleCount = quality.Antialiasing;
-            pipeline.renderScale     = quality.RenderScale;
+            // A finer display is no reason to draw more than the eye can use or the machine can keep up with.
+            float pixels = Mathf.Max(1f, (float)Screen.width * Screen.height);
+            pipeline.renderScale     = Mathf.Min(quality.RenderScale, Mathf.Sqrt(quality.MostPixels / pixels));
         }
 
         private void OnDestroy()

@@ -373,6 +373,36 @@ namespace Fenrir.Tests.EditMode
             Assert.IsFalse(_save.Current.Run.Kills.Exists(t => t.Count > 0), "a lost fight resets, so nothing died");
         }
 
+        [Test]
+        public void ADuelsSignals_AreHeldUntilItEnds_WonOrLost()
+        {
+            RunNode node = Enter("threshold_wolf");
+            _run.BuildDuel(node);
+            _run.HoldDuelSignal(new HitTakenNoDodgeEvent());
+            Assert.AreEqual(0, _emitted.Count);
+            _run.CompleteDuel(Loss(RunPath.WolfId));
+            Assert.AreEqual(1, Count<HitTakenNoDodgeEvent>());
+
+            _run.BuildDuel(node);
+            _run.HoldDuelSignal(new BlockUsedEvent());
+            _run.CompleteDuel(Win(50f, RunPath.WolfId));
+            Assert.AreEqual(1, Count<BlockUsedEvent>());
+            Assert.AreEqual(1, Count<HitTakenNoDodgeEvent>(), "each signal counts once");
+        }
+
+        [Test]
+        public void ADuelClosedMidway_LeavesNoSignals_WhenItIsFoughtAgain()
+        {
+            RunNode node = Enter("threshold_wolf");
+            _run.BuildDuel(node);
+            _run.HoldDuelSignal(new HitTakenNoDodgeEvent());
+            Assert.AreEqual(GameConfig.TraitNeutral, _accumulator.Profile.Get(TraitKey.Recklessness), 0.001f);
+
+            _run.BuildDuel(_run.PendingNode);
+            _run.CompleteDuel(Win(50f, RunPath.WolfId));
+            Assert.AreEqual(0, Count<HitTakenNoDodgeEvent>());
+        }
+
         // ── Shrine ────────────────────────────────────────────────────────────
 
         [Test]

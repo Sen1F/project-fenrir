@@ -336,7 +336,7 @@ namespace Fenrir.Presentation
             bool firstFight = _run.StageIndex == 0;
             // The encounter card dims the forest for its text; the fight wants it back.
             Backdrop.SetDim(0f, DimChangeSeconds);
-            _duel.Begin(node, _run.BuildDuel(node), firstFight, Emit, result => FinishDuel(node, result));
+            _duel.Begin(node, _run.BuildDuel(node), firstFight, _run.HoldDuelSignal, result => FinishDuel(node, result));
         }
 
         private void FinishDuel(RunNode node, DuelResult result)

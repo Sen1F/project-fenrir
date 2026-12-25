@@ -37,6 +37,7 @@ namespace Fenrir.Run
         private readonly Action<BehaviorEvent> _emit;
         private readonly RunStage[] _stages;
         private readonly SpellBook _spells;
+        private readonly List<BehaviorEvent> _duelSignals = new();
 
         /// <summary>Raised with the new level each time the run gains one.</summary>
         public event Action<int> LeveledUp;
@@ -183,8 +184,21 @@ namespace Fenrir.Run
 
         // ── Combat ────────────────────────────────────────────────────────────
 
+        /// <summary>
+        /// The sink for a duel's trait signals. They are held until the duel ends: a fight closed
+        /// midway is fought again from the start, so what happened in it must leave no trace.
+        /// </summary>
+        public void HoldDuelSignal(BehaviorEvent signal) => _duelSignals.Add(signal);
+
+        private void ReleaseDuelSignals()
+        {
+            foreach (BehaviorEvent signal in _duelSignals) _emit(signal);
+            _duelSignals.Clear();
+        }
+
         public DuelSetup BuildDuel(RunNode node)
         {
+            _duelSignals.Clear();
             Element element = Character.CurrentElement;
             var setup = new DuelSetup
             {
@@ -226,6 +240,9 @@ namespace Fenrir.Run
         /// </summary>
         public void CompleteDuel(DuelResult result)
         {
+            if (result.Outcome == DuelOutcome.Ongoing) return;
+            ReleaseDuelSignals();
+
             if (result.Outcome == DuelOutcome.Won)
             {
                 // Set first: a level gained from these kills adds its health on top.

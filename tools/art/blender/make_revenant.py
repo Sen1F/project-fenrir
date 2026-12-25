@@ -3,7 +3,7 @@
 
     python3 tools/art/blender/make_revenant.py                    # build, export, check
     python3 tools/art/blender/make_revenant.py --sheets           # and redraw the preview sheets
-    python3 tools/art/blender/make_revenant.py --video            # and the preview film of the blows
+    python3 tools/art/blender/make_revenant.py --video            # and the preview films
     python3 tools/art/blender/make_revenant.py --look DIR clip..  # quick sheets only, no export; --eye x,y,z,tx,ty,tz
 
 Run with plain python3 it relaunches itself inside Blender (headless, scripts in files disabled).
@@ -141,6 +141,10 @@ def numbers(s):
             e["moves"] = [round(f / FPS, 4) for f in c.info["moves"]]
         if "speed" in c.info:
             e["speed"] = c.info["speed"]
+        if "take_of" in c.info:
+            e["take_of"] = c.info["take_of"]
+        if "side" in c.info:
+            e["side"] = c.info["side"]
         if "ranged" in c.info:
             e["ranged"] = True
         out[c.name] = e
@@ -269,8 +273,10 @@ def check():
 SHEETS = {
     "blows_1.jpg": ["blow_left", "blow_right", "blow_overhead"],
     "blows_2.jpg": ["blow_low", "blow_thrust", "blow_heavy"],
-    "parried.jpg": ["aside_left", "aside_right", "aside_up", "guard_hit", "guard_break"],
-    "hurt.jpg": ["reel_left", "reel_right", "reel_up", "reel_down", "finisher_hit", "recover"],
+    "parried.jpg": ["aside_left", "aside_left_b", "aside_right", "aside_right_b", "aside_up", "aside_up_b"],
+    "guarded.jpg": ["guard_hit", "guard_hit_left", "guard_hit_right", "guard_break", "guard_break_left", "guard_break_right"],
+    "hurt.jpg": ["reel_left", "reel_left_b", "reel_right", "reel_right_b", "reel_up", "reel_up_b", "reel_down", "reel_down_b",
+                 "finisher_hit", "recover"],
     "moves.jpg": ["blow_thrown", "rush", "stalk_left", "stalk_right", "stalk_forward", "stalk_back"],
     "held.jpg": ["idle", "guard", "open", "approach", "taunt", "death"],
 }
@@ -313,6 +319,7 @@ def main(args):
             film(s, os.path.join(PREVIEW, "string.mp4"), string_frames(s, STRING))
             film(s, os.path.join(PREVIEW, "blows.mp4"),
                  [(c.name, f) for c in s["clips"] if c.name.startswith("blow_") and "ranged" not in c.info for f in range(c.length)])
+            film(s, os.path.join(PREVIEW, "reactions.mp4"), reaction_frames(s))
         for o in [s["stage"][0], *s["stage"][1], s["text"]]:
             bpy.data.objects.remove(o)
     addon_utils.enable("io_scene_fbx")
@@ -372,6 +379,21 @@ def string_frames(s, names, lead_in=24):
     for i, n in enumerate(names):
         out += [(n, f) for f in range(by[n].chain if i < len(names) - 1 else by[n].length)]
     return out + [("idle", f) for f in range(20)]
+
+
+def reaction_frames(s):
+    """Every reaction out of the moment it answers, and the death last."""
+    out = []
+    for c in s["clips"]:
+        if c.info.get("knocks"):
+            b = next(b for b in s["clips"] if b.name == "blow_" + c.start.replace("met_", ""))
+            out += [(b.name, f) for f in range(b.contact - 10, b.contact)]
+        elif c.name.startswith(("guard_", "reel_")) or c.name == "death":
+            out += [(c.start, f) for f in range(8)]
+        else:
+            continue
+        out += [(c.name, f) for f in range(c.length + 1)]
+    return out + [("death", next(c.length for c in s["clips"] if c.name == "death"))] * 15
 
 
 def film(s, path, order):

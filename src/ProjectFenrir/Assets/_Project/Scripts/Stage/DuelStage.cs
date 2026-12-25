@@ -32,7 +32,7 @@ namespace Fenrir.Stage
         // After the blow that ends it, time comes back slowly.
         private const float SlowSeconds = 1.3f, SlowRate = 0.28f;
         private const float SettleBeforeFight = 0.35f;
-        private const float DrivenByBreak = 0.4f, DrivenByGreat = 1f, DrivenByHit = 0.25f;
+        private const float DrivenByBreak = 0.4f, DrivenByGreat = 1f;
         // How a cast meets the enemy: how hard it is felt, 0..1, by what was thrown.
         private const float LightWeight = 0.45f, PourWeight = 0.6f, CutWeight = 0.75f, GreatWeight = 1f;
         private const float ChangedBurns = 1.9f;      // how much higher its ember burns once it has changed
@@ -174,7 +174,7 @@ namespace Fenrir.Stage
             }
             if (_deadFor >= 0f) ShedEmbers(played);
 
-            _enemy.Advance(played, transform.InverseTransformPoint(_eyes.Head.position));
+            _enemy.Advance(played, transform.InverseTransformPoint(_eyes.Head.position), rules);
             _eyes.Advance(played, _freeze > 0f ? 0f : seconds);
             for (int i = 0; i < _pours.Length; i++) if (_pours[i]) _hands.Stream((Hand)i, true, Target);   // the enemy moves under it
             _hands.Advance(played);
@@ -335,7 +335,7 @@ namespace Fenrir.Stage
             Vector3 along = WayOf(way);
             if (staggers) _enemy.Reel(way, _open ? ActorClips.Open : ActorClips.Guard, weight);
             else          _enemy.Flinch(weight);
-            _enemy.Drive(weight * DrivenByHit);
+            _enemy.Knock(way == Slash.Left ? -1 : way == Slash.Right ? 1 : 0, Mathf.Lerp(KnockLight, KnockHard, weight));
             Bleed(along, 0.5f + weight);
             _eyes.Shake(0.45f * weight);
             if (weight >= 1f) Hold(StopSpell);
@@ -347,6 +347,7 @@ namespace Fenrir.Stage
         {
             if (whose == Fighter.Player) return;      // the blow that wore it has been shown by its end
             _enemy.Jolt(ActorClips.GuardHit, _castFrom, ActorClips.Guard);
+            _enemy.Knock(-_castFrom, KnockLight);
             Vector3 at = Vector3.Lerp(_enemy.Body.BladeBase.position, _enemy.Body.BladeTip.position, 0.3f);
             _sparks.Fly(at, new Vector3(0f, 0.7f, -0.8f), SteelSpark, 0.7f + 0.6f * (1f - left), 0.8f);
             Freeze(FreezeWorn);
@@ -389,6 +390,9 @@ namespace Fenrir.Stage
 
         // ── The player ────────────────────────────────────────────────────────
 
+        // What the arms do while the body is thrown aside: metres in towards the chest, down and back.
+        private static readonly Vector3 PressedByDuck = new Vector3(0.055f, -0.060f, -0.085f), PressedByStep = new Vector3(0.030f, -0.030f, -0.050f);
+
         public void PlayerSteps(Step step, float seconds)
         {
             (Vector3 offset, Vector3 lean) = step switch
@@ -398,8 +402,15 @@ namespace Fenrir.Stage
                 Step.Duck  => (DuckStep, DuckLean),
                 _          => (BackStep, BackLean),
             };
-            _eyes.Lean(offset, lean);
+            _eyes.Evade(offset, lean, seconds);
+            _hands.Pressed(step == Step.Duck ? PressedByDuck : PressedByStep, seconds);
             _stepLeft = seconds;
+        }
+
+        public void PlayerRises()
+        {
+            _eyes.Rise();
+            _hands.Released();
         }
 
         public void PlayerGuards(bool up)
@@ -519,7 +530,7 @@ namespace Fenrir.Stage
                 // On its guard: it holds, and gives a little.
                 if (staggers) _enemy.Jolt(ActorClips.GuardHit, from, ActorClips.Guard);
                 else          _enemy.Flinch(weight * 0.5f);
-                _enemy.Rock(-from, weight * RockOnGuard);
+                _enemy.Knock(-from, Mathf.Lerp(KnockLight, KnockHard, weight * KnockOnGuard));
                 Vector3 at = Vector3.Lerp(_enemy.Body.BladeBase.position, _enemy.Body.Chest.position, 0.6f);
                 _sparks.Fly(at, new Vector3(along.x * 0.8f, 0.6f, -0.7f), EmberSpark, 0.5f + weight * 0.7f, 0.7f);
                 _eyes.Shake(0.15f * weight);
@@ -530,13 +541,13 @@ namespace Fenrir.Stage
             bool shaped = look == CastLook.Lash || look == CastLook.Cut;
             if (staggers) _enemy.Reel(shaped ? way : from < 0 ? Slash.Right : from > 0 ? Slash.Left : Slash.Up, ActorClips.Open, weight);
             else          _enemy.Flinch(weight);
-            _enemy.Rock(-from, weight);
-            _enemy.Drive(great ? DrivenByGreat * 0.7f : weight * DrivenByHit);
+            _enemy.Knock(-from, Mathf.Lerp(KnockLight, KnockHard, weight));
+            if (great) _enemy.Drive(DrivenByGreat * 0.7f);     // only a great blow moves it off its place, and it steps
             Bleed(along, look == CastLook.Pour ? 0.7f : 0.5f + weight * 1.3f);
             _eyes.Shake(great ? 0.8f : 0.25f * weight);
             Freeze(great ? FreezeGreat : FreezeLight);
         }
-        private const float RockOnGuard = 0.45f;
+        private const float KnockLight = 0.055f, KnockHard = 0.085f, KnockOnGuard = 0.4f;      // metres at the chest
         private int _castFrom;      // which hand the last cast came from: -1 the left, 1 the right, 0 both
         private static int SideOf(Hand hand) => hand == Hand.Left ? -1 : hand == Hand.Right ? 1 : 0;
 

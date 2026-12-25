@@ -51,6 +51,7 @@ namespace Fenrir.Stage
         private Spring3 _lean  = new Spring3(StepStiffness, StepDamping);
         private Spring3 _shove = new Spring3(KickStiffness, KickDamping);
         private Spring3 _kick  = new Spring3(KickStiffness, KickDamping);
+        private Evading _evadeStep, _evadeLean;
         private Vector3 _bob;
         private float _bobRoll, _shake, _clock, _hurt;
 
@@ -58,7 +59,7 @@ namespace Fenrir.Stage
         /// <summary>Things carried in the hands hang from this, a little behind the camera's own motion.</summary>
         public Transform Head => _head;
         /// <summary>How far the body is off its line, for the hands to lag behind.</summary>
-        public Vector3 Sideways => _step.Value;
+        public Vector3 Sideways => _step.Value + _evadeStep.Value;
         public Vector3 Kick => _kick.Value;
 
         public static StageCamera Create(Transform host, StageQuality quality)
@@ -143,6 +144,20 @@ namespace Fenrir.Stage
             _lean.Target = degrees;
         }
 
+        /// <summary>Out of the way at once, down, and caught there until <see cref="Rise"/>.</summary>
+        /// <param name="most">Seconds after which it gets up by itself.</param>
+        public void Evade(Vector3 offset, Vector3 degrees, float most)
+        {
+            _evadeStep.Begin(offset, most);
+            _evadeLean.Begin(degrees, most);
+        }
+
+        public void Rise()
+        {
+            _evadeStep.Rise();
+            _evadeLean.Rise();
+        }
+
         /// <summary>A knock: degrees and metres it would reach at its furthest, about.</summary>
         public void Knock(Vector3 degrees, Vector3 metres)
         {
@@ -169,6 +184,8 @@ namespace Fenrir.Stage
         {
             _clock += real;
             _step.Advance(fight);
+            _evadeStep.Advance(fight);
+            _evadeLean.Advance(fight);
             _lean.Advance(fight);
             _shove.Advance(real);
             _kick.Advance(real);
@@ -177,12 +194,12 @@ namespace Fenrir.Stage
 
             float breath = Mathf.Sin(_clock * 2f * Mathf.PI / BreathSeconds);
             Quaternion aim = Quaternion.LookRotation(_look - _position);
-            Vector3 offset = _step.Value + _shove.Value + _bob + new Vector3(0f, breath * BreathRise, 0f);
+            Vector3 offset = _step.Value + _evadeStep.Value + _shove.Value + _bob + new Vector3(0f, breath * BreathRise, 0f);
             // Turn with the step, so the enemy is still what the player looks at.
             Vector3 at = _position + Quaternion.Euler(0f, aim.eulerAngles.y, 0f) * offset;
             aim = Quaternion.Slerp(aim, Quaternion.LookRotation(_look - at), LookFollows);
 
-            Vector3 turn = _lean.Value + _kick.Value;
+            Vector3 turn = _lean.Value + _evadeLean.Value + _kick.Value;
             turn.x += breath * BreathTilt + Wander(0f) * DriftDegrees + Wander(ShakeSeed, ShakeRate) * _shake * ShakeDegrees;
             turn.y += Wander(5f) * DriftDegrees + Wander(ShakeSeed + 7f, ShakeRate) * _shake * ShakeDegrees;
             turn.z += _bobRoll + Wander(ShakeSeed + 13f, ShakeRate) * _shake * ShakeDegrees;

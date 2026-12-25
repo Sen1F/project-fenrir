@@ -91,6 +91,8 @@ namespace Fenrir.Stage
 
         /// <summary>The player moves off the line for this long, then comes back to it.</summary>
         void PlayerSteps(Step step, float seconds);
+        /// <summary>The blow has passed, or there was none: the player comes up from the evasion now.</summary>
+        void PlayerRises() { }
         void PlayerGuards(bool up);
 
         /// <summary>The enemy beats the player's attack aside and is about to answer it.</summary>

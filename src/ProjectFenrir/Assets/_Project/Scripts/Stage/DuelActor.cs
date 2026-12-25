@@ -123,6 +123,8 @@ namespace Fenrir.Stage
             _slipLeft = _hurt = _heat = _deadFor = _facing = _aside = _speed = _tense = _roamLeft = 0f;
             _circling = 0;
             _driven  = new Spring3(DrivenStiffness, DrivenDamping);
+            _flinchAge = float.PositiveInfinity;
+            _flinchFrom = _flinchTo = Vector3.zero;
             _back    = _range = metres;
             foreach (Material m in _body.Skin.All)
             {
@@ -193,11 +195,27 @@ namespace Fenrir.Stage
             _slipLeft = SlipSeconds;
         }
 
-        /// <summary>Rocked on its feet by a hit, whatever its arms are doing: 1 is a full one, -1 to the left of the screen, 1 to the right, 0 straight back.</summary>
-        public void Rock(int way, float amount) => _rocked.Push(new Vector3(RockBack, 0f, -way * RockAside) * amount);
-        private const float RockBack = 3.5f, RockAside = 5f;                  // degrees
-        private const float RockStiffness = 3.2f, RockDamping = 0.6f;
-        private Spring3 _rocked = new Spring3(RockStiffness, RockDamping);
+        // A hit is felt whatever its arms are doing: the body is knocked aside over its feet within three frames
+        // and comes back, laid over the movement under way, whose own time it does not touch.
+        private const float FlinchIn = 0.05f, FlinchBack = 0.12f;      // seconds
+        private const float FlinchAside = 0.75f;                       // of it goes to the side, the rest away from the player
+        private const float FlinchLeans = 0.6f;                        // of it comes from leaning at the ankles, the rest from the whole body
+        private const float ChestHeight = 1.35f, FlinchTurns = 90f;    // metres; degrees of the chest for each metre
+        private Vector3 _flinchFrom, _flinchTo;
+        private float _flinchAge = float.PositiveInfinity;
+
+        /// <param name="way">Where it is knocked on the screen: -1 left, 1 right, 0 straight back.</param>
+        /// <param name="metres">How far, at the chest.</param>
+        public void Knock(int way, float metres)
+        {
+            _flinchFrom = Flinched;
+            _flinchTo   = new Vector3(way * FlinchAside, 0f, way == 0 ? 1f : Mathf.Sqrt(1f - FlinchAside * FlinchAside)) * metres;
+            _flinchAge  = 0f;
+        }
+
+        private Vector3 Flinched => _flinchAge < FlinchIn
+            ? Vector3.Lerp(_flinchFrom, _flinchTo, Mathf.Sin(_flinchAge / FlinchIn * Mathf.PI * 0.5f))
+            : _flinchTo * Mathf.Exp((FlinchIn - _flinchAge) / FlinchBack);
 
         /// <summary>Seconds of the picture until the blow under way arrives; no end when there is none.</summary>
         public float UntilContact => _blowing && _blowElapsed < _blowUntil ? _blowUntil - _blowElapsed : float.PositiveInfinity;
@@ -208,10 +226,11 @@ namespace Fenrir.Stage
         private void Stand(float seconds, Vector3 player)
         {
             _driven.Advance(seconds);
-            _rocked.Advance(seconds);
             _slipLeft = Mathf.Max(0f, _slipLeft - seconds);
             float lean = Mathf.Sin(_slipLeft / SlipSeconds * Mathf.PI) * _slipSide;
             Vector3 at = _home + new Vector3(_aside + lean * SlipAside, 0f, _back + Rushed + Mathf.Abs(lean) * SlipBack + Mathf.Max(0f, _driven.Value.z));
+            Vector3 flinch = Flinched;
+            at += flinch * (1f - FlinchLeans);
 
             bool committed = _blowing && _blowElapsed > _blowUntil - CommitSeconds && _blowElapsed < _blowUntil + CommittedAfter;
             if (!committed && !_dead)
@@ -221,7 +240,7 @@ namespace Fenrir.Stage
                 _facing = Mathf.Lerp(wanted, _facing, Mathf.Exp(-FacingRate * seconds));
             }
             transform.localPosition = at;
-            transform.localRotation = Quaternion.Euler(_rocked.Value) * Quaternion.Euler(0f, -_facing, -lean * SlipLean);
+            transform.localRotation = Quaternion.Euler(new Vector3(flinch.z, 0f, -flinch.x) * (FlinchLeans / ChestHeight * Mathf.Rad2Deg)) * Quaternion.Euler(0f, -_facing, -lean * SlipLean);
         }
 
         // ── What it does ──────────────────────────────────────────────────────
@@ -344,6 +363,8 @@ namespace Fenrir.Stage
         /// <summary>How high the movement holds a foot: near nothing when it should stand still. 0 the left, 1 the right.</summary>
         internal float FootHeight(int leg) => _feet?.Height(leg) ?? 0f;
 
+        internal string FootDoing(int leg) => _feet?.Doing(leg) ?? "";
+
         /// <summary>Sets off at a run for where its blows reach. A creature that cannot, or is there already, does nothing.</summary>
         public void Run()
         {
@@ -434,11 +455,16 @@ namespace Fenrir.Stage
         }
         private Vector3 _player;
 
+        /// <summary>It takes a hit, or stands open after one: its feet stay where they are as long as its legs reach.</summary>
+        private bool Struck => !_blowing && !_dead && (_clip == _stance ? _stance == ActorClips.Open : _clip != ActorClips.Rush && !ActorClips.Loops(_clip));
+
         // ── Time ──────────────────────────────────────────────────────────────
 
         /// <param name="player">Where the player's eyes are, in the place's own space; it turns to face them.</param>
-        public void Advance(float seconds, Vector3? player = null)
+        /// <param name="felt">Seconds that pass for a hit it has just taken: that goes on while the picture stands still.</param>
+        public void Advance(float seconds, Vector3? player = null, float? felt = null)
         {
+            _flinchAge += felt ?? seconds;
             if (_blowing) AdvanceBlow(seconds);
             else
             {
@@ -455,9 +481,11 @@ namespace Fenrir.Stage
             _body.Pose(_clip, _time);
             _blend.Apply(seconds);
             Tense(seconds);
+            Vector3 flinch = Flinched * FlinchTurns;
+            _body.Chest.rotation = Quaternion.Euler(flinch.z, 0f, -flinch.x) * _body.Chest.rotation;
             _player = player ?? _home + Vector3.back;
             Stand(seconds, _player);
-            _feet?.Advance(seconds, _dead);
+            _feet?.Advance(seconds, _dead, Struck);
             Colour(seconds);
         }
 

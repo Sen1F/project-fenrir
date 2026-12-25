@@ -123,6 +123,7 @@ namespace Fenrir.Stage
             _guarding = _open = _playerFell = false;
             _stop     = _slowLeft = 0f;
             _freeze   = _behind   = 0f;
+            _reaching = _handsAhead = 0f;
             _shardIn  = -1f;
             _throws   = false;
             _shard.Forget();
@@ -179,7 +180,7 @@ namespace Fenrir.Stage
             _eyes.Advance(played, _freeze > 0f ? 0f : seconds);
             for (int i = 0; i < _pours.Length; i++) if (_pours[i]) _hands.Stream((Hand)i, true, Target);   // the enemy moves under it
             _hands.ViewFollows = ComfortSettings.ViewShare;
-            _hands.Advance(played, rules);
+            _hands.Advance(HandsHave(played, seconds), rules);
             _enemyTrail.Advance(played, _enemy.Swinging);
             _sparks.Advance(played, _eyes.Head);
             _marks.Advance(played, _enemy.Body.Chest, _eyes.Head);
@@ -203,6 +204,27 @@ namespace Fenrir.Stage
             _behind -= more;
             return rules + more;
         }
+
+        /// <summary>
+        /// A parry stops the picture as the two meet, but the claw is still on its way to the blade: the hand has its
+        /// own time until it is there. It gives that back while it holds on, and is level with the rest again.
+        /// </summary>
+        private float HandsHave(float played, float seconds)
+        {
+            if (_reaching > 0f)
+            {
+                float own = Mathf.Max(played, Mathf.Min(_reaching, seconds));
+                _reaching -= own;
+                _handsAhead += own - played;
+                return own;
+            }
+            float back = Mathf.Min(_handsAhead, played * HandsGiveBack);
+            _handsAhead -= back;
+            return played - back;
+        }
+        private const float HandsGiveBack = 0.5f;
+        private float _reaching, _handsAhead;
+
         private const float FreezeOver = 1e-4f;
         private float _freeze, _behind;
 
@@ -316,6 +338,7 @@ namespace Fenrir.Stage
             Vector3 way = WayOf(blow);
             // A blow from the left is met by the left hand; one from above or below takes both.
             _hands.Deflect(blow == Blow.Left ? Hand.Left : blow == Blow.Right || blow == Blow.Thrust ? Hand.Right : Hand.Both, blow);
+            _reaching = CasterHands.ParrySeconds;
             _enemy.Aside(blow);
             _eyes.Knock(new Vector3(way.y * 2f + 0.6f, -way.x * 3.4f, way.x * 4f), new Vector3(-way.x * 0.05f, 0f, 0.11f));
             _eyes.Shake(0.55f);
@@ -507,7 +530,7 @@ namespace Fenrir.Stage
         {
             _sinceCast = 0f;
             _castFrom  = SideOf(hand);
-            untilItLands += _behind;
+            untilItLands += _behind - _handsAhead;      // of the hands' own time
             switch (look)
             {
                 case CastLook.Bolt:  _hands.Bolt(hand, Target, untilItLands); break;

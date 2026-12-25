@@ -23,7 +23,7 @@ namespace Fenrir.Stage
         private const float BodyBack    = 11f / 60f;
         private const float HomeAfter   = 1.5f, HomeSeconds = 0.26f;     // still this long, the caster steps back into the first stance
         private const float FiresUp     = 0.7f;      // how much brighter the hand burns as it is loaded
-        private const float ParrySeconds = 2f / 60f;
+        internal const float ParrySeconds = 2f / 60f;      // until the claw is on the blade
         private const float FollowsAfter = 1f / 60f;  // the element leaves a frame after the hand has arrived
         private const float BeforePalm   = 0.035f;
         private const float BendUp       = 0.05f, BendSide = 0.10f;

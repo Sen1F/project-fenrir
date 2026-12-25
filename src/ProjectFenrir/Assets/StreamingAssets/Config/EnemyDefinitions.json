@@ -57,6 +57,7 @@
     {
       "Id":          "ash_revenant",
       "ChangeAtHealth": 0.5,
+      "CasterHealthScale": 1.2,
       "DisplayName": "Ash Revenant",
       "Element":     "Fire",
       "Zone":        "CharRavine",

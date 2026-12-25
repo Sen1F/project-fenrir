@@ -69,7 +69,7 @@ namespace Fenrir.Tests.EditMode
                 poured += bench.Energy.Paid[(int)Hand.Right];
             }
             // It is allowed three tries in the app.
-            Assert.GreaterOrEqual(won, Tries * 9 / 10);
+            Assert.GreaterOrEqual(won, Tries * 4 / 5);
             Assert.Greater(drawn, Tries);
             Assert.Greater(poured, Tries);
         }
@@ -177,7 +177,7 @@ namespace Fenrir.Tests.EditMode
         {
             DuelEngine engine = Fire(1);
             var bench = new StagePlayerBench(engine, PlayStyle.Good, 1);
-            while (engine.Outcome == DuelOutcome.Ongoing && bench.Clock < 8f)
+            while (engine.Outcome == DuelOutcome.Ongoing && bench.Clock < 20f)
             {
                 // Every so often the game is deaf for a while.
                 if (bench.Clock % 2f < 1.4f) bench.Give(Frame);

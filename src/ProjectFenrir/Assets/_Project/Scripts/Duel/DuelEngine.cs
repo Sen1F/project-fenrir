@@ -29,7 +29,7 @@ namespace Fenrir.Duel
         private const int JabToken = -1;
         private const int NoDirection = -1;
 
-        private enum Intent { None, Jab, Slash, Evade, Spell, Charge }
+        private enum Intent { None, Jab, Slash, Evade, Spell, Charge, Conjure }
 
         private readonly Action<BehaviorEvent> _emit;
         private readonly Random _rng;
@@ -110,8 +110,9 @@ namespace Fenrir.Duel
         public bool  IsChargeReady  => IsCharging && _actionTimer >= GameConfig.HeavyAttackChargeSeconds;
         public float ChargeProgress => IsCharging
             ? Math.Min(1f, _actionTimer / GameConfig.HeavyAttackChargeSeconds) : 0f;
-        public bool  IsDodging      => Time - _dodgeStart <= GameConfig.DodgeDurationSeconds;
-        public bool  CanDodge       => Outcome == DuelOutcome.Ongoing && Time >= _dodgeReadyAt
+        /// <summary>In an evasion. For a caster that is the whole of it, the rise included.</summary>
+        public bool  IsDodging      => IsCaster ? Time < _riseEnd - Epsilon : Time - _dodgeStart <= GameConfig.DodgeDurationSeconds;
+        public bool  CanDodge       => Outcome == DuelOutcome.Ongoing && Time >= _dodgeReadyAt && !(IsCaster && IsDodging)
                                        && _action != PlayerAction.HitStun && !Committed && !HandsCommitted;
         /// <summary>Reeling from a hit or from having an attack knocked away.</summary>
         public bool  IsReeling      => _action == PlayerAction.HitStun;
@@ -138,12 +139,12 @@ namespace Fenrir.Duel
         public bool IsSpellUnlocked(int slot)
             => SpellAt(slot) is SpellDefinition spell && PlayerLevel >= spell.UnlockLevel;
         public bool CanCastSpell(int slot)
-            => IsSpellUnlocked(slot) && CanAct && Energy >= _setup.Spells[slot].Cost;
+            => !IsCaster && IsSpellUnlocked(slot) && CanAct && Energy >= _setup.Spells[slot].Cost;
 
         public SpellDefinition Ultimate => _setup.Ultimate;
         /// <summary>The ultimate exists once the player has a form.</summary>
         public bool HasUltimate     => _setup.Ultimate != null && PlayerForm.Length > 0;
-        public bool CanCastUltimate => HasUltimate && CanAct && Energy >= _setup.Ultimate.Cost;
+        public bool CanCastUltimate => !IsCaster && HasUltimate && CanAct && Energy >= _setup.Ultimate.Cost;
 
         private float EvasionSeconds => GameConfig.DodgeDurationSeconds
             + (_setup.PlayerElement == Element.Air && !_form.LosesAirDodgeWindow ? GameConfig.AirDodgeExtraSeconds : 0f);
@@ -285,6 +286,7 @@ namespace Fenrir.Duel
             _dodgeStart   = Time;
             _evasion      = evasion;
             _dodgeReadyAt = Time + _form.DodgeRepeatSeconds;
+            BeginWeightedEvasion();
             _dodgedThisFight = true;
             // A sidestep or a duck carries one gathered spell with it; a step back drops everything.
             _caster?.Withdraw(keepGathered: evasion != Evasion.Back);
@@ -335,6 +337,10 @@ namespace Fenrir.Duel
         {
             if (_buffered == Intent.None || Outcome != DuelOutcome.Ongoing) return;
             if (IsCaster && FlushCast()) return;
+            // A step asked for while the weapon is being drawn waits for the hands, however long that takes.
+            if (_buffered == Intent.Evade && _caster != null && _caster.Conjuring) _bufferedAt = Time;
+            // So does one asked for in an evasion's rise: it happens when the rise ends.
+            if (_buffered == Intent.Evade && IsCaster && Phase == EvasionPhase.Rise) _bufferedAt = Time;
             // A charge is dropped by letting go, not by age: the button is still down.
             if (_buffered != Intent.Charge && Time - _bufferedAt > GameConfig.InputBufferSeconds) { _buffered = Intent.None; return; }
 
@@ -372,8 +378,10 @@ namespace Fenrir.Duel
         }
 
         /// <summary>Casts the spell in slot 0-2 (keys 1-3). Refused if locked, unaffordable or not free to act.</summary>
+        /// <remarks>A caster's spells leave the hands (HandPress and its like); this instant cast is closed to it.</remarks>
         public bool CastSpell(int slot)
         {
+            if (IsCaster) return false;
             if (!CanCastSpell(slot))
             {
                 // Affordable but busy: kept, like any other input.
@@ -387,6 +395,7 @@ namespace Fenrir.Duel
 
         public bool CastUltimate()
         {
+            if (IsCaster) return false;
             if (!CanCastUltimate)
             {
                 bool busy = Outcome == DuelOutcome.Ongoing && !CanAct && !_blocking
@@ -414,6 +423,7 @@ namespace Fenrir.Duel
                 remaining -= step;
                 // Every clock moves before anyone acts: a kept input that happens now must see how
                 // near the blow is now, not where it stood when the step began.
+                TickTemper(step);
                 foreach (DuelEnemy enemy in _enemies) AdvanceEnemy(enemy, step);
                 TickPlayer(step);
 
@@ -435,7 +445,8 @@ namespace Fenrir.Duel
         private float NextPlayerChangeIn()
         {
             // Freed by something other than a timer (a parry, a dropped charge): it happens at once.
-            if (_buffered == Intent.Evade ? CanDodge : _buffered != Intent.None && CanAct) return 0f;
+            // A caster's kept casts wait for a hand, not for the player: NextCastChangeIn knows when.
+            if (_buffered == Intent.Evade ? CanDodge : _buffered != Intent.None && CanAct && !(IsCaster && KeptForHands)) return 0f;
 
             float next = float.PositiveInfinity;
             if ((_action == PlayerAction.Recovering || _action == PlayerAction.HitStun) && _actionTimer > 0f)
@@ -443,7 +454,8 @@ namespace Fenrir.Duel
             if (_committedUntil > Time) next = Math.Min(next, _committedUntil - Time);
             if (_buffered == Intent.Evade && _dodgeReadyAt > Time) next = Math.Min(next, _dodgeReadyAt - Time);
             // A guard held through an evasion engages as it ends, and its perfect window starts there.
-            if (_blockHeld && IsDodging) next = Math.Min(next, _dodgeStart + GameConfig.DodgeDurationSeconds - Time);
+            if (_blockHeld && IsDodging) next = Math.Min(next, EvasionEndsAt - Time);
+            next = Math.Min(next, NextEvasionPhaseIn());
             if (IsCaster) next = Math.Min(next, NextCastChangeIn());
             return next;
         }
@@ -471,6 +483,7 @@ namespace Fenrir.Duel
             {
                 float heal = Math.Min(_healLeft, _healRate * dt);
                 _healLeft -= heal;
+                heal = Healable(heal);
                 float before = PlayerHp;
                 PlayerHp   = Math.Min(PlayerMaxHp, PlayerHp + heal);
                 _healedSinceEvent += PlayerHp - before;
@@ -483,9 +496,11 @@ namespace Fenrir.Duel
                     _healedSinceEvent = 0f;
                 }
             }
+            TickEvasion();
             RefreshBlock();
             TickCasting(dt);
             FlushBuffer();
+            BeginWantedDraw();
         }
 
         private void AdvanceEnemy(DuelEnemy enemy, float dt)
@@ -569,6 +584,11 @@ namespace Fenrir.Duel
                     : natural;
             }
             enemy.Exchanges++;
+            if (index == FrontIndex)
+            {
+                _lostLastExchange = _lostThisExchange;
+                _lostThisExchange = 0f;
+            }
             Raise(new DuelEvent(DuelEventType.StringStarted, index, flag: enemy.Pattern.Base != null, detail: (int)enemy.Pattern.Use, count: enemy.ChainLength));
             BeginTelegraph(index);
         }
@@ -698,8 +718,9 @@ namespace Fenrir.Duel
             }
 
             float sinceDodge = impactTime - _dodgeStart;
-            if (sinceDodge >= 0f && sinceDodge <= EvasionSeconds && DuelRules.Avoids(_evasion, strike.Side))
+            if ((IsCaster ? Protects(impactTime) : sinceDodge >= 0f && sinceDodge <= EvasionSeconds) && DuelRules.Avoids(_evasion, strike.Side))
             {
+                BlowEvaded(impactTime);
                 enemy.LastBlowBeaten = true;
                 NoteAnswer(DuelRules.AnswerOf(_evasion));
                 Raise(new DuelEvent(DuelEventType.StrikeDodged, index, strike.Side, detail: (int)_evasion));
@@ -824,6 +845,7 @@ namespace Fenrir.Duel
 
         private void DamagePlayer(float damage, int attackerIndex)
         {
+            _lostThisExchange += Math.Min(damage, PlayerHp);
             PlayerHp = Math.Max(0f, PlayerHp - damage);
             if (PlayerHp > 0f) return;
 
@@ -1011,6 +1033,7 @@ namespace Fenrir.Duel
 
             enemy.Broken = true;
             enemy.GuardCeiling = GameConfig.EnemyGuardMax;
+            WaryAtBreak(index);
             Raise(new DuelEvent(DuelEventType.GuardBroken, index));
             Stun(index, _form.GuardBreakSeconds);
         }
@@ -1211,7 +1234,7 @@ namespace Fenrir.Duel
         private void HealNow(float fraction)
         {
             float before = PlayerHp;
-            PlayerHp = Math.Min(PlayerMaxHp, PlayerHp + fraction * PlayerMaxHp);
+            PlayerHp = Math.Min(PlayerMaxHp, PlayerHp + Healable(fraction * PlayerMaxHp));
             if (PlayerHp > before) Raise(new DuelEvent(DuelEventType.PlayerHealed, amount: PlayerHp - before));
         }
 
@@ -1391,7 +1414,7 @@ namespace Fenrir.Duel
             enemy.Combo      = 0;
             if (enemy.Broken)
             {
-                RememberPunish();
+                RememberPunish(enemy);
                 // It has its guard back in full when it stands again.
                 enemy.Broken = false;
                 enemy.Guard  = GameConfig.EnemyGuardMax;
@@ -1484,8 +1507,7 @@ namespace Fenrir.Duel
                 _readySince  = Time;
             }
             if (now && !_blocking)
-                _blockStart = Math.Max(_blockHeldSince,
-                              Math.Max(_readySince, _dodgeStart + GameConfig.DodgeDurationSeconds));
+                _blockStart = Math.Max(_blockHeldSince, Math.Max(_readySince, EvasionEndsAt));
             if (now && !_blocking && IsCaster)
             {
                 if (!_guardFresh) _blockStart = Never;

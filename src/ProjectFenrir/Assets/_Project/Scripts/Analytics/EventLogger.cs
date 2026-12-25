@@ -40,6 +40,7 @@ namespace Fenrir.Analytics
             BehaviorEventBus.Subscribe<LightMixEvent>(e              => Log(e));
             BehaviorEventBus.Subscribe<AbilityUsedFullEnergyEvent>(e => Log(e));
             BehaviorEventBus.Subscribe<AbilityUsedLowEnergyEvent>(e  => Log(e));
+            BehaviorEventBus.Subscribe<ChannelUnderThreatEvent>(e    => Log(e));
             BehaviorEventBus.Subscribe<HitTakenNoDodgeEvent>(e       => Log(e));
             BehaviorEventBus.Subscribe<CombatCompletedNoDodgeEvent>(e=> Log(e));
 

@@ -95,6 +95,19 @@ namespace Fenrir.Config
 
         // ── Casting (SPELLCASTING.md); an element's own numbers are in Casting.json ──
         /// <summary>A press on a hand held this long is a hold, not a tap: a stream, or with both hands the great cast. No flick is read after it.</summary>
+        /// <summary>
+        /// A caster's evasions have weight: a drop that does not yet protect, a protected middle, and
+        /// a rise in which neither another evasion nor the guard is to be had. Seconds from the
+        /// press, in the order of <c>Evasion</c>: left, right, duck, back.
+        /// </summary>
+        public static readonly float[] EvasionProtectFrom = { 0.03f, 0.03f, 0.05f, 0.03f };
+        public static readonly float[] EvasionProtectTo   = { 0.35f, 0.35f, 0.37f, 0.39f };
+        /// <summary>The rise when nothing was evaded: the price of dodging air or a feint.</summary>
+        public static readonly float[] EvasionRiseSeconds = { 0.14f, 0.14f, 0.22f, 0.18f };
+        /// <summary>The rise after a blow was evaded, counted from the blow, however early the evasion began.</summary>
+        public const float EvasionRiseAfterBlowSeconds = 0.12f;
+        /// <summary>A flick this soon after the last one, from either hand, still attacks but does not parry.</summary>
+        public const float FlickParryRearmSeconds = 0.4f;
         public const float StreamAfterSeconds     = 0.22f;
         /// <summary>A stream will not start on less energy than this.</summary>
         public const float StreamMinEnergy        = 10f;
@@ -119,6 +132,8 @@ namespace Fenrir.Config
         public const float ThrownChance           = 0.2f;
         /// <summary>A broken guard punished the same way this many times running is answered the next time.</summary>
         public const int   PunishesBeforeAnswer   = 2;
+        /// <summary>A wary enemy gets away this long after the punish it expected begins: a beat the player can see.</summary>
+        public const float PunishAnswerBeatSeconds = 0.25f;
         /// <summary>A pointer that moves this share of the screen's height while pressed has flicked.</summary>
         public const float FlickScreenFraction    = 0.035f;
         /// <summary>
@@ -137,16 +152,16 @@ namespace Fenrir.Config
         /// <summary>A spell cast by both hands together: its numbers are multiplied by this, and it is paid for twice.</summary>
         public const float TogetherSpellFactor    = 1.5f;
         /// <summary>
-        /// The hidden traits' two energy signals, now that energy only comes back by channelling: a
-        /// paid cast made with at least the high share still held, and one that leaves no more than
-        /// the low share.
+        /// The hidden traits' full-energy signal, now that energy only comes back by channelling: a
+        /// paid cast made with at least this share still held.
         /// </summary>
         public const float CasterHighEnergyFraction = 0.7f;
-        public const float CasterLowEnergyFraction  = 0.15f;
         /// <summary>An enemy with strings stalks at a distance for no longer than this before it comes.</summary>
         public const float StalkMaxSeconds        = 3f;
         /// <summary>At or below this distance (0 in reach, 1 stalking) an enemy counts as near: cuts reach it and casts fly their short flight.</summary>
         public const float NearDistance           = 0.5f;
+        /// <summary>Rounding allowed on it: a cast kept through a hit is let go on the very instant the enemy crosses that distance.</summary>
+        public const float NearTolerance          = 0.01f;
         /// <summary>How long an enemy takes to draw off to its stalking distance after an exchange.</summary>
         public const float DrawOffSeconds         = 0.6f;
 

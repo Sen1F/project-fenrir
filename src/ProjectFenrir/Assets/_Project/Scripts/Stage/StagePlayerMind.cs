@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Fenrir.Casting;
+using Fenrir.Config;
 using Fenrir.Duel;
 
 namespace Fenrir.Stage
@@ -84,7 +85,7 @@ namespace Fenrir.Stage
         {
             Name = "good", React = 0.24f, ReactSpread = 0.03f, Aim = 0.02f, Blind = 0.02f, Wrong = 0.01f,
             ParryShare = 0.45f, StepShare = 0.38f, Pace = 0.36f, Spends = true,
-            MostFights = 3, FightSeconds = 150f, LaterFightSeconds = 150f, AllFightsSeconds = 200f, MustWin = true,
+            MostFights = 3, FightSeconds = 200f, LaterFightSeconds = 200f, AllFightsSeconds = 400f, MustWin = true,
         };
 
         public static readonly PlayStyle Poor = new()
@@ -201,6 +202,7 @@ namespace Fenrir.Stage
         private const float GuardAfter = 0.12f;      // held on past the contact
 
         private const float FlickNeeds = 0.45f;      // seconds of warning left, to flick at it and still answer
+        private const float Rearms     = GameConfig.FlickParryRearmSeconds + 0.04f;    // a flick sooner than this after another parries nothing
         private const float PourNeeds  = 0.75f, PourEnergy = 0.13f, PourMost = 1.9f;
         private const float PourStops  = 0.22f;      // before the opening closes: late enough for the closing burst
         private const float GreatNeeds = 1.7f, GreatEnergy = 0.85f, GreatHold = 1.02f, GreatShare = 0.35f;
@@ -237,6 +239,7 @@ namespace Fenrir.Stage
         private int   _attacks, _tries, _wild;
         private float _attackAt, _tryAt, _wildAt;
         private int   _lastWay = -1;
+        private float _flickedAt = float.NegativeInfinity;
         private bool  _conjured, _changed;
 
         private PlayMove? _holding;
@@ -319,8 +322,9 @@ namespace Fenrir.Stage
             if (see.ToContact < TooLate) return false;
             PlayMove move = _answer;
             // Caught in the middle of something: the feet are free sooner than the hands.
-            if (StagePlayerMoves.IsFlick(move) && !see.LeftFree) move = StagePlayerMoves.For(DuelRules.EvasionFor(see.Side));
+            if (StagePlayerMoves.IsFlick(move) && (!see.LeftFree || see.Now - _flickedAt < Rearms)) move = StagePlayerMoves.For(DuelRules.EvasionFor(see.Side));
             if (StagePlayerMoves.IsStep(move) && !see.CanStep && !see.Heavy) move = PlayMove.Guard;
+            if (StagePlayerMoves.IsFlick(move)) _flickedAt = see.Now;
             // The left hand parries, because the right one has just been attacking.
             order = new PlayOrder(move, CastingHand.Left, move == PlayMove.Guard ? see.ToContact + GuardAfter : 0f);
             return true;
@@ -381,9 +385,10 @@ namespace Fenrir.Stage
         /// <summary>Early in a warning a flick cracks the guard and lays a mark, and leaves time for the answer.</summary>
         private PlayOrder FlickAtBlow(in PlaySight see)
         {
-            if (_flicked || see.Now < _understoodAt || see.ToContact < FlickNeeds || !see.RightFree) return PlayOrder.None;
+            float needs = _planned && StagePlayerMoves.IsFlick(_answer) ? Math.Max(FlickNeeds, _lead + Rearms) : FlickNeeds;
+            if (_flicked || see.Now < _understoodAt || see.ToContact < needs || !see.RightFree) return PlayOrder.None;
             _flicked = true;
-            return Flick(new PlayDice(_seed, ForAttack, _attacks++), CastingHand.Right);
+            return Flick(new PlayDice(_seed, ForAttack, _attacks++), CastingHand.Right, see.Now);
         }
 
         private PlayOrder Punish(in PlaySight see, PlayDice dice)
@@ -399,7 +404,7 @@ namespace Fenrir.Stage
                 if (see.Energy >= PourEnergy && see.OpenLeft > PourNeeds) return Hold(PlayMove.Hold, CastingHand.Right, PourMost + 1f, see);
                 if (both && see.Energy < DrawBelow && see.OpenLeft > DrawNeeds) return Hold(PlayMove.Draw, CastingHand.Both, DrawMost + 1f, see);
             }
-            return Flick(dice, both && dice.Chance(LeftShare) ? CastingHand.Left : CastingHand.Right);
+            return Flick(dice, both && dice.Chance(LeftShare) ? CastingHand.Left : CastingHand.Right, see.Now);
         }
 
         /// <summary>Between strings: something to make ready, or a light cast to wear the guard, never into one that is braced.</summary>
@@ -409,7 +414,7 @@ namespace Fenrir.Stage
             if (_style.Greed > 0f && dice.Chance(_style.Greed))
             {
                 if (both && see.Energy < DrawBelow && see.Now >= _drawAgainAt) return Hold(PlayMove.Draw, CastingHand.Both, DrawMost + 1f, see);
-                return Flick(dice, CastingHand.Right);
+                return Flick(dice, CastingHand.Right, see.Now);
             }
             if (!_style.Spends) return PlayOrder.None;
 
@@ -433,16 +438,17 @@ namespace Fenrir.Stage
                 return new PlayOrder(PlayMove.Hold, CastingHand.Left, GatherHold);
             }
             if (see.Braced || !dice.Chance(PressShare)) return PlayOrder.None;
-            return Flick(dice, CastingHand.Right);
+            return Flick(dice, CastingHand.Right, see.Now);
         }
 
-        private PlayOrder Flick(PlayDice dice, CastingHand hand)
+        private PlayOrder Flick(PlayDice dice, CastingHand hand, float now)
         {
             if (dice.Chance(TapShare)) return new PlayOrder(PlayMove.Tap, hand);
             // Never the same way twice: an idle guard steps out of that.
             int way = dice.Below(Ways.Length);
             if (way == _lastWay) way = (way + 1) % Ways.Length;
-            _lastWay = way;
+            _lastWay   = way;
+            _flickedAt = now;
             return new PlayOrder(StagePlayerMoves.For(Ways[way]), hand);
         }
 

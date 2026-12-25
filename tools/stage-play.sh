@@ -4,7 +4,7 @@
 # keeps to a save folder and settings of its own, and takes no notice of the Mac's keyboard and mouse.
 #
 #   tools/stage-play.sh [--app Fenrir.app] [--style good|poor|frantic|idle|edges|all]
-#                       [--hands mouse|trackpad] [--seed 1] [--seconds 260] [--out folder] [--to-the-end] [--frames]
+#                       [--hands mouse|trackpad] [--seed 1] [--seconds 460] [--out folder] [--to-the-end] [--frames]
 #
 # --frames measures the frame times: full screen, in front, and best with nobody at the Mac. Only then,
 # and on mains power without low power mode, are they judged.
@@ -14,7 +14,7 @@
 # Leaves with 0 if every run passed, 1 if one failed, 2 if the app could not be played at all.
 setopt no_unset pipe_fail
 SELF="$0"; ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP="$ROOT/build/macos/Fenrir.app"; STYLE=good; HANDS=mouse; SEED=1; SECONDS_MOST=260; OUT=""; ENDLESS=(); HOW=window
+APP="$ROOT/build/macos/Fenrir.app"; STYLE=good; HANDS=mouse; SEED=1; SECONDS_MOST=460; OUT=""; ENDLESS=(); HOW=window
 OWNER_SAVE="$HOME/Library/Application Support/DefaultCompany/Fenrir/save.json"
 
 usage() { sed -n '2,/^setopt/p' "$SELF" | sed '$d; s/^# \{0,1\}//'; }

@@ -250,5 +250,38 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(1, DuelLesson.NewSpells(engine, 1).Count);
             Assert.AreEqual(0, DuelLesson.NewSpells(engine, 3).Count);
         }
+
+        // ── A caster's lesson ─────────────────────────────────────────────────
+
+        [Test]
+        public void ACastersLessonTeachesEvadeFlickPourDrawInThatOrder()
+        {
+            var lesson = new DuelLesson(caster: true);
+            Assert.AreEqual(LessonStep.Dodge, lesson.Current);
+            lesson.On(new DuelEvent(DuelEventType.StrikeDodged));
+            Assert.AreEqual(LessonStep.Slash, lesson.Current);
+            lesson.On(new DuelEvent(DuelEventType.CastLanded, detail: (int)Fenrir.Casting.CastShape.Bolt));
+            Assert.AreEqual(LessonStep.Slash, lesson.Current, "a tap is not a flick");
+            lesson.On(new DuelEvent(DuelEventType.CastLanded, detail: (int)Fenrir.Casting.CastShape.Sweep));
+            Assert.AreEqual(LessonStep.Pour, lesson.Current);
+            lesson.On(new DuelEvent(DuelEventType.SpellLanded, flag: false));
+            Assert.AreEqual(LessonStep.Pour, lesson.Current, "poured into a standing guard");
+            lesson.On(new DuelEvent(DuelEventType.SpellLanded, flag: true));
+            Assert.AreEqual(LessonStep.Draw, lesson.Current);
+            Assert.IsTrue(lesson.Active);
+            lesson.On(new DuelEvent(DuelEventType.ChannelStep, amount: 5f));
+            Assert.IsFalse(lesson.Active);
+            Assert.AreEqual(LessonStep.Finished, lesson.Current);
+        }
+
+        [Test]
+        public void ACastersLessonCanBeSkippedAndIsRememberedApartFromTheSwords()
+        {
+            var lesson = new DuelLesson(caster: true);
+            lesson.Skip();
+            Assert.IsFalse(lesson.Active);
+            Assert.IsFalse(new DuelLesson(lesson.DoneSteps, caster: true).Active);
+            Assert.IsTrue(new DuelLesson(new DuelLesson().DoneSteps, caster: true).Active, "the sword's untaught steps do not finish a caster's lesson");
+        }
     }
 }

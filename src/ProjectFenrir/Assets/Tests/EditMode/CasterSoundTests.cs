@@ -62,7 +62,7 @@ namespace Fenrir.Tests.EditMode
         {
             EnemyDefinition revenant = EnemyRoster.Parse(Shipped("EnemyDefinitions.json")).Get(StageSounds.Creature);
             // Its strings and times as they are; only how much a blow takes, so that clumsy hands see all of a fight.
-            if (gentle) { revenant.DamageFactor *= 0.02f; revenant.HealthFactor *= 0.4f; }
+            if (gentle) { revenant.DamageFactor *= 0.02f; revenant.HealthFactor *= 0.2f; }
             var setup = new DuelSetup
             {
                 PlayerElement = Element.Fire, PlayerLevel = 6, ScaleToBuild = enemy == null, Seed = seed,
@@ -227,7 +227,7 @@ namespace Fenrir.Tests.EditMode
 
                     // Said by another event, or nothing to say.
                     case T.HandsChanged: case T.CastGathering: case T.RangeChanged: case T.CounterHit: case T.StringEnded: case T.KillingBlow:
-                    case T.Won: case T.EnemyStunned: case T.PlayerHealed:
+                    case T.Won: case T.EnemyStunned: case T.PlayerHealed: case T.EvasionPhaseChanged: case T.EnemyWary:
                         break;
                     default: Assert.IsTrue(false, "an event the table does not know: " + e.Type); break;
                 }

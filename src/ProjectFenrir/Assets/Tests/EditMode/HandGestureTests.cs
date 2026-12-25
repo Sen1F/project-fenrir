@@ -27,6 +27,7 @@ namespace Fenrir.Tests.EditMode
                 Id = "still", DisplayName = "Still", MaxHealth = 100000f, BaseAttack = 1f, MoveSpeed = 0.1f,
                 Strings = new[] { new AttackPattern("only", new Strike(StrikeSide.Left, 5f, 1f)) },
             });
+            setup.Spells.AddRange(SpellBook.Parse(File.ReadAllText(Shipped("Spells.json"))).ForElement(Element.Fire));
             _engine = new DuelEngine(setup, null);
             _casts.Clear();
             _engine.OnEvent += e => { if (e.Type == DuelEventType.CastReleased) _casts.Add(e); };
@@ -49,6 +50,50 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(1, _casts.Count, "casts");
             Assert.AreEqual(shape, (CastShape)_casts[0].Detail);
             Assert.AreEqual(way, (CastWay)_casts[0].Count);
+        }
+
+        // ── Before the fight begins ───────────────────────────────────────────
+
+        private System.Action<DuelEngine> Wait(bool held, bool clicked, float x) => _hand.Wait(held, clicked, clicked, x, 0f, Height);
+
+        [Test]
+        public void ATapBeforeTheFightIsCastAsItBegins()
+        {
+            Assert.IsNull(Wait(true, true, 0f));
+            System.Action<DuelEngine> asked = Wait(false, false, 0f);
+            Assert.IsNotNull(asked);
+            asked(_engine);
+            Cast(CastShape.Bolt, CastWay.None);
+        }
+
+        [Test]
+        public void AFlickBeforeTheFightIsOneSweep_ThoughTheButtonIsStillDown()
+        {
+            Assert.IsNull(Wait(true, true, 0f));
+            System.Action<DuelEngine> asked = Wait(true, false, Far);
+            Assert.IsNotNull(asked);
+            Assert.IsNull(Wait(false, false, Far));
+            asked(_engine);
+            Cast(CastShape.Sweep, CastWay.Right);
+        }
+
+        [Test]
+        public void AHandHeldAsTheFightBeginsIsPressedThen_AndPours()
+        {
+            bool poured = false;
+            _engine.OnEvent += e => poured |= e.Type == DuelEventType.StreamStarted;
+            Assert.IsNull(Wait(true, true, 0f));
+            Assert.IsNull(Wait(true, false, 0f));
+            for (int i = 0; i < 10; i++) Frame(true, false, 0f, 0f);
+            Assert.IsTrue(poured);
+        }
+
+        [Test]
+        public void AButtonLetGoOfUnseenAsTheFightBeginsLeavesNothingHeld()
+        {
+            Wait(true, true, 0f);
+            for (int i = 0; i < 10; i++) Frame(false, false, 0f, 0f);
+            Assert.AreEqual(0, _casts.Count);
         }
 
         [Test]

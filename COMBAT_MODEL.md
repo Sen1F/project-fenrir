@@ -7,7 +7,9 @@ this document wins.
 
 The rules are built in `Scripts/Duel` and `Scripts/Run`, and the numbers here are those in
 `GameConfig.cs`, `EnemyDefinitions.json` and `Spells.json`. The duel screen shows them, but the
-rebuilt fight has only been compiled, unit-tested and simulated: it has not been played.
+sword version of the rebuilt fight has been compiled, unit-tested, simulated and run in Unity by an
+automated player. The caster version has only been compiled, unit-tested and simulated. Neither has
+been played by a person.
 
 ---
 
@@ -54,8 +56,8 @@ decides after that.
 | Slash, and parry | Swipe left, right, up or down | Flick the mouse with the button down, or the arrow keys |
 | Heavy attack | Press and hold, release | Hold the mouse button or K, release |
 | Sidestep left / right | ‹ and › buttons, left thumb | A / D |
-| Duck | Duck button, between them | S |
-| Step back | Back button, above Duck | W |
+| Duck | Duck button, between them | C |
+| Step back | Back button, above Duck | S |
 | Guard (hold) | Guard button, right thumb | Space |
 | Spells, ultimate | Buttons up the right edge | 1 2 3, and 4 |
 | Pause | Pause button | Esc |

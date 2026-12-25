@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace Fenrir.Presentation
 {
     /// <summary>
-    /// Sound, and haptics on a phone or the full screen on a computer. Each button shows its state and
+    /// Sound, haptics on a phone or the full screen on a computer, and how much blows move the view. Each button shows its state and
     /// flips it.
     /// </summary>
     public sealed class SettingsScreen : SliceScreen
@@ -14,20 +14,21 @@ namespace Fenrir.Presentation
         private const string SoundFormat   = "Sound  ·  {0}";
         private const string HapticsFormat = "Haptics  ·  {0}";
         private const string ScreenFormat  = "Full screen  ·  {0}";
+        private const string ViewFormat    = "View moves with blows  ·  {0}";
         private const string On = "on", Off = "off";
         private const string BackCaption   = "Back";
 
         private const float BackdropDim = 0.6f;
         private const float DimSeconds  = 0.8f;
         private const float ButtonLeft = 0.34f, ButtonRight = 0.66f;
-        private const float SoundBottom = 0.50f, HapticsBottom = 0.34f;
+        private const float SoundBottom = 0.56f, HapticsBottom = 0.40f, ViewBottom = 0.24f;
 
         // The window a computer gets when it leaves the full screen, as a share of the display.
         private const float WindowShare = 0.8f;
 
         private static bool OnComputer => !Application.isMobilePlatform;
 
-        private Button _sound, _haptics;
+        private Button _sound, _haptics, _view;
         private bool _fullScreen;
         private Action _onBack;
         private bool _done;
@@ -52,6 +53,13 @@ namespace Fenrir.Presentation
             });
             Ui.Anchor((RectTransform)_haptics.transform, ButtonLeft, HapticsBottom, ButtonRight, HapticsBottom + Ui.TouchHeight);
 
+            _view = Ui.TextButton(Root, "View", "", () =>
+            {
+                ComfortSettings.ViewMoves = !ComfortSettings.ViewMoves;
+                Refresh();
+            });
+            Ui.Anchor((RectTransform)_view.transform, ButtonLeft, ViewBottom, ButtonRight, ViewBottom + Ui.TouchHeight);
+
             Ui.PlaceBack(Ui.TextButton(Root, "Back", BackCaption, OnBack));
         }
 
@@ -69,6 +77,7 @@ namespace Fenrir.Presentation
         private void Refresh()
         {
             Ui.SetCaption(_sound,   string.Format(SoundFormat,   FeedbackSettings.SoundOn   ? On : Off));
+            Ui.SetCaption(_view,    string.Format(ViewFormat,    ComfortSettings.ViewMoves  ? On : Off));
             Ui.SetCaption(_haptics, OnComputer ? string.Format(ScreenFormat, _fullScreen ? On : Off)
                                                : string.Format(HapticsFormat, FeedbackSettings.HapticsOn ? On : Off));
         }

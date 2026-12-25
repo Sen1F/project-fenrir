@@ -28,6 +28,7 @@ namespace Fenrir.Duel
         private readonly Action<BehaviorEvent> _emit;
         private readonly Random _rng;
         private readonly DuelSetup _setup;
+        private readonly FormTraits _form;
         private readonly List<DuelEnemy> _enemies = new();
         private readonly DuelResult _result = new();
         private readonly float _slashDamage;
@@ -117,7 +118,7 @@ namespace Fenrir.Duel
         public bool HasUltimate     => _setup.Ultimate != null && PlayerForm.Length > 0;
         public bool CanCastUltimate => HasUltimate && CanAct && Energy >= _setup.Ultimate.Cost;
 
-        private float InvincibilitySeconds => _setup.PlayerElement == Element.Air
+        private float InvincibilitySeconds => _setup.PlayerElement == Element.Air && !_form.LosesAirDodgeWindow
             ? GameConfig.AirDodgeInvincibilitySeconds
             : GameConfig.DodgeInvincibilitySeconds;
 
@@ -126,6 +127,7 @@ namespace Fenrir.Duel
             if (setup.Enemies.Count == 0) throw new ArgumentException("A duel needs at least one enemy.");
 
             _setup       = setup;
+            _form        = FormTraits.For(setup.PlayerForm);
             _emit        = emit ?? (_ => { });
             _rng         = new Random(setup.Seed);
             _slashDamage = PlayerBuild.SlashDamage(setup.PlayerLevel);
@@ -227,13 +229,14 @@ namespace Fenrir.Duel
             _parryArmed   = false;
             _dodgeStart   = Time;
             _dodgeSide    = side;
-            _dodgeReadyAt = Time + GameConfig.DodgeDurationSeconds + GameConfig.DodgeCooldownSeconds;
+            _dodgeReadyAt = Time + GameConfig.DodgeDurationSeconds + _form.DodgeCooldownSeconds;
             _dodgedThisFight = true;
             RefreshBlock();
 
-            GainEnergy(_setup.PlayerElement == Element.Water
-                ? GameConfig.WaterDodgeEnergyGain
-                : GameConfig.EnergyGainDodge);
+            if (!_form.DodgeGivesNoEnergy)
+                GainEnergy(_setup.PlayerElement == Element.Water
+                    ? GameConfig.WaterDodgeEnergyGain
+                    : GameConfig.EnergyGainDodge);
             _emit(new DodgeUsedEvent());
             Raise(new DuelEvent(DuelEventType.PlayerDodged, side: side));
             return true;
@@ -389,6 +392,7 @@ namespace Fenrir.Duel
 
             float seconds = strike.TelegraphSeconds * enemy.WindupScale;
             if (Time < enemy.SlowUntil) seconds *= enemy.SlowFactor;
+            if (index == FrontIndex && !enemy.GuardStruck) seconds *= 1f + _form.PatienceSlow;
             float delay = enemy.DelayedStrikes && _rng.NextDouble() < GameConfig.DelayedStrikeChance
                 ? GameConfig.DelayedStrikeExtraSeconds : 0f;
 
@@ -410,6 +414,7 @@ namespace Fenrir.Duel
             if (impactTime <= _evadeUntil)
             {
                 Raise(new DuelEvent(DuelEventType.StrikeDodged, index, strike.Side, flag: true));
+                HealNow(_form.AnsweredStrikeHeal);
                 return;
             }
 
@@ -421,6 +426,7 @@ namespace Fenrir.Duel
                 if (away || sinceDodge <= InvincibilitySeconds)
                 {
                     Raise(new DuelEvent(DuelEventType.StrikeDodged, index, strike.Side));
+                    HealNow(_form.AnsweredStrikeHeal);
                     return;
                 }
             }
@@ -437,7 +443,9 @@ namespace Fenrir.Duel
                 _emit(new CounterLandedEvent());
                 Raise(new DuelEvent(DuelEventType.StrikeParried, index, strike.Side));
                 Stun(index, GameConfig.StunSeconds);
-                float dealt = DamageEnemy(index, _slashDamage * GameConfig.CounterDamageMultiplier, landedInOpening: true);
+                HealNow(_form.AnsweredStrikeHeal);
+                HealIfLow(_form.LowHealthHeavyHeal);
+                float dealt = DamageEnemy(index, _slashDamage * _form.CounterMultiplier, landedInOpening: true);
                 Raise(new DuelEvent(DuelEventType.CounterHit, index, strike.Side, dealt));
                 return;
             }
@@ -451,6 +459,9 @@ namespace Fenrir.Duel
                 GainEnergy(GameConfig.EnergyGainPerfectBlock);
                 _emit(new PerfectBlockEvent());
                 Raise(new DuelEvent(DuelEventType.StrikePerfectBlocked, index, strike.Side));
+                HealNow(_form.AnsweredStrikeHeal);
+                ExtendNextOpening(_form.BlockedOpeningBonus);
+                if (_form.PerfectBlockThrow > 0f) ThrowBack(index, strike.Side, _form.PerfectBlockThrow);
                 Stun(index, GameConfig.StunSeconds);
                 return;
             }
@@ -458,21 +469,21 @@ namespace Fenrir.Duel
             if (_reflectHits > 0 && !strike.Unblockable)
             {
                 _reflectHits--;
-                float thrown = _reflectAmount * _slashDamage * ElementalMultiplier(_setup.PlayerElement, enemy.Definition.Element);
-                float dealt  = DamageEnemy(index, thrown, enemy.IsOpen);
-                Raise(new DuelEvent(DuelEventType.StrikeReflected, index, strike.Side, dealt));
+                ThrowBack(index, strike.Side, _reflectAmount);
                 return;
             }
 
             if (caught)
             {
                 float reduction = strike.Projectile                       ? GameConfig.ProjectileBlockReduction
+                                : _form.BlockReduction is float formReduction ? formReduction
                                 : _setup.PlayerElement == Element.Earth    ? GameConfig.EarthBlockReduction
                                 : GameConfig.BaseBlockDamageReduction;
                 damage = Shielded(damage * (1f - reduction));
                 GainEnergy(GameConfig.EnergyGainBlock);
                 _emit(new BlockUsedEvent());
                 Raise(new DuelEvent(DuelEventType.StrikeBlocked, index, strike.Side, damage));
+                ExtendNextOpening(_form.BlockedOpeningBonus);
                 DamagePlayer(damage, index);
                 return;
             }
@@ -500,6 +511,15 @@ namespace Fenrir.Duel
             _emit(new HitTakenNoDodgeEvent());
             Raise(new DuelEvent(DuelEventType.StrikeHitPlayer, index, strike.Side, damage));
             DamagePlayer(damage, index);
+        }
+
+        /// <summary>A strike turned back on its attacker: amount × slash, with the element modifiers of a spell.</summary>
+        private void ThrowBack(int index, StrikeSide side, float amount)
+        {
+            DuelEnemy enemy = _enemies[index];
+            float thrown = amount * _slashDamage * ElementalMultiplier(_setup.PlayerElement, enemy.Definition.Element);
+            float dealt  = DamageEnemy(index, thrown, enemy.IsOpen);
+            Raise(new DuelEvent(DuelEventType.StrikeReflected, index, side, dealt));
         }
 
         private static bool Parries(SlashDirection slash, StrikeSide side) => side switch
@@ -580,7 +600,11 @@ namespace Fenrir.Duel
 
             float damageScale = 1f, energyScale = 1f;
             enemy.Sequence.Add(slash ? (int)direction : JabToken);
-            if (slash) ApplyPatterns(target, direction, ref damageScale, ref energyScale);
+            if (slash)
+            {
+                ApplyPatterns(target, direction, ref damageScale, ref energyScale);
+                damageScale *= FormSlashFactor(enemy);
+            }
 
             if (slash && _empowerHits > 0)
             {
@@ -591,9 +615,22 @@ namespace Fenrir.Duel
             BeginRecovery(slash ? GameConfig.SlashRecoverSeconds : GameConfig.JabRecoverSeconds);
             GainEnergy((slash ? GameConfig.EnergyGainSlash : GameConfig.EnergyGainJab) * energyScale);
             _emit(new LightAttackLandedEvent());
+            HealIfLow(_form.LowHealthHitHeal);
             float dealt = DamageEnemy(target, damage * damageScale, landedInOpening: true);
             Raise(new DuelEvent(slash ? DuelEventType.PlayerSlashHit : DuelEventType.PlayerJabHit,
                                 target, amount: dealt, detail: slash ? (int)direction : 0));
+        }
+
+        /// <summary>What the form adds to a slash that lands. The opening's sequence already ends with it.</summary>
+        private float FormSlashFactor(DuelEnemy enemy)
+        {
+            float factor = 1f + _form.FullEnergySlashBonus * Energy / GameConfig.EnergyMax;
+            if (_unblockedHitsTaken == 0) factor *= 1f + _form.UnhurtSlashBonus;
+
+            int slashes = 0;
+            foreach (int token in enemy.Sequence) if (token != JabToken) slashes++;
+            if (slashes > GameConfig.InfernoFreeSlashes) factor *= 1f + _form.LateSlashBonus;
+            return factor;
         }
 
         /// <summary>Checks the opening's sequence, which already ends with this slash.</summary>
@@ -606,24 +643,31 @@ namespace Fenrir.Duel
             if (n >= 3 && seq[n - 3] == current && seq[n - 2] == (int)Opposite(direction))
             {
                 damageScale *= GameConfig.RendDamageMultiplier;
-                Raise(new DuelEvent(DuelEventType.PatternTriggered, target, detail: (int)ComboPattern.Rend));
+                TriggerPattern(target, ComboPattern.Rend);
             }
             if (n >= 2 && seq[n - 2] == current)
             {
                 damageScale *= GameConfig.ReadDamageMultiplier;
-                Raise(new DuelEvent(DuelEventType.PatternTriggered, target, detail: (int)ComboPattern.Read));
+                TriggerPattern(target, ComboPattern.Read);
             }
             if (n >= 3 && seq[n - 3] == JabToken && seq[n - 2] == JabToken)
             {
                 energyScale *= GameConfig.FeintEnergyMultiplier;
-                Raise(new DuelEvent(DuelEventType.PatternTriggered, target, detail: (int)ComboPattern.Feint));
+                TriggerPattern(target, ComboPattern.Feint);
             }
             if (direction == SlashDirection.Down && n >= 2 && seq[n - 2] == (int)SlashDirection.Up && !enemy.CleaveUsed)
             {
                 enemy.CleaveUsed  = true;
                 enemy.StateTimer += GameConfig.CleaveExtraSeconds;
-                Raise(new DuelEvent(DuelEventType.PatternTriggered, target, detail: (int)ComboPattern.Cleave));
+                TriggerPattern(target, ComboPattern.Cleave);
             }
+        }
+
+        private void TriggerPattern(int target, ComboPattern pattern)
+        {
+            // Read is the penalty for repeating a slash, so it earns nothing.
+            if (pattern != ComboPattern.Read) GainEnergy(_form.PatternEnergy);
+            Raise(new DuelEvent(DuelEventType.PatternTriggered, target, detail: (int)pattern));
         }
 
         private static SlashDirection Opposite(SlashDirection direction) => direction switch
@@ -656,6 +700,7 @@ namespace Fenrir.Duel
             _emit(new HeavyAttackLandedEvent());
             enemy.Sequence.Clear();
             if (enemy.IsGuarding) Stagger(target);
+            HealIfLow(_form.LowHealthHeavyHeal);
             float dealt = DamageEnemy(target, damage, landedInOpening: true);
             Raise(new DuelEvent(DuelEventType.PlayerHeavyHit, target, amount: dealt));
         }
@@ -663,6 +708,7 @@ namespace Fenrir.Duel
         private void Deflect(int target, PlayerAttack kind, float damage, float recovery)
         {
             BeginRecovery(recovery);
+            _enemies[target].GuardStruck = true;
             float dealt = DamageEnemy(target, damage * GameConfig.DeflectedDamageFraction, landedInOpening: false);
             Raise(new DuelEvent(DuelEventType.AttackDeflected, target, amount: dealt, detail: (int)kind));
         }
@@ -674,6 +720,9 @@ namespace Fenrir.Duel
             NoteAttackAttempt();
             bool wasFull = Energy >= GameConfig.EnergyMax;
             Energy -= spell.Cost;
+            if (spell.HealthCost > 0f)
+                PlayerHp = Math.Max(Math.Min(PlayerHp, GameConfig.HealthCostSurvivalHp),
+                                    PlayerHp - spell.HealthCost * PlayerMaxHp);
             bool endedLow = Energy / GameConfig.EnergyMax <= GameConfig.EnergyLowThreshold;
 
             if (wasFull)       _emit(new AbilityUsedFullEnergyEvent());
@@ -716,12 +765,7 @@ namespace Fenrir.Duel
                 case SpellEffectType.Heal:
                 {
                     float total = effect.Amount * PlayerMaxHp;
-                    if (effect.Seconds <= 0f)
-                    {
-                        float before = PlayerHp;
-                        PlayerHp = Math.Min(PlayerMaxHp, PlayerHp + total);
-                        Raise(new DuelEvent(DuelEventType.PlayerHealed, amount: PlayerHp - before));
-                    }
+                    if (effect.Seconds <= 0f) HealNow(effect.Amount);
                     else { _healLeft = total; _healRate = total / effect.Seconds; _healedSinceEvent = 0f; }
                     break;
                 }
@@ -751,13 +795,35 @@ namespace Fenrir.Duel
                     _evadeUntil = Time + effect.Seconds;
                     break;
                 case SpellEffectType.ExtendOpening:
-                    _openingBonus = effect.Amount;
+                    ExtendNextOpening(effect.Amount);
                     break;
                 case SpellEffectType.Empower:
-                    _empowerHits  = effect.Hits;
-                    _empowerBonus = effect.Amount;
+                    Empower(effect.Amount, effect.Hits);
                     break;
             }
+        }
+
+        private void Empower(float bonus, int hits)
+        {
+            _empowerHits  = hits;
+            _empowerBonus = bonus;
+        }
+
+        /// <summary>Bonuses to the next opening do not add up: the larger one counts.</summary>
+        private void ExtendNextOpening(float bonus) => _openingBonus = Math.Max(_openingBonus, bonus);
+
+        /// <summary>Restores a share of maximum health at once.</summary>
+        private void HealNow(float fraction)
+        {
+            float before = PlayerHp;
+            PlayerHp = Math.Min(PlayerMaxHp, PlayerHp + fraction * PlayerMaxHp);
+            if (PlayerHp > before) Raise(new DuelEvent(DuelEventType.PlayerHealed, amount: PlayerHp - before));
+        }
+
+        /// <summary>Phoenix Flame's passive. Runs before the hit's damage, so the killing blow's health is kept after the fight.</summary>
+        private void HealIfLow(float fraction)
+        {
+            if (PlayerHp / PlayerMaxHp < GameConfig.SacrificeHpThreshold) HealNow(fraction);
         }
 
         private int SoonestWindup()
@@ -873,6 +939,8 @@ namespace Fenrir.Duel
         {
             DuelEnemy enemy = _enemies[index];
             bool wasOpen = enemy.IsOpen;
+            // A short stun cast into a longer opening must not cut it short.
+            if (wasOpen) seconds = Math.Max(seconds, enemy.StateTimer);
             // Faultline lengthens the next opening the player can use: the front enemy opening up.
             if (_openingBonus > 0f && index == FrontIndex && !wasOpen)
             {
@@ -884,7 +952,8 @@ namespace Fenrir.Duel
             if (!wasOpen)
             {
                 enemy.Sequence.Clear();
-                enemy.CleaveUsed = false;
+                enemy.CleaveUsed  = false;
+                enemy.GuardStruck = false;
             }
             Raise(new DuelEvent(DuelEventType.OpeningStarted, index, amount: seconds));
         }
@@ -906,6 +975,7 @@ namespace Fenrir.Duel
             // Set at the start: a stun that replaces the stagger must not erase the immunity.
             enemy.StaggerImmuneUntil = Time + enemy.StateTimer + GameConfig.StaggerImmunitySeconds;
             Raise(new DuelEvent(DuelEventType.EnemyStaggered, index));
+            if (_form.StaggerEmpowerHits > 0) Empower(_form.StaggerEmpower, _form.StaggerEmpowerHits);
         }
 
         private void Stun(int index, float seconds)

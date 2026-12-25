@@ -214,7 +214,7 @@ namespace Fenrir.Run
 
             if (_spells != null)
             {
-                setup.Spells.AddRange(_spells.ForElement(element));
+                setup.Spells.AddRange(_spells.ForElement(element, setup.PlayerForm));
                 setup.Ultimate = _spells.UltimateFor(element);
             }
             return setup;

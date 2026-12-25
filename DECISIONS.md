@@ -5,23 +5,26 @@ Each item has a recommendation. Approve it, pick another option, or say what you
 **2026-12-25, owner:** development toward a playable V1 does not wait for these. Open items are
 built as recommended, provisionally, and he judges them by playing. All values stay configurable.
 
-| Item | Built for V1 as |
-| --- | --- |
-| 2 Ash Armour | A: keep the rebuilt rule |
-| 3 Trait signals | A: one judgement per fight for dodging and for the attack mix |
-| 4 Thresholds | A: re-size from simulated runs, after items 3, 8 and 9 are in |
-| 5 No matching form | A: finish the run unchanged |
-| 6 Orientation | A: landscape only, now also in Player Settings |
-| 7 Old 3D code | Kept until the slice has been played in the Editor, then deleted |
-| 8 Shrine placement | A: first shrine after the Ashwood waystone, second before the boss, together with item 4 |
-| 9 XP | A: the same XP for every stage |
-| 10 Forms in combat | A: the table in `COMBAT_MODEL.md` section 9 |
-| 11 Feedback | A: the sheet in `COMBAT_MODEL.md` section 10, with sounds generated in code |
-| 12 Boss matchup | Revised A: weakness +1 against a boss, strength stays at -2 |
-| 13 Run length | A: wait for the first playtest |
-| 14 Death | A: retry the same fight at the health it was entered with |
-| 15 Creature art | Blender wolf and stag go in; the other four keep the drawn art for V1 |
-| 16 Rerolls | A: keep both rules |
+| Item | Built for V1 as | State |
+| --- | --- | --- |
+| 2 Ash Armour | A: keep the rebuilt rule | Built provisionally |
+| 3 Trait signals | A: one judgement per fight for dodging and for the attack mix | Built provisionally |
+| 4 Thresholds | A: re-size from simulated runs, after items 3, 8 and 9 are in | Built provisionally |
+| 5 No matching form | A: finish the run unchanged | Built provisionally |
+| 6 Orientation | A: landscape only, now also in Player Settings | Built provisionally |
+| 7 Old 3D code | Kept until the slice has been played in the Editor, then deleted | Code still there |
+| 8 Shrine placement | A: first shrine after the Ashwood waystone, second before the boss, together with item 4 | Built provisionally |
+| 9 XP | A: the same XP for every stage | Built provisionally |
+| 10 Forms in combat | A: the table in `COMBAT_MODEL.md` section 9, three numbers lowered | Built provisionally |
+| 11 Feedback | A: the sheet in `COMBAT_MODEL.md` section 10, with sounds generated in code | Built provisionally; not heard or felt |
+| 12 Boss matchup | Revised A: weakness +1 against a boss, strength stays at -2 | Built provisionally |
+| 13 Run length | A: wait for the first playtest | Waiting |
+| 14 Death | A: retry the same fight at the health it was entered with, floor 35% rising 15% | Built provisionally |
+| 15 Creature art | Blender wolf and stag go in; the other four keep the drawn art for V1 | Built provisionally |
+| 16 Rerolls | A: keep both rules | Built provisionally |
+
+The text under each item describes the game as it was when the question was asked. The table says
+what is built now.
 
 ## 1. Fights are too easy to win by tapping (decided 2026-12-11)
 
@@ -182,6 +185,10 @@ would not.
 - B: return to the last waystone at full health and replay the stages since, as the design text
   says.
 - C: keep what the code does now (same fight, full health).
+
+Built as A with a floor, so that a player who limps into a fight cannot be held there for good: a
+retry never starts below 35% of maximum health, and the floor rises by 15% with each further death
+in the same fight.
 
 ## 15. Blender for the creature art
 

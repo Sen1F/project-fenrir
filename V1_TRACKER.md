@@ -4,15 +4,13 @@ What stands between the repository and a build the owner can play. Updated at ea
 Four words are used strictly: **implemented** (written), **compiled** (offline compiler),
 **tested** (automated tests pass), **playable** (run in Unity by a person or an automated player).
 
-**Nothing is playable yet.** Priority now: everything that does not need the Unity Editor, so the
-first licensed run goes straight to a playthrough and a build.
+**Nothing is playable yet.** A Unity licence is active since 2026-12-25 and the first import is
+under way.
 
 ## External blockers
 
 | Blocker | Needed from the owner | Checked |
 | --- | --- | --- |
-| Unity Editor has no licence ("No valid Unity Editor license found") | Sign in to Unity Hub and activate a Personal licence | 2026-12-25 |
-| iOS Build Support is not installed for 6000.4.9f1 | Add the module in Unity Hub, Installs | 2026-12-25 |
 | No signing team is set | Choose an Apple team in Xcode when the iOS project first builds | 2026-12-25 |
 
 ## Features
@@ -20,33 +18,33 @@ first licensed run goes straight to a playthrough and a build.
 | Feature | State | Left to do |
 | --- | --- | --- |
 | Title, awakening, path, encounter, codex, journal, summary screens | Compiled | First run |
-| Onboarding | Hint line only | Teach the controls in the first fight |
-| 12-stage run, forks, waystones, save and resume | Tested (rules) | Decisions 8, 9 and 14 |
-| Defend-then-punish combat, patterns, spells, boss | Tested (rules) | Decision 12; feel, once played |
-| Ten hidden traits, dampening | Tested | Decision 3 |
-| Twelve forms, reachable in normal play | Bedrock and Plasma are not reached in simulation | Decision 4 |
-| Forms change combat | Not started | Decision 10 |
-| Sound | Not started | Generated sounds and the player for them |
-| Haptics | Not started | iOS plugin and mapping |
-| Creature art | Compiled | Blender wolf and stag into the game; memory use |
-| Automated playthrough and one-command build | Not started | Ready to run when licensed |
+| Onboarding, pause, settings, skips | Lesson rules tested; screens compiled | First run |
+| 12-stage run, forks, waystones, retry, save and resume | Tested (rules); `SaveManagerTests` need Unity | First run |
+| Defend-then-punish combat, patterns, spells, boss | Tested (rules) | Feel, once played; parry strength |
+| Ten hidden traits, dampening | Tested | Play |
+| Twelve forms, reachable in normal play | Tested; all reached in simulation | Play |
+| Forms change combat | Tested | Feel, once played |
+| Sound | Cue rules tested; player compiled; files checked by script | Hear it |
+| Haptics | Cue rules tested; plugin type-checked | Feel it on a device |
+| Level-up flare | Not started | Build it |
+| Creature art | Compiled | See it; check the iOS compression and memory |
+| Automated playthrough and one-command build | Not started | Write them |
 
 ## Known defects
 
 | Defect | Severity |
 | --- | --- |
-| Creature images are uncompressed and never unloaded: about 0.5 GB by the boss | High on older phones |
-| A save that cannot be read is overwritten at the next save | Medium |
-| The save's version is never checked | Low until the format changes |
+| Parries alone win almost every fight at an even rating | Medium |
 
 ## Checks
 
 | Check | Result | Date |
 | --- | --- | --- |
 | Offline compile | Passes, three assemblies | 2026-12-25 |
-| Offline tests | 311 passed, 0 failed | 2026-12-25 |
-| Unity Test Runner | Never run (licence) | |
-| Playthrough | Never done (licence) | |
+| Offline tests | 450 passed, 0 failed | 2026-12-25 |
+| Unity import | Under way | 2026-12-25 |
+| Unity Test Runner | Never run | |
+| Playthrough | Never done | |
 | Build | None | |
 
 ## Provisional decisions

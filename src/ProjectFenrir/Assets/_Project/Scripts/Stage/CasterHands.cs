@@ -299,7 +299,7 @@ namespace Fenrir.Stage
         public void Throw(float weight)
         {
             _hurt = Mathf.Max(_hurt, Mathf.Clamp01(weight));
-            if (_stance.Guarding) _style.GuardBeaten();
+            if (_fx.Shield.Up) _style.GuardBeaten();     // still up if the guard was lowered in this same frame
             _stance.Guarding = _stance.Drawing = false;
             _stance.Drawn = 0f;
             foreach (CasterHandsArm arm in _arms)

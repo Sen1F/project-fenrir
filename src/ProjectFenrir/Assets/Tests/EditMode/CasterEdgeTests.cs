@@ -212,6 +212,18 @@ namespace Fenrir.Tests.EditMode
             Assert.IsNull(engine.Hands.InHand(Hand.Left));
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void APourThatHasEndedDoesNotHoldBackAStep(bool letGo)
+        {
+            DuelEngine engine = Fight(Idler());
+            engine.HandPress(Hand.Right);
+            Advance(engine, GameConfig.StreamAfterSeconds + (letGo ? 0.6f : 1.62f), 0.01f);
+            if (letGo) engine.HandRelease(Hand.Right);
+            Assert.IsFalse(engine.IsStreaming);
+            Assert.IsTrue(engine.CanDodge);
+        }
+
         [Test]
         public void ASpellIsCarriedThroughOneStepOnlyAlsoWhilePouring()
         {

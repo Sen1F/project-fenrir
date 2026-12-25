@@ -763,7 +763,7 @@ namespace Fenrir.Casting
             unit.Streaming = false;
             unit.Spent     = true;
             unit.Recover   = unit.StreamRecover * _mods.RecoverScale;
-            unit.SinceLeft = 0f;
+            unit.SinceLeft = float.PositiveInfinity;   // it stops at any time: the hand rests, but may be pulled away at once
             _host.StreamChanged(unit.Hand, false, how);
             _host.HandsChanged();
         }

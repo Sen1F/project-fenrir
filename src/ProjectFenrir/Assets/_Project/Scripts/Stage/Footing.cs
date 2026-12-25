@@ -1,0 +1,145 @@
+using System;
+using UnityEngine;
+
+namespace Fenrir.Stage
+{
+    /// <summary>
+    /// Keeps a foot that bears weight where it was put down. Movements running into one another, and a
+    /// body that is shoved, would drag it over the ground; here it stays, and when the body has gone too
+    /// far from it, it is lifted and set down again.
+    /// </summary>
+    internal sealed class Footing
+    {
+        private const float LowBelow   = 0.03f, HighAbove = 0.055f;      // metres an ankle is above where it stands
+        private const float StillBelow = 0.45f, LowFor    = 0.05f;       // metres per second, or seconds: then it has come down
+        private const float StepAt     = 0.10f, StepAtOnce = 0.24f;      // metres off: the second does not wait for the other foot
+        private const float StepSeconds = 0.17f, StepLift  = 0.07f;
+        private const float LetGoSeconds = 0.10f;
+        private const float DownSeconds  = 0.35f;                         // a falling body gives up its feet over this long
+        private const float Straightest  = 0.999f;
+
+        private sealed class Leg
+        {
+            public Transform Thigh, Shin, Foot;
+            public float Rest, LowSince, Step = -1f;
+            public bool Planted;
+            public Vector3 At, From, Off, Wanted;
+        }
+
+        private readonly Leg[] _legs;
+        private readonly float _ground;
+        private float _weight = 1f;
+        private bool _known;
+
+        private Footing(Leg[] legs, float ground) => (_legs, _ground) = (legs, ground);
+
+        /// <summary>Null for a body whose legs cannot be found. The body stands at rest when this is called.</summary>
+        public static Footing For(Transform[] joints, float ground)
+        {
+            Transform Find(string name) => Array.Find(joints, j => string.Equals(j.name.Replace('_', '.'), name, StringComparison.OrdinalIgnoreCase));
+            var legs = new Leg[2];
+            for (int i = 0; i < legs.Length; i++)
+            {
+                string side = i == 0 ? ".L" : ".R";
+                legs[i] = new Leg { Thigh = Find("thigh" + side), Shin = Find("shin" + side), Foot = Find("foot" + side) };
+                if (legs[i].Thigh == null || legs[i].Shin == null || legs[i].Foot == null) return null;
+                legs[i].Rest = legs[i].Foot.position.y - ground;
+            }
+            return new Footing(legs, ground);
+        }
+
+        /// <summary>The body was put somewhere else: its feet are wherever its movement has them.</summary>
+        public void Forget()
+        {
+            _known  = false;
+            _weight = 1f;
+        }
+
+        /// <summary>Call once the body stands where this frame has it.</summary>
+        public void Advance(float seconds, bool falls)
+        {
+            _weight = falls ? Mathf.Max(0f, _weight - seconds / DownSeconds) : 1f;
+            if (_weight <= 0f) return;
+            foreach (Leg leg in _legs)
+            {
+                Vector3 wanted = leg.Foot.position;
+                if (!_known)
+                {
+                    (leg.Planted, leg.At, leg.Off, leg.Step, leg.LowSince) = (false, wanted, Vector3.zero, -1f, 0f);
+                    leg.Wanted = wanted;
+                    continue;
+                }
+                Vector3 shown = Place(leg, wanted, seconds, _legs[leg == _legs[0] ? 1 : 0].Step >= 0f);
+                leg.Wanted = wanted;
+                Reach(leg, Vector3.Lerp(wanted, shown, _weight));
+            }
+            _known = true;
+        }
+
+        private Vector3 Place(Leg leg, Vector3 wanted, float seconds, bool otherSteps)
+        {
+            float high = wanted.y - _ground - leg.Rest;
+            if (leg.Step >= 0f)
+            {
+                leg.Step += seconds / StepSeconds;
+                float t = Mathf.SmoothStep(0f, 1f, leg.Step);
+                leg.At = Vector3.Lerp(leg.From, wanted, t) + Vector3.up * (StepLift * Mathf.Sin(t * Mathf.PI));
+                if (leg.Step < 1f) return leg.At;
+                leg.Step    = -1f;
+                leg.Planted = high < HighAbove;
+                leg.At      = wanted;
+                return wanted;
+            }
+
+            if (leg.Planted)
+            {
+                Vector3 off = Flat(wanted - leg.At);
+                if (high > HighAbove)
+                {
+                    leg.Planted  = false;
+                    leg.LowSince = 0f;
+                    leg.Off      = -off;
+                }
+                else if (off.magnitude > (otherSteps ? StepAtOnce : StepAt))
+                {
+                    leg.From = leg.At;
+                    leg.Step = 0f;
+                    return leg.At;
+                }
+                else
+                {
+                    leg.At.y = wanted.y;
+                    return leg.At;
+                }
+            }
+
+            leg.Off *= Mathf.Exp(-seconds / (LetGoSeconds * 0.5f));
+            leg.At   = wanted + leg.Off;
+            float speed = seconds > 0f ? Flat(wanted - leg.Wanted).magnitude / seconds : 0f;
+            leg.LowSince = high < LowBelow ? leg.LowSince + seconds : 0f;
+            if (high < LowBelow && (speed < StillBelow || leg.LowSince > LowFor)) leg.Planted = true;
+            return leg.At;
+        }
+
+        private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+
+        // The knee keeps the way it points; the foot keeps its turn.
+        private static void Reach(Leg leg, Vector3 to)
+        {
+            Vector3 hip = leg.Thigh.position, knee = leg.Shin.position, ankle = leg.Foot.position;
+            if ((to - ankle).sqrMagnitude < 1e-8f) return;
+            Quaternion foot = leg.Foot.rotation;
+            float upper = Vector3.Distance(hip, knee), lower = Vector3.Distance(knee, ankle);
+            float far = Mathf.Clamp(Vector3.Distance(hip, to), Mathf.Abs(upper - lower) + 0.01f, (upper + lower) * Straightest);
+
+            Vector3 axis = Vector3.Cross(knee - hip, ankle - knee);
+            if (axis.sqrMagnitude < 1e-8f) axis = leg.Thigh.right;
+            axis.Normalize();
+            float now  = Vector3.Angle(hip - knee, ankle - knee);
+            float then = Mathf.Acos(Mathf.Clamp((upper * upper + lower * lower - far * far) / (2f * upper * lower), -1f, 1f)) * Mathf.Rad2Deg;
+            leg.Shin.rotation  = Quaternion.AngleAxis(now - then, axis) * leg.Shin.rotation;
+            leg.Thigh.rotation = Quaternion.FromToRotation(leg.Foot.position - hip, to - hip) * leg.Thigh.rotation;
+            leg.Foot.rotation  = foot;
+        }
+    }
+}

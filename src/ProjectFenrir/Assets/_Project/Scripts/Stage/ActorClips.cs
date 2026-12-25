@@ -68,6 +68,9 @@ namespace Fenrir.Stage
             _           => "reel_down",
         };
 
+        /// <summary>The same clip for something that comes from one side of the screen: -1 the left, 1 the right.</summary>
+        public static string From(string clip, int side) => side < 0 ? clip + "_left" : side > 0 ? clip + "_right" : clip;
+
         /// <summary>A parried blade is thrown back to the side it came from.</summary>
         public static string Aside(Blow blow) => blow switch
         {

@@ -13,7 +13,7 @@ import duelist_rig as R
 FPS = 30
 SUBSTEPS = 4
 CHANNELS = {"h": 3, "hr": 3, "c": 3, "n": 3, "look": 1, "L": 5, "R": 5, "g": 3, "b": 3, "l": 3,
-            "lw": 1, "lo": 2, "lc": 1, "e": 2, "travel": 1, "pierce": 1}
+            "lw": 1, "lo": 2, "lc": 1, "e": 2, "travel": 1, "pierce": 1, "at": 4, "lat": 4}
 LEAD = {"h": 1.7, "hr": 1.7, "c": 0.8, "n": -1.2, "l": -0.8}  # frames ahead of the blade
 ARC = ("g", "l")  # hand positions swing around the chest instead of cutting across it
 
@@ -284,7 +284,7 @@ class Cloth:
                     body[f"{name}{i + 1}"] = (r, p[c, i])
 
 
-WIND = {"force": 1.5, "rate": 0.7, "dir": (0.8, 0.6)}
+WIND = {"force": 2.0, "rate": 0.9, "dir": (0.8, 0.6)}
 
 
 def breeze(clip):

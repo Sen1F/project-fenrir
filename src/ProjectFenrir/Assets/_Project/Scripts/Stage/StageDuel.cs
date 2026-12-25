@@ -213,10 +213,6 @@ namespace Fenrir.Stage
             if (_engine.IsCaster && HandleCast(e)) return;
             switch (e.Type)
             {
-                case DuelEventType.StringStarted:
-                    if (e.Detail == (int)StringUse.Rush) _stage.EnemyRushes();
-                    break;
-
                 case DuelEventType.EnemyChanged:
                     _stage.EnemyChanges();
                     break;

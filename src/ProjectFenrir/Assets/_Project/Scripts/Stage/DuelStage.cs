@@ -10,9 +10,9 @@ namespace Fenrir.Stage
     public sealed class DuelStage : MonoBehaviour, IDuelStage
     {
         // ── Hit-stop, in seconds ──────────────────────────────────────────────
-        private const float StopGuarded = 0.045f, StopHit = 0.075f, StopParry = 0.10f, StopCut = 0.040f, StopHeavyCut = 0.085f, StopPerfect = 0.08f, StopThrown = 0.07f, StopSpell = 0.07f;
-        private const float StopCast = 0.030f, StopPour = 0.020f, StopGreat = 0.11f;
-        private const float StopWorn = 0.035f, StopBroken = 0.13f, StopFinisher = 0.15f, StopKill = 0.26f;
+        private const float StopGuarded = 0.045f, StopHit = 0.065f, StopParry = 0.066f, StopCut = 0.040f, StopHeavyCut = 0.066f, StopPerfect = 0.066f, StopThrown = 0.066f, StopSpell = 0.066f;
+        private const float StopCast = 0.030f, StopPour = 0.020f, StopGreat = 0.09f;
+        private const float StopWorn = 0.035f, StopBroken = 0.10f, StopFinisher = 0.10f, StopKill = 0.18f;
         private const float CreepInStop = 0.05f;      // the picture never freezes outright
 
         // ── The player's steps: metres off the line, degrees of lean ──────────
@@ -232,8 +232,6 @@ namespace Fenrir.Stage
             }
         }
 
-        public void EnemyRushes() => _enemy.Rush();
-
         public void EnemyChanges()
         {
             _enemy.Kindle(ChangedBurns);
@@ -276,7 +274,7 @@ namespace Fenrir.Stage
         public void EnemyStruck(Slash way, float weight, bool staggers)
         {
             Vector3 along = WayOf(way);
-            if (staggers) _enemy.React(ActorClips.For(way), _open ? ActorClips.Open : ActorClips.Guard, weight);
+            if (staggers) _enemy.Reel(way, _open ? ActorClips.Open : ActorClips.Guard, weight);
             else          _enemy.Flinch(weight);
             _enemy.Drive(weight * DrivenByHit);
             Bleed(along, 0.5f + weight);
@@ -293,7 +291,7 @@ namespace Fenrir.Stage
                 _hands.WardStruck(1f, perfect: false);
                 return;
             }
-            _enemy.React(ActorClips.GuardHit, ActorClips.Guard);
+            _enemy.Jolt(ActorClips.GuardHit, _castFrom, ActorClips.Guard);
             Vector3 at = Vector3.Lerp(_enemy.Body.BladeBase.position, _enemy.Body.BladeTip.position, 0.3f);
             _sparks.Fly(at, new Vector3(0f, 0.7f, -0.8f), SteelSpark, 0.7f + 0.6f * (1f - left), 0.8f);
             Hold(StopWorn);
@@ -313,7 +311,7 @@ namespace Fenrir.Stage
             else
             {
                 _open = true;
-                _enemy.React(ActorClips.GuardBreak, ActorClips.Open, 0.6f);
+                _enemy.Jolt(ActorClips.GuardBreak, _castFrom, ActorClips.Open, 0.6f);
                 _enemy.Drive(DrivenByBreak);
                 _eyes.Knock(new Vector3(1.4f, 0f, 0f), new Vector3(0f, 0f, 0.16f));
                 Vector3 at = _enemy.Body.Chest.position;
@@ -359,7 +357,7 @@ namespace Fenrir.Stage
 
         public void PlayerThrown()
         {
-            _enemy.React(ActorClips.GuardHit, ActorClips.Guard);
+            _enemy.Jolt(ActorClips.GuardHit, _castFrom, ActorClips.Guard);
             _hands.Throw(1f);
             _eyes.Knock(new Vector3(-3.5f, 2.5f, -3f), new Vector3(0f, 0f, -0.18f));
             _eyes.Shake(0.6f);
@@ -372,7 +370,7 @@ namespace Fenrir.Stage
         {
             Vector3 way = WayOf(slash);
             Stroke(slash, heavy);
-            _enemy.React(ActorClips.For(slash), _open ? ActorClips.Open : ActorClips.Guard, heavy ? 1f : 0.7f);
+            _enemy.Reel(slash, _open ? ActorClips.Open : ActorClips.Guard, heavy ? 1f : 0.7f);
             float weight = heavy ? 1.7f : 1f;
             _eyes.Knock(new Vector3(-way.y * 1.6f, way.x * 1.9f, -way.x * 1.7f) * weight, new Vector3(way.x * 0.03f, way.y * 0.02f, 0.07f) * weight);
             _eyes.Shake(heavy ? 0.5f : 0.22f);
@@ -430,6 +428,7 @@ namespace Fenrir.Stage
         public void Pours(Hand hand, bool on)
         {
             _sinceCast = 0f;
+            if (on) _castFrom = SideOf(hand);
             if (hand != Hand.Right) _pours[0] = on;
             if (hand != Hand.Left)  _pours[1] = on;
             _hands.Stream(hand, on, Target);
@@ -438,6 +437,7 @@ namespace Fenrir.Stage
         public void CastThrown(Hand hand, CastLook look, Slash way, float untilItLands, string spell)
         {
             _sinceCast = 0f;
+            _castFrom  = SideOf(hand);
             switch (look)
             {
                 case CastLook.Bolt:  _hands.Bolt(hand, Target, untilItLands); break;
@@ -458,7 +458,7 @@ namespace Fenrir.Stage
             if (!open)
             {
                 // On its guard: it holds, and gives a little.
-                if (staggers) _enemy.React(ActorClips.GuardHit, ActorClips.Guard);
+                if (staggers) _enemy.Jolt(ActorClips.GuardHit, _castFrom, ActorClips.Guard);
                 else          _enemy.Flinch(weight * 0.5f);
                 Vector3 at = Vector3.Lerp(_enemy.Body.BladeBase.position, _enemy.Body.Chest.position, 0.6f);
                 _sparks.Fly(at, new Vector3(along.x * 0.8f, 0.6f, -0.7f), EmberSpark, 0.5f + weight * 0.7f, 0.7f);
@@ -467,14 +467,15 @@ namespace Fenrir.Stage
                 return;
             }
 
-            if (staggers) _enemy.React(ActorClips.For(look == CastLook.Pour || look == CastLook.Bolt ? (_reels++ & 1) == 0 ? Slash.Left : Slash.Right : way), ActorClips.Open, weight);
+            if (staggers) _enemy.Reel(look == CastLook.Pour || look == CastLook.Bolt ? _castFrom < 0 ? Slash.Right : _castFrom > 0 ? Slash.Left : Slash.Up : way, ActorClips.Open, weight);
             else          _enemy.Flinch(weight);
             _enemy.Drive(great ? DrivenByGreat * 0.7f : weight * DrivenByHit);
             Bleed(along, look == CastLook.Pour ? 0.7f : 0.5f + weight * 1.3f);
             _eyes.Shake(great ? 0.8f : 0.25f * weight);
             Hold(great ? StopGreat : look == CastLook.Pour ? StopPour : StopCast);
         }
-        private int _reels;
+        private int _castFrom;      // which hand the last cast came from: -1 the left, 1 the right, 0 both
+        private static int SideOf(Hand hand) => hand == Hand.Left ? -1 : hand == Hand.Right ? 1 : 0;
 
         // ── Endings ───────────────────────────────────────────────────────────
 

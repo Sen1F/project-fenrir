@@ -30,7 +30,7 @@ namespace Fenrir.Run
     {
         // Each moment is deaf at first: keys meant for the last one are still being pressed.
         public const float LostSeconds       = 1.0f;    // the fall is seen before anything is asked
-        public const float WonSeconds        = 2.6f;
+        public const float WonSeconds        = 5.8f;    // it falls to the end, half in slow motion, before a word appears
         public const float FacingSeconds     = 0.5f;
         // A blow frozen a moment before it lands must not land the instant the pause closes.
         public const float ResumeSeconds     = 0.6f;

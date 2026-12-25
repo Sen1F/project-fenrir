@@ -34,12 +34,23 @@ namespace Fenrir.Tests.EditMode
             {
                 Held.Add((voice, cue, pan, seconds));
                 LastHeldPitch = pitch;
+                OnVoice[voice] = cue;
                 Sounding.Add(voice);
             }
             public void Release(int voice) => Sounding.Remove(voice);
             public void ReleaseAll() => Sounding.Clear();
             public void SetHeldRate(float rate) => HeldRate = rate;
             public void SetCrackle(float level) => Crackle = level;
+            public readonly Dictionary<int, SoundCue> OnVoice = new();
+            public readonly Dictionary<int, (float Level, float Pitch)> Levels = new();
+            public SoundCue Bed;
+            public bool  MusicOn, MusicHushed;
+            public float Tension;
+            public void SetHeld(int voice, float level, float pitch) => Levels[voice] = (level, pitch);
+            public void SetAmbience(SoundCue bed) => Bed = bed;
+            public void SetMusic(bool on) => MusicOn = on;
+            public void SetTension(float tension) => Tension = tension;
+            public void HushMusic(bool hushed) => MusicHushed = hushed;
             public void Silence() { Silences++; Played.Clear(); Sounding.Clear(); }
             public void Feel(HapticCue cue) => Felt.Add(cue);
 
@@ -441,6 +452,371 @@ namespace Fenrir.Tests.EditMode
             return _out.Played[0].Pan;
         }
 
+        // ── The duel on the stage ─────────────────────────────────────────────
+
+        private StageSounds _stage;
+
+        /// <summary>A fight against the enemy that has sounds of its own.</summary>
+        private void StartOnStage(float hp = 5000f, float attack = 1f)
+        {
+            EnemyDefinition revenant = Enemy(hp, attack, "SlowCombo");
+            revenant.Id = StageSounds.Creature;
+            Start(Setup(Element.Fire, revenant));
+            _stage = _feedback.Stage;
+        }
+
+        [Test]
+        public void OnlyTheRevenant_IsHeardThroughTheStage()
+        {
+            Start();
+            Assert.IsNull(_feedback.Stage);
+            Assert.IsFalse(_out.MusicOn);
+
+            StartOnStage();
+            Assert.IsNotNull(_feedback.Stage);
+            Assert.IsTrue(_out.MusicOn);
+            Assert.AreEqual(SoundCue.AmbienceRavine, _out.Bed);
+
+            _feedback.End();
+            Assert.IsNull(_feedback.Stage);
+            Assert.IsFalse(_out.MusicOn);
+            Assert.AreEqual(0, _out.Sounding.Count);
+        }
+
+        [Test]
+        public void OnTheStage_EveryBlowGathersInItsOwnWay_UntilContact()
+        {
+            var cues = new List<SoundCue>();
+            foreach (StrikeSide side in Enum.GetValues(typeof(StrikeSide)))
+            {
+                StartOnStage();
+                _feedback.Handle(new DuelEvent(DuelEventType.TelegraphStarted, 0, side, 0.55f));
+                var held = _out.Held.Last();
+                Assert.AreEqual(DuelFeedback.WindupVoice(0), held.Voice);
+                Assert.AreEqual(0.55f, held.Seconds);
+                cues.Add(held.Cue);
+            }
+            Assert.AreEqual(5, cues.Distinct().Count());
+
+            _feedback.Handle(new DuelEvent(DuelEventType.TelegraphStarted, 0, StrikeSide.Center, 0.9f, true));
+            Assert.AreEqual(SoundCue.GatherHeavy, _out.Held.Last().Cue);
+            _stage.ShardStarted(1.3f);
+            Assert.AreEqual(SoundCue.GatherThrown, _out.Held.Last().Cue);
+            _stage.Rushes(1f);
+            Assert.AreEqual(SoundCue.GatherRush, _out.Held.Last().Cue);
+        }
+
+        [Test]
+        public void OnTheStage_EveryEndOfABlow_StopsItsGather()
+        {
+            foreach (DuelEventType end in new[]
+                     {
+                         DuelEventType.StrikeDodged, DuelEventType.StrikeBlocked, DuelEventType.StrikePerfectBlocked,
+                         DuelEventType.StrikeParried, DuelEventType.StrikeReflected, DuelEventType.StrikeHitPlayer,
+                         DuelEventType.StrikeInterrupted, DuelEventType.BlowFeinted, DuelEventType.OpeningStarted,
+                         DuelEventType.EnemyDied, DuelEventType.PlayerDied, DuelEventType.Won,
+                     })
+            {
+                StartOnStage();
+                _feedback.Handle(new DuelEvent(DuelEventType.TelegraphStarted, 0, StrikeSide.Left, 0.6f));
+                Assert.IsTrue(_out.Sounding.Contains(DuelFeedback.WindupVoice(0)));
+                _feedback.Handle(new DuelEvent(end, 0));
+                Assert.IsFalse(_out.Sounding.Contains(DuelFeedback.WindupVoice(0)), end.ToString());
+            }
+        }
+
+        [Test]
+        public void OnTheStage_NoEventUsesTheCommonBlade()
+        {
+            var steel = new[] { SoundCue.Slash, SoundCue.Jab, SoundCue.Heavy, SoundCue.Counter, SoundCue.Parry, SoundCue.Deflect, SoundCue.Rend };
+            foreach (DuelEvent e in EveryEvent())
+            {
+                StartOnStage();
+                _feedback.Handle(e);
+                Assert.IsFalse(_out.Played.Any(p => steel.Contains(p.Cue)), e.Type.ToString());
+            }
+        }
+
+        [Test]
+        public void OnTheStage_TheHandsFeelWhatTheyFeelElsewhere()
+        {
+            foreach (DuelEvent e in EveryEvent())
+            {
+                List<HapticCue> usual = FeltFrom(e);
+                StartOnStage();
+                _feedback.Handle(e);
+                _feedback.Frame(1f);
+                Same(usual, _out.Felt);
+            }
+        }
+
+        [Test]
+        public void ItsGuard_IsHeardInFourSteps_AndTheMusicFallsAwayWhenItBreaks()
+        {
+            var steps = new[] { 0.9f, 0.6f, 0.4f, 0.1f }.Select(StageSounds.GuardStep).ToArray();
+            Same(new[] { SoundCue.GuardSolid, SoundCue.GuardCracked, SoundCue.GuardThin, SoundCue.GuardFailing }, steps);
+
+            StartOnStage();
+            _feedback.Handle(new DuelEvent(DuelEventType.GuardWorn, 0, amount: 0.4f, detail: (int)GuardWear.Parry));
+            Assert.IsTrue(_out.Has(SoundCue.GuardThin));
+            Assert.IsFalse(_out.MusicHushed);
+            _feedback.Handle(new DuelEvent(DuelEventType.GuardBroken, 0));
+            Assert.IsTrue(_out.Has(SoundCue.GuardBreak));
+            Assert.IsTrue(_out.MusicHushed);
+            _feedback.Handle(new DuelEvent(DuelEventType.OpeningEnded, 0));
+            Assert.IsFalse(_out.MusicHushed);
+        }
+
+        [Test]
+        public void TheMusic_ThickensLayerByLayer()
+        {
+            for (int layer = 0; layer < SoundMix.MusicLayers; layer++)
+            {
+                float last = -1f;
+                for (float tension = 0f; tension <= 1.001f; tension += 0.05f)
+                {
+                    float level = SoundMix.LayerLevel(layer, tension);
+                    Assert.GreaterOrEqual(level, last);
+                    last = level;
+                }
+                Assert.AreEqual(1f, last, 0.001f);
+                if (layer > 0) Assert.AreEqual(0f, SoundMix.LayerLevel(layer, 0f), "only the low note at rest");
+                if (layer > 0) Assert.LessOrEqual(SoundMix.LayerLevel(layer, 0.6f), SoundMix.LayerLevel(layer - 1, 0.6f));
+            }
+        }
+
+        [Test]
+        public void Marks_AreCountedAsTheyLight_AndOneLostIsHeard()
+        {
+            StartOnStage();
+            foreach (int count in new[] { 1, 2, 3, 4, 4, 3 }) _stage.Marks(count);
+            _stage.Marks(0, spent: true);
+            Same(new[] { SoundCue.MarkOne, SoundCue.MarkTwo, SoundCue.MarkThree, SoundCue.MarkFour, SoundCue.MarkLost },
+                 _out.Played.Select(p => p.Cue));
+        }
+
+        [Test]
+        public void Heat_IsHeardInBothHands_AndOnlyWhenItChanges()
+        {
+            StartOnStage();
+            Assert.AreEqual(SoundCue.FireRestCold, _out.OnVoice[HeldVoices.Rest]);
+            _stage.Heat(Heat.Flame);
+            _stage.Heat(Heat.Flame);
+            Assert.AreEqual(1, _out.Count(SoundCue.FireHeatUp));
+            _stage.Heat(Heat.White);
+            Assert.AreEqual(SoundCue.FireRestWhite, _out.OnVoice[HeldVoices.Rest]);
+            Assert.AreEqual(SoundCue.FireRestWhite, _out.OnVoice[HeldVoices.Rest + 1]);
+            _stage.WhiteEnding();
+            _stage.WhiteOut(Heat.Cold);
+            Assert.IsTrue(_out.Has(SoundCue.FireWhiteEnding) && _out.Has(SoundCue.FireWhiteOut));
+            Assert.AreEqual(SoundCue.FireRestCold, _out.OnVoice[HeldVoices.Rest]);
+        }
+
+        [Test]
+        public void APour_StartsAndEndsOnce_AndItsStepsClimb()
+        {
+            StartOnStage();
+            for (int frame = 0; frame < 5; frame++) _stage.Stream(HandSide.Right, true);
+            for (int step = 0; step < 4; step++) _stage.PourStep(HandSide.Right, step);
+            for (int frame = 0; frame < 5; frame++) _stage.Stream(HandSide.Right, false);
+
+            Assert.AreEqual(1, _out.Count(SoundCue.FireStreamStart));
+            Assert.AreEqual(1, _out.Count(SoundCue.FireStreamEnd));
+            Assert.Greater(_out.Played.First(p => p.Cue == SoundCue.FireStreamStart).Pan, 0f, "from the right hand");
+            float[] pitches = _out.Played.Where(p => p.Cue == SoundCue.FirePourStep).Select(p => p.Pitch).ToArray();
+            Assert.AreEqual(4, pitches.Distinct().Count());
+            Same(pitches.OrderBy(p => p), pitches);
+            Assert.IsFalse(_out.Sounding.Contains(HeldVoices.Pour + 1));
+        }
+
+        [Test]
+        public void AGatheredCast_RisesWithItsCharge_AndSaysOnceThatItIsFull()
+        {
+            StartOnStage();
+            _stage.Gather(HandSide.Both, 0.2f);
+            float early = _out.Levels[HeldVoices.Gather].Level;
+            _stage.Gather(HandSide.Both, 1f);
+            _stage.Gather(HandSide.Both, 1f);
+            Assert.Greater(_out.Levels[HeldVoices.Gather].Level, early);
+            Assert.AreEqual(1, _out.Count(SoundCue.ChargeFull));
+            _stage.Great(HandSide.Both);
+            Assert.IsFalse(_out.Sounding.Contains(HeldVoices.Gather));
+        }
+
+        [Test]
+        public void Drawing_ClimbsFourSteps_AndIsHeardToBreak()
+        {
+            StartOnStage();
+            _stage.DrawStarted();
+            for (int step = 0; step < 6; step++) _stage.DrawStep();
+            float[] pitches = _out.Played.Where(p => p.Cue == SoundCue.DrawStep).Select(p => p.Pitch).ToArray();
+            Assert.AreEqual(4, pitches.Distinct().Count());
+            _stage.DrawEnded(broken: true);
+            _stage.DrawEnded(broken: true);
+            Assert.AreEqual(1, _out.Count(SoundCue.DrawBroken));
+
+            _stage.DrawStarted();
+            _stage.DrawEnded(broken: false);
+            Assert.AreEqual(1, _out.Count(SoundCue.DrawBroken), "let go, not broken off");
+            Assert.IsFalse(_out.Sounding.Contains(HeldVoices.Draw));
+        }
+
+        [Test]
+        public void TheWeapon_TakesOneHand_ThinsAndGivesItBack()
+        {
+            StartOnStage();
+            _stage.Conjure(HandSide.Right, true);
+            Assert.IsTrue(_out.Sounding.Contains(HeldVoices.Weapon));
+            Assert.IsFalse(_out.Sounding.Contains(HeldVoices.Rest + 1), "the hand that holds it");
+            Assert.IsTrue(_out.Sounding.Contains(HeldVoices.Rest), "the other still casts");
+            _stage.WeaponLeft(1f);
+            float whole = _out.Levels[HeldVoices.Weapon].Level;
+            _stage.WeaponLeft(0.2f);
+            Assert.Less(_out.Levels[HeldVoices.Weapon].Level, whole);
+
+            _stage.Shatter();
+            _stage.Conjure(HandSide.Right, false);
+            Assert.IsTrue(_out.Has(SoundCue.FireShatter));
+            Assert.IsFalse(_out.Has(SoundCue.FireLetGo), "there was nothing left to let go");
+            Assert.IsFalse(_out.Sounding.Contains(HeldVoices.Weapon));
+            Assert.IsTrue(_out.Sounding.Contains(HeldVoices.Rest + 1));
+        }
+
+        [Test]
+        public void EnergyRunningLow_IsToldOnce_AndAnEmptyCastIsHeard()
+        {
+            StartOnStage();
+            foreach (float share in new[] { 1f, 0.3f, 0.2f, 0.1f, 0.3f, 0.2f }) _stage.Energy(share);
+            Assert.AreEqual(1, _out.Count(SoundCue.EnergyLow));
+            _stage.Energy(0.6f);
+            _stage.Energy(0.1f);
+            Assert.AreEqual(2, _out.Count(SoundCue.EnergyLow));
+
+            _feedback.SpellDenied();
+            Assert.IsTrue(_out.Has(SoundCue.FireFizzle) && _out.Has(SoundCue.EnergyEmpty));
+        }
+
+        [Test]
+        public void ItsSteps_TellHowNearItIs()
+        {
+            StartOnStage();
+            _stage.EnemyStep(0f);
+            Same(new[] { SoundCue.RevenantStepFar }, _out.Played.Select(p => p.Cue));
+            _out.Played.Clear();
+            _stage.EnemyStep(1f);
+            Same(new[] { SoundCue.RevenantStep }, _out.Played.Select(p => p.Cue));
+        }
+
+        [Test]
+        public void NearDeath_TheHeartIsHeard_AndTheMusicTightens()
+        {
+            StartOnStage();
+            _stage.Health(0.5f);
+            Assert.IsFalse(_out.Sounding.Contains(HeldVoices.Heart));
+            _stage.Health(0.2f);
+            Assert.IsTrue(_out.Sounding.Contains(HeldVoices.Heart));
+            _stage.Health(0.6f);
+            Assert.IsFalse(_out.Sounding.Contains(HeldVoices.Heart));
+        }
+
+        [Test]
+        public void BothEndings_StopTheMusic_AndHaveTheirOwn()
+        {
+            StartOnStage();
+            _feedback.Handle(new DuelEvent(DuelEventType.EnemyDied, 0));
+            Assert.IsFalse(_out.MusicOn);
+            Assert.IsTrue(_out.Has(SoundCue.RevenantDeath) && _out.Has(SoundCue.VictoryEnding));
+            Assert.AreEqual(0, _out.Sounding.Count);
+
+            StartOnStage();
+            _feedback.Handle(new DuelEvent(DuelEventType.PlayerDied, 0));
+            _feedback.Handle(new DuelEvent(DuelEventType.PlayerDodged));
+            Same(new[] { SoundCue.PlayerDeath, SoundCue.DefeatEnding }, _out.Played.Select(p => p.Cue));
+        }
+
+        // ── The mix ───────────────────────────────────────────────────────────
+
+        [Test]
+        public void EveryElementHasACueForEveryCast()
+        {
+            foreach (Element element in Enum.GetValues(typeof(Element)))
+                foreach (CastSound cast in Enum.GetValues(typeof(CastSound)))
+                    Assert.AreNotEqual(SoundCue.None, CastSounds.Of(element, cast));
+        }
+
+        [Test]
+        public void EverythingButTheAnswers_GivesWayToABlow()
+        {
+            Assert.AreEqual(SoundGroup.Warning, SoundMix.GroupOf(SoundCue.GatherLow));
+            Assert.AreEqual(SoundGroup.Cast,    SoundMix.GroupOf(SoundCue.FireStream));
+            Assert.AreEqual(SoundGroup.Cast,    SoundMix.GroupOf(SoundCue.FireGather));
+            Assert.AreEqual(SoundGroup.Answer,  SoundMix.GroupOf(SoundCue.FireDeflect));
+            Assert.AreEqual(SoundGroup.Music,   SoundMix.GroupOf(SoundCue.MusicEdge));
+            foreach (SoundGroup group in Enum.GetValues(typeof(SoundGroup)))
+                Assert.AreEqual(group == SoundGroup.Warning || group == SoundGroup.Answer, SoundMix.UnderWarning(group) >= 1f, group.ToString());
+        }
+
+        [Test]
+        public void AGroupThatIsFull_GivesUpItsOwnOldest()
+        {
+            const int voices = 16;
+            var pool = new VoicePool(voices);
+            var busy = new bool[voices];
+            int parry = pool.Take(SoundGroup.Answer, 0f, i => busy[i]);
+            busy[parry] = true;
+
+            int first = -1;
+            for (int spark = 0; spark < 30; spark++)
+            {
+                int taken = pool.Take(SoundGroup.Cast, 1f + spark, i => busy[i]);
+                Assert.AreNotEqual(parry, taken);
+                if (spark == 0) first = taken;
+                if (spark == SoundMix.VoicesOf(SoundGroup.Cast)) Assert.AreEqual(first, taken);
+                busy[taken] = true;
+            }
+            Assert.AreEqual(1 + SoundMix.VoicesOf(SoundGroup.Cast), busy.Count(b => b));
+        }
+
+        [Test]
+        public void TheWholeMix_NeverClips_AndAQuietOneIsUntouched()
+        {
+            const int block = 1024;
+            float gain = 1f;
+            float[] Tone(float size) => Enumerable.Range(0, block).Select(i => size * (float)Math.Sin(i * 0.05)).ToArray();
+
+            float[] quiet = Tone(0.5f), same = Tone(0.5f);
+            SoundLimit.Process(quiet, 2, 48000f, ref gain);
+            Assert.IsTrue(quiet.SequenceEqual(same));
+
+            float[] loud = Tone(2.3f);
+            SoundLimit.Process(loud, 2, 48000f, ref gain);
+            Assert.LessOrEqual(loud.Max(Math.Abs), SoundLimit.Ceiling);
+            Assert.Greater(loud.Max(Math.Abs), 0.8f, "still loud");
+            Assert.Less(gain, 1f);
+
+            for (int i = 0; i < 60; i++) SoundLimit.Process(Tone(0.5f), 2, 48000f, ref gain);
+            Assert.AreEqual(1f, gain, 0.001f, "and it comes back");
+        }
+
+        [Test]
+        public void NoTakeIsHeardTwiceRunning_AndAllAreHeard()
+        {
+            foreach (int takes in new[] { 1, 2, 3, 4 })
+            {
+                var random = new System.Random(3);
+                var heard = new HashSet<int>();
+                int last = -1;
+                for (int i = 0; i < 200; i++)
+                {
+                    int take = SoundTakes.Next(takes, last, (float)random.NextDouble());
+                    Assert.IsTrue(take >= 0 && take < takes);
+                    if (takes > 1) Assert.AreNotEqual(last, take);
+                    heard.Add(last = take);
+                }
+                Assert.AreEqual(takes, heard.Count);
+            }
+        }
+
         // ── Timing and settings ───────────────────────────────────────────────
 
         [Test]
@@ -476,6 +852,24 @@ namespace Fenrir.Tests.EditMode
             {
                 FeedbackSettings.SoundOn = soundOn;
                 FeedbackSettings.HapticsOn = hapticsOn;
+            }
+        }
+
+        [Test]
+        public void MusicAndEffects_KeepTheirOwnVolumes()
+        {
+            float music = FeedbackSettings.MusicVolume, effects = FeedbackSettings.EffectsVolume;
+            try
+            {
+                FeedbackSettings.MusicVolume = 0.35f;
+                FeedbackSettings.EffectsVolume = 2f;
+                Assert.AreEqual(0.35f, FeedbackSettings.MusicVolume, 0.001f);
+                Assert.AreEqual(1f, FeedbackSettings.EffectsVolume, "never above full");
+            }
+            finally
+            {
+                FeedbackSettings.MusicVolume = music;
+                FeedbackSettings.EffectsVolume = effects;
             }
         }
     }

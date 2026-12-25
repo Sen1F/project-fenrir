@@ -47,6 +47,11 @@ namespace Fenrir.Stage
             var fight = root.gameObject.AddComponent<StageFight>();
             fight._view   = view;
             fight._screen = screen;
+            if (ServiceLocator.TryGet(out SoundPlayer sound))
+            {
+                DuelActor enemy = view.Duel.Enemy;
+                enemy.Walked = (clip, from, to) => sound.Stage.Walks(clip, from, to, 1f - enemy.Distance / StageDuel.StalkMetres);
+            }
             return fight;
         }
 

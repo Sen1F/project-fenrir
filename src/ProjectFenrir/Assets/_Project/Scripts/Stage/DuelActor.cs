@@ -5,13 +5,15 @@ namespace Fenrir.Stage
 {
     /// <summary>
     /// The enemy on the stage: picks the clip, keeps its blows on the rules' beat, carries one movement
-    /// into the next, keeps it turned towards the player and makes the blade glow as a blow draws near. Uses the creature's model when there is one
-    /// and the stand-in until then.
+    /// into the next, keeps it turned towards the player and makes the blade, and only the blade, glow as a
+    /// blow draws near. Uses the creature's model when there is one and the stand-in until then.
     /// </summary>
     public sealed class DuelActor : MonoBehaviour
     {
         // How long one movement goes on inside the next. A blow takes what its tell can spare.
         private const float BlowBlendShare = 0.45f, BlowBlendLeast = 0.16f, BlowBlendMost = 0.36f;
+        private const float BlowJoinShare = 0.65f;    // of the tell: by then the old movement is gone, however far off it was
+        private const float LongestJoin   = 0.55f;
         private const float ReactBlend    = 0.11f;
         private const float StanceBlend   = 0.38f;
         private const float OpenBlend     = 0.28f;
@@ -131,7 +133,7 @@ namespace Fenrir.Stage
             var actor = root.AddComponent<DuelActor>();
             actor._home = at;
             actor._body = (IActorBody)ModelBody.TryCreate(creature, root.transform, materials) ?? new StandInBody(root.transform, materials);
-            actor._blend = new PoseBlend(actor._body.Joints);
+            actor._blend = new PoseBlend(actor._body.Joints, actor._body.BladeTip);
             actor._steps = StepsOfClip.Of(actor._body, ActorClips.Approach, root.transform);
             foreach (Material m in actor._body.Skin.All) m.SetFloat(StageMaterials.Id.ShadowGround, at.y);
             actor.Advance(0f);
@@ -160,7 +162,7 @@ namespace Fenrir.Stage
                 m.SetFloat(StageMaterials.Id.Burn, 0f);
                 m.SetFloat(StageMaterials.Id.ShadowAlpha, ShadowAlpha);
             }
-            _blend = new PoseBlend(_body.Joints);
+            _blend = new PoseBlend(_body.Joints, _body.BladeTip);
             Play(_stance, 0f);
             Advance(0f);
         }
@@ -260,13 +262,13 @@ namespace Fenrir.Stage
             _stance      = ActorClips.Guard;
             _heatMost    = canBeGuarded ? 1f : HeavyHeat;
             _blowBlend   = Mathf.Clamp(untilContact * BlowBlendShare, BlowBlendLeast, BlowBlendMost);
-            _body.Skin.Metal.SetColor(StageMaterials.Id.HeatColor, canBeGuarded ? BlowHeat : HeavyHeatColour);
+            _body.Skin.Blade.SetColor(StageMaterials.Id.HeatColor, canBeGuarded ? BlowHeat : HeavyHeatColour);
             _held        = null;
             bool walked  = _walking;
             StopWalking();
             _closeFrom   = _back;
             if (walked && _pacing.Hold > 0f) Play(_stance, StanceBlend, 0f, ground: true);
-            if (_pacing.Hold <= 0f) Play(clip, _blowBlend, _pacing.Start, ground: walked);
+            if (_pacing.Hold <= 0f) Play(clip, _blowBlend, _pacing.Start, ground: walked, most: _blowUntil * BlowJoinShare);
             else _held = clip;
         }
         private string _held;
@@ -318,11 +320,11 @@ namespace Fenrir.Stage
         }
 
         /// <param name="ground">The ground is counted from another spot from here on.</param>
-        private void Play(string clip, float blend, float from = 0f, bool ground = false)
+        private void Play(string clip, float blend, float from = 0f, bool ground = false, float most = LongestJoin)
         {
             _clip = clip;
             _time = from;
-            if (blend > 0f) _blend.Change(ahead => _body.Pose(clip, from + ahead), blend, ground ? _steps.Joint : -1);
+            if (blend > 0f) _blend.Change(ahead => _body.Pose(clip, from + ahead), blend, most, ground ? _steps.Joint : -1);
         }
 
         // ── Time ──────────────────────────────────────────────────────────────
@@ -355,7 +357,7 @@ namespace Fenrir.Stage
                 if (_blowElapsed < _pacing.Hold) { AdvanceClip(seconds); return; }
                 string clip = _held;
                 _held = null;
-                Play(clip, _blowBlend, _pacing.Start);
+                Play(clip, _blowBlend, _pacing.Start, most: (_blowUntil - _blowElapsed) * BlowJoinShare);
             }
 
             float contact = _body.Timing(_clip).Contact, length = _body.Timing(_clip).Length;
@@ -394,7 +396,7 @@ namespace Fenrir.Stage
             float target = near ? _heatMost * Mathf.Clamp01(1f - (_blowUntil - _blowElapsed) / HeatSeconds) : 0f;
             _heat = target > _heat ? target : Mathf.Max(target, _heat - HeatCooling * seconds);
             _hurt = Mathf.Max(0f, _hurt - seconds / HurtSeconds);
-            _body.Skin.Metal.SetFloat(StageMaterials.Id.Heat, _heat);
+            _body.Skin.Blade.SetFloat(StageMaterials.Id.Heat, _heat);
             _body.Skin.Body.SetFloat(StageMaterials.Id.Hurt, _hurt);
             _body.Skin.Cloth.SetFloat(StageMaterials.Id.Hurt, _hurt);
 

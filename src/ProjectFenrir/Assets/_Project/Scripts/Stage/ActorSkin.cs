@@ -2,12 +2,12 @@ using UnityEngine;
 
 namespace Fenrir.Stage
 {
-    /// <summary>The four materials a creature is made of, by the names its model uses for them.</summary>
+    /// <summary>What a creature is made of, by the names its model uses, and its weapon, which alone heats up.</summary>
     public sealed class ActorSkin
     {
-        public Material Body, Cloth, Metal, Ember;
+        public Material Body, Cloth, Metal, Ember, Blade;
 
-        public Material[] All => new[] { Body, Cloth, Metal, Ember };
+        public Material[] All => new[] { Body, Cloth, Metal, Ember, Blade };
 
         /// <summary>The material for a name found on a model; anything unknown is taken for armour.</summary>
         public Material Named(string name)
@@ -36,12 +36,15 @@ namespace Fenrir.Stage
             metal.SetFloat(StageMaterials.Id.Edge, 1f);
             metal.SetFloat(StageMaterials.Id.Ember, 0.25f);
 
+            Material blade = materials.Make("StageActor");
+            blade.CopyPropertiesFromMaterial(metal);
+
             Material ember = materials.Make("StageActor");
             Set(ember, new Color(0.10f, 0.05f, 0.03f), scale: 3f, bump: 0.2f, gloss: 0f, rim: 0.4f);
             ember.SetFloat(StageMaterials.Id.Glow, 1f);
             ember.SetFloat(StageMaterials.Id.Fogged, 0.3f);
 
-            return new ActorSkin { Body = plate, Cloth = cloth, Metal = metal, Ember = ember };
+            return new ActorSkin { Body = plate, Cloth = cloth, Metal = metal, Ember = ember, Blade = blade };
         }
 
         /// <summary>The player's own gauntlets, sleeve and blade: colder, so they never read as the enemy's.</summary>
@@ -62,7 +65,7 @@ namespace Fenrir.Stage
             Set(ember, accent * 0.2f, scale: 3f, bump: 0.2f, gloss: 0f, rim: 0.4f);
             ember.SetFloat(StageMaterials.Id.Glow, 0.6f);
 
-            var skin = new ActorSkin { Body = plate, Cloth = cloth, Metal = metal, Ember = ember };
+            var skin = new ActorSkin { Body = plate, Cloth = cloth, Metal = metal, Ember = ember, Blade = metal };
             foreach (Material m in skin.All)
             {
                 m.SetFloat(StageMaterials.Id.Fogged, 0f);

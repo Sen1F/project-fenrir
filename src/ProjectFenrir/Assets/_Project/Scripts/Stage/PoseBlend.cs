@@ -13,9 +13,13 @@ namespace Fenrir.Stage
         private const float Settled    = 6f;      // the offset is under two hundredths after this many of its own time constants
         private const float FastestTurn = 14f;    // radians per second, as carried over
         private const float FastestMove = 3.5f;   // metres per second
+        // Metres per second at which the tip of the sword may be brought across to a new movement. A swing is
+        // two to three times as fast, so a guard thrown up never looks quicker than a blow.
+        private const float FastestJoin = 18f;
         private const float LeastFrame  = 1e-4f;  // seconds: shorter says nothing about speed
 
         private readonly Transform[] _joints;
+        private readonly Transform _tip;
         private readonly Quaternion[] _turn;
         private readonly Vector3[] _move, _turnSpeed, _moveSpeed;
         private readonly Vector3[] _turnOff, _turnOffSpeed, _moveOff, _moveOffSpeed;
@@ -24,9 +28,11 @@ namespace Fenrir.Stage
         private float _rate, _time;
         private bool _known, _blending;
 
-        public PoseBlend(Transform[] joints)
+        /// <param name="tip">The part that travels furthest: how far it is off decides how long a change takes.</param>
+        public PoseBlend(Transform[] joints, Transform tip)
         {
             _joints = joints;
+            _tip    = tip;
             int n = joints.Length;
             (_turn, _nextTurn) = (new Quaternion[n], new Quaternion[n]);
             (_move, _turnSpeed, _moveSpeed, _nextMove) = (new Vector3[n], new Vector3[n], new Vector3[n], new Vector3[n]);
@@ -35,10 +41,11 @@ namespace Fenrir.Stage
 
         /// <summary>The body will take up another movement.</summary>
         /// <param name="pose">Puts the joints where the new movement has them, this many seconds after its start.</param>
-        /// <param name="seconds">How long the old one takes to die away.</param>
+        /// <param name="seconds">How long the old one takes to die away, at the least.</param>
+        /// <param name="most">And at the most, however far the two are apart.</param>
         /// <param name="ground">The joint that carries the body over the ground, when the new movement counts that
         /// ground from another spot; -1 when it does not. Its place is taken up at once.</param>
-        public void Change(System.Action<float> pose, float seconds, int ground = -1)
+        public void Change(System.Action<float> pose, float seconds, float most, int ground = -1)
         {
             if (!_known) return;
             const float ahead = 1f / 60f;
@@ -49,6 +56,7 @@ namespace Fenrir.Stage
                 _nextMove[i] = _joints[i].localPosition;
             }
             pose(0f);
+            Vector3 joined = _tip.position;
             for (int i = 0; i < _joints.Length; i++)
             {
                 Quaternion turn = _joints[i].localRotation;
@@ -61,7 +69,9 @@ namespace Fenrir.Stage
                 _joints[i].localRotation = _turn[i];
                 _joints[i].localPosition = i != ground ? _move[i] : move;
             }
-            _rate     = Settled / Mathf.Max(seconds, ahead);
+            // An offset that dies away like this is at its fastest at distance × rate / e.
+            float needed = Vector3.Distance(joined, _tip.position) * Settled / (FastestJoin * (float)System.Math.E);
+            _rate     = Settled / Mathf.Max(Mathf.Clamp(needed, seconds, Mathf.Max(seconds, most)), ahead);
             _time     = 0f;
             _blending = true;
         }

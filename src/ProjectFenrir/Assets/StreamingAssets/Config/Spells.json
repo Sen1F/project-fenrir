@@ -1,6 +1,6 @@
 {
   "Spells": [
-    { "Id": "fire_surge", "Name": "Fire Surge", "Element": "Fire", "UnlockLevel": 1, "Cost": 50,
+    { "Id": "fire_surge", "Delivery": "Pour", "PerMark": 1.25, "Name": "Fire Surge", "Element": "Fire", "UnlockLevel": 1, "Cost": 50,
       "Effects": [ { "Type": "Interrupt" }, { "Type": "Damage", "Amount": 2.5 } ] },
     { "Id": "kindle", "Name": "Kindle", "Element": "Fire", "UnlockLevel": 3, "Cost": 30,
       "Effects": [ { "Type": "Empower", "Amount": 0.5, "Hits": 3 } ] },
@@ -28,7 +28,7 @@
     { "Id": "stillness", "Name": "Stillness", "Element": "Air", "UnlockLevel": 5, "Cost": 50,
       "Effects": [ { "Type": "Interrupt", "AffectsBoss": true } ] },
 
-    { "Id": "fire_surge_inferno", "Name": "Fire Surge", "Element": "Fire", "Form": "inferno", "UnlockLevel": 1, "Cost": 50,
+    { "Id": "fire_surge_inferno", "Delivery": "Pour", "PerMark": 1.25, "Name": "Fire Surge", "Element": "Fire", "Form": "inferno", "UnlockLevel": 1, "Cost": 50,
       "Effects": [ { "Type": "Damage", "Amount": 3.5 } ] },
     { "Id": "kindle_phoenix_flame", "Name": "Kindle", "Element": "Fire", "Form": "phoenix_flame", "UnlockLevel": 3, "Cost": 10, "HealthCost": 0.15,
       "Effects": [ { "Type": "Empower", "Amount": 0.5, "Hits": 4 } ] },

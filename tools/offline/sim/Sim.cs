@@ -122,6 +122,12 @@ public static partial class Sim
             return 0;
         }
 
+        if (mode == "caster")
+        {
+            Caster(roster, spells, config, Arg(0, RunPath.RevenantId), int.Parse(Arg(1, "300"), Inv), int.Parse(Arg(2, "4"), Inv));
+            return 0;
+        }
+
         if (mode == "flow")
         {
             Flow(roster, spells, int.Parse(Arg(0, "200"), Inv), double.Parse(Arg(1, "0.2"), Inv));

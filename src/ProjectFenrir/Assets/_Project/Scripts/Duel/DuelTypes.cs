@@ -28,6 +28,12 @@ namespace Fenrir.Duel
     /// <summary>What wore an enemy's guard down.</summary>
     public enum GuardWear { Parry, PerfectGuard, Evade, Press, Heavy, Trade }
 
+    /// <summary>
+    /// Where an enemy with strings is in its round: it stalks at a distance, closes in with its first
+    /// blow, stays in reach for the string and what follows, and draws off again.
+    /// </summary>
+    public enum EnemyMovement { InReach, Stalking, Closing, DrawingOff }
+
     /// <summary>What an enemy is in this encounter; sets the rank modifier of its rating.</summary>
     public enum EnemyRank { Minion, Standard, Boss }
 
@@ -86,6 +92,29 @@ namespace Fenrir.Duel
         AttackParried,      // Enemy, Detail = (int)PlayerAttack, Count = (int)SlashDirection: it knocked the player's blade away and strikes back
         Finisher,           // Enemy, Amount = damage dealt, Detail = (int)SlashDirection, or -1 for a heavy: it is thrown back and the opening ends
         KillingBlow,        // Enemy, Detail = (int)SlashDirection or -1, Flag = it was the last enemy; raised before EnemyDied
+
+        // The caster (SPELLCASTING.md). In these events Side names the hand: Left, Right, or Center
+        // for both together. A cast that lands raises CastLanded and then the hit events above: a
+        // bolt is a jab, a sweep or a cut a slash, a great cast a heavy.
+        HandsChanged,       // a hand changed what it does or holds; read DuelEngine.Hands
+        CastGathering,      // Side = hand: it began to draw the element in; the shape is not yet known
+        CastReleased,       // Side = hand, Enemy = target, Detail = (int)CastShape, Count = (int)CastWay, Amount = seconds until it lands, Flag = a cut with the conjured weapon
+        CastLanded,         // Side = hand, Enemy, Detail = (int)CastShape, Count = (int)CastWay, Flag = a cut: the instant it counts
+        CastEnded,          // Side = hand, Detail = (int)CastShape, Count = (int)CastEnd: it will not land
+        StreamStarted,      // Side = hand, Enemy, Amount = seconds until it first lands
+        StreamEnded,        // Side = hand, Count = (int)CastEnd, or -1 when simply let go
+        SpellChosen,        // Side = hand, Detail = what it now holds (Caster.ChoiceElement, a spell, Caster.ChoiceWard)
+        WeaponConjured,     // Side = hand
+        WeaponDropped,      // Side = hand, Flag = shattered by its own finisher
+        ChannelStarted,
+        ChannelStep,        // Amount = energy drawn in this step
+        ChannelEnded,       // Amount = energy drawn in all, Flag = ended by a blow
+        StatusChanged,      // Enemy (-1 = the player), Detail = (int)StatusKind, Count = stacks now (0 = gone), Amount = seconds it lasts
+        StatusHurt,         // Enemy, Detail = (int)StatusKind, Amount = damage dealt
+        StatusSpent,        // Enemy, Detail = (int)StatusKind, Count = stacks spent, Amount = damage dealt; Flag = Amount is health restored instead
+        RangeChanged,       // Enemy, Detail = (int)EnemyMovement it begins, Amount = seconds the movement takes; DuelEnemy.Distance says how far it is at every moment
+        SpellLanded,         // Enemy, Detail = slot: a spell's effects on its target apply at this instant
+        WeaponFading,        // Side = hand, Amount = share of its uses left, Count = uses left: the weapon is about to dissipate
     }
 
     public readonly struct DuelEvent
@@ -141,6 +170,22 @@ namespace Fenrir.Duel
         public readonly List<SpellDefinition> Spells = new();
         public SpellDefinition Ultimate;
 
+        /// <summary>
+        /// What the player's element casts with (CastingBook.KitFor). With a kit the player is a
+        /// caster and every attack has a gather, a flight and a landing. Without one the attacks
+        /// land at once, as they did before casting; the older tests and the 2D slice still use that.
+        /// </summary>
+        public Fenrir.Casting.ElementKit Kit;
+        /// <summary>What the player's form and traits change about casting; null changes nothing.</summary>
+        public Fenrir.Casting.CastModifiers CastModifiers;
+        /// <summary>The energy a caster begins with. Null = full.</summary>
+        public float? CasterEnergy;
+        /// <summary>
+        /// The share of its guard the enemy begins with. Below 1 for a player who was defeated without
+        /// ever breaking it, until the first break.
+        /// </summary>
+        public float EnemyGuardStart = 1f;
+
         /// <summary>Deaths to each enemy id earlier in this run; drives pattern-failure classification.</summary>
         public readonly Dictionary<string, int> PriorDeathsByEnemyId = new();
         public int Seed;
@@ -177,6 +222,8 @@ namespace Fenrir.Duel
         /// <summary>What is left of its guard. Parries, clean evasions and pressure wear it; at nothing it breaks.</summary>
         public float      Guard           { get; internal set; } = GameConfig.EnemyGuardMax;
         public float      GuardFraction   => Guard / GameConfig.EnemyGuardMax;
+        /// <summary>As far as the guard comes back when left alone. Lower than full only until its first break.</summary>
+        public float      GuardCeiling    { get; internal set; } = GameConfig.EnemyGuardMax;
         /// <summary>Its guard is broken: the long opening is under way.</summary>
         public bool       Broken          { get; internal set; }
         /// <summary>
@@ -228,6 +275,17 @@ namespace Fenrir.Duel
         internal float WindupScale = 1f;
         internal int   MaxChain = int.MaxValue;
         internal bool  DelayedStrikes;
+
+        /// <summary>
+        /// It has closed in. An enemy with strings stalks at a distance between them and closes in
+        /// with the first blow; casts fly longer to a distant enemy. Others are always near.
+        /// </summary>
+        public bool  Near         => Distance <= GameConfig.NearDistance;
+        /// <summary>0 in reach, 1 at the distance it stalks at, and everything between while it moves.</summary>
+        public float Distance     { get; internal set; }
+        public EnemyMovement Movement { get; internal set; } = EnemyMovement.InReach;
+        /// <summary>The lasting states the player's casts have left on it.</summary>
+        public Fenrir.Casting.StatusBoard Statuses { get; } = new();
 
         public bool  IsDead       => State == EnemyState.Dead;
         public bool  IsOpen       => State == EnemyState.Recover || State == EnemyState.Staggered

@@ -119,6 +119,9 @@ namespace Fenrir.Duel
                 return opening && engine.Front.IsOpen && engine.CanAct ? GameConfig.LessonOpeningTimeScale : 1f;
             }
 
+            // A fake has no answer to wait for; the blow behind it will be held.
+            if (striker.CurrentStrike.Feint) return GameConfig.LessonWindupTimeScale;
+
             // An answer already under way has to be let through.
             if (engine.IsDodging || engine.IsBlocking) return 1f;
 

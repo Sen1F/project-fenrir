@@ -93,6 +93,58 @@ namespace Fenrir.Config
         /// <summary>The start of an attack's recovery that neither an evasion nor the guard can cut short.</summary>
         public const float AttackCommitSeconds    = 0.15f;
 
+        // ── Casting (SPELLCASTING.md); an element's own numbers are in Casting.json ──
+        /// <summary>A press on a hand held this long is a hold, not a tap: a stream, or with both hands the great cast. No flick is read after it.</summary>
+        public const float StreamAfterSeconds     = 0.22f;
+        /// <summary>A stream will not start on less energy than this.</summary>
+        public const float StreamMinEnergy        = 10f;
+        /// <summary>The hand is useless this long after a cast that found no energy.</summary>
+        public const float CastFizzleRecoverSeconds = 0.3f;
+        /// <summary>Each landing of a stream on a standing guard brings the enemy's next string this much nearer.</summary>
+        public const float StreamProvokeSeconds   = 0.08f;
+        /// <summary>A stream's landing is this share of a slash, before the kit's own factor.</summary>
+        public const float StreamDamageFraction   = 0.3f;
+        /// <summary>A paid cast that meets a standing guard does this share of its damage and spends no marks.</summary>
+        public const float PaidCastGuardedFraction = 0.3f;
+        /// <summary>A pour let go this close to the end of an opening throws a burst worth a share of what was poured.</summary>
+        public const float PourBurstWindowSeconds = 0.4f;
+        public const float PourBurstFraction      = 0.5f;
+        /// <summary>Cuts a conjured weapon lasts unless its data says otherwise, and how many before the end the caster is warned.</summary>
+        public const int   WeaponUses             = 10;
+        public const int   WeaponWarnUses         = 2;
+        /// <summary>Seconds an enemy takes to close the distance when it comes in with a string.</summary>
+        public const float CloseInSeconds         = 0.4f;
+        /// <summary>A pointer that moves this share of the screen's height while pressed has flicked.</summary>
+        public const float FlickScreenFraction    = 0.035f;
+        /// <summary>
+        /// Drawing energy in (channelling): a step every half second, each larger than the last up
+        /// to the largest. What was drawn is kept.
+        /// </summary>
+        public const float ChannelStartSeconds    = 0f;
+        public const float ChannelStepSeconds     = 0.5f;
+        public const float ChannelStepEnergy      = 5f;
+        /// <summary>A hand's gathered spell, held ready and not let go, fades after this long. Nothing was paid.</summary>
+        public const float HeldSpellFadeSeconds   = 1.5f;
+        /// <summary>Marks an enemy can carry, and how many a clean hit on the player puts out.</summary>
+        public const int   MarksLostOnHit         = 1;
+        /// <summary>An enemy that sees the player channel begins its answer within this long.</summary>
+        public const float ChannelNoticeSeconds   = 0.5f;
+        /// <summary>A spell cast by both hands together: its numbers are multiplied by this, and it is paid for twice.</summary>
+        public const float TogetherSpellFactor    = 1.5f;
+        /// <summary>
+        /// The hidden traits' two energy signals, now that energy only comes back by channelling: a
+        /// paid cast made with at least the high share still held, and one that leaves no more than
+        /// the low share.
+        /// </summary>
+        public const float CasterHighEnergyFraction = 0.7f;
+        public const float CasterLowEnergyFraction  = 0.15f;
+        /// <summary>An enemy with strings stalks at a distance for no longer than this before it comes.</summary>
+        public const float StalkMaxSeconds        = 3f;
+        /// <summary>At or below this distance (0 in reach, 1 stalking) an enemy counts as near: cuts reach it and casts fly their short flight.</summary>
+        public const float NearDistance           = 0.5f;
+        /// <summary>How long an enemy takes to draw off to its stalking distance after an exchange.</summary>
+        public const float DrawOffSeconds         = 0.6f;
+
         // ── Duel: the enemy's guard (COMBAT_MODEL.md §4) ─────────────────────
         public const float EnemyGuardMax          = 100f;
         public const float GuardWearParry         = 25f;
@@ -125,6 +177,8 @@ namespace Fenrir.Config
         // ── Duel: strings of blows (COMBAT_MODEL.md §3) ──────────────────────
         /// <summary>No blow gives less than this to react, whatever the rating; fakes are exempt.</summary>
         public const float MinTellSeconds         = 0.35f;
+        /// <summary>A blow that starts while the player reels lands no sooner than this after they are free, so it can be answered.</summary>
+        public const float FreeBeforeBlowSeconds  = 0.1f;
         /// <summary>Pause between the strings of an enemy that fights with strings, at wind-up scale 1.</summary>
         public const float StringGapSeconds       = 0.6f;
         /// <summary>How long an enemy is off balance when its string's last blow missed or was knocked aside.</summary>

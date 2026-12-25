@@ -13,6 +13,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
   a 1-10 difficulty rating and a simulator
 - Fire as a two-handed caster: marks, pouring, drawing energy, heat, a conjured weapon with a
   limit, and keyboard and mouse controls
+- An enemy that learns: strings with two endings, a change at half health, and answers to a punish
+  it has seen twice; the rules of a caster's first-fight lesson
+- On `feature/stage-3d`, not yet merged: the Char Ravine in 3D, the Ash Revenant model, the Fire
+  duel on stage with bare hands and its sounds, and a scripted player
 - Screens built in code, first-fight lesson, pause, settings, generated art and sound, iOS haptics
 - Offline compile and test scripts, and one command that verifies the project in Unity
 
@@ -20,7 +24,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 - Scope: from a semi-open-world 3D action RPG to the slice
 - Direction: real 3D places with fixed cameras and tap to move; the player casts instead of
-  swinging a sword
+  swinging a sword; the duel is meant to look hyperrealistic
 - Save version `0.3.0`; a run in progress from an older save is dropped
 - The 3D gameplay scripts of the dropped game and the `EmberForest` scene are superseded and not
   deleted

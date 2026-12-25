@@ -15,8 +15,8 @@ evolves into it. You never see a number.
 
 You fight as a caster: two bare hands holding the element, any spell in either. Energy does not
 come back on its own, so you stand still and draw it in while the enemy tries to stop you. Weapons
-are conjured, wear out, and can be shattered. A skill path shows only the next three choices and
-takes none of them back.
+are conjured, wear out, and can be shattered. A skill path, designed and not yet built, shows only
+the next three choices and takes none of them back.
 
 Duels are very hard and fair: every blow has a tell and an answer, and a few mistakes kill.
 

@@ -187,7 +187,7 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(0f, engine.Energy, 0.001f, "a deflected attack earns no energy");
             Assert.AreEqual(1, CountOf(DuelEventType.AttackDeflected));
             Assert.AreEqual((int)PlayerAttack.Jab, Last(DuelEventType.AttackDeflected).Detail);
-            Assert.AreEqual(0, Count<LightAttackLandedEvent>(), "a deflected attack did not land");
+            Assert.AreEqual(0, CountOf(DuelEventType.PlayerJabHit), "a deflected attack did not land");
         }
 
         [Test]
@@ -224,8 +224,7 @@ namespace Fenrir.Tests.EditMode
 
             Assert.AreEqual(Slash15 * GameConfig.JabDamageMultiplier, before - engine.Front.Hp, 0.001f);
             Assert.AreEqual(GameConfig.EnergyGainJab, engine.Energy - energy, 0.001f);
-            Assert.AreEqual(1, Count<LightAttackLandedEvent>());
-            Assert.IsTrue(Has(DuelEventType.PlayerJabHit));
+            Assert.AreEqual(1, CountOf(DuelEventType.PlayerJabHit));
         }
 
         [Test]
@@ -237,7 +236,7 @@ namespace Fenrir.Tests.EditMode
 
             Assert.AreEqual(Slash15, SlashFor(engine, SlashDirection.Right), 0.001f);
             Assert.AreEqual(GameConfig.EnergyGainSlash, engine.Energy - energy, 0.001f);
-            Assert.AreEqual(1, Count<LightAttackLandedEvent>());
+            Assert.AreEqual(1, CountOf(DuelEventType.PlayerSlashHit));
             Assert.AreEqual((int)SlashDirection.Right, Last(DuelEventType.PlayerSlashHit).Detail);
         }
 
@@ -257,7 +256,7 @@ namespace Fenrir.Tests.EditMode
             Assert.IsTrue(engine.Slash(SlashDirection.Left));
             Assert.IsFalse(engine.Slash(SlashDirection.Right));
             Assert.IsFalse(engine.Jab());
-            Assert.AreEqual(1, Count<LightAttackLandedEvent>());
+            Assert.AreEqual(1, CountOf(DuelEventType.PlayerSlashHit) + CountOf(DuelEventType.PlayerJabHit));
         }
 
         [Test]
@@ -285,7 +284,7 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(EnemyState.Staggered, engine.Front.State);
             Assert.IsTrue(engine.Front.IsOpen);
             Assert.AreEqual(GameConfig.StaggerSeconds, Last(DuelEventType.OpeningStarted).Amount, 0.001f);
-            Assert.AreEqual(1, Count<HeavyAttackLandedEvent>());
+            Assert.AreEqual(1, CountOf(DuelEventType.PlayerHeavyHit));
         }
 
         [Test]
@@ -299,7 +298,7 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(5000f, engine.Front.Hp, 0.001f);
             Assert.IsFalse(engine.IsCharging);
             Assert.IsTrue(engine.CanAct);
-            Assert.AreEqual(0, Count<LightAttackLandedEvent>() + Count<HeavyAttackLandedEvent>());
+            Assert.AreEqual(0, CountOf(DuelEventType.PlayerJabHit) + CountOf(DuelEventType.PlayerHeavyHit));
         }
 
         [Test]
@@ -415,7 +414,7 @@ namespace Fenrir.Tests.EditMode
 
             Assert.IsTrue(Has(DuelEventType.StrikeDodged));
             Assert.AreEqual(GameConfig.PlayerMaxHp, engine.PlayerHp, 0.001f);
-            Assert.AreEqual(1, Count<DodgeUsedEvent>());
+            Assert.AreEqual(1, CountOf(DuelEventType.PlayerDodged));
         }
 
         [Test]
@@ -916,12 +915,24 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void Spell_LeavingEnergyLow_EmitsLowEnergyEvent()
+        public void Spell_LeavingEnergyLow_IsAnOrdinaryCast()
+        {
+            AssertCastSignals(energy: 60f, cost: 50f, expectedLow: 0);
+        }
+
+        [Test]
+        public void Spell_CastWithLowEnergyInHand_EmitsLowEnergyEvent()
+        {
+            // Three Water dodges: exactly the 30 the rule allows.
+            AssertCastSignals(energy: 3f * GameConfig.WaterDodgeEnergyGain, cost: 20f, expectedLow: 1);
+        }
+
+        private void AssertCastSignals(float energy, float cost, int expectedLow)
         {
             DuelSetup setup = Setup(Element.Water, Dummy());
-            setup.Spells.Add(Spell(50f, 1, Effect(SpellEffectType.Damage, 1f)));
+            setup.Spells.Add(Spell(cost, 1, Effect(SpellEffectType.Damage, 1f)));
             DuelEngine engine = Start(setup);
-            while (engine.Energy < 60f)
+            while (engine.Energy < energy)
             {
                 if (engine.CanDodge) engine.Dodge(StrikeSide.Left);
                 engine.Tick(Step);
@@ -929,7 +940,7 @@ namespace Fenrir.Tests.EditMode
             Advance(engine, GameConfig.DodgeDurationSeconds);
 
             Assert.IsTrue(engine.CastSpell(0));
-            Assert.AreEqual(1, Count<AbilityUsedLowEnergyEvent>());
+            Assert.AreEqual(expectedLow, Count<AbilityUsedLowEnergyEvent>());
             Assert.AreEqual(0, Count<AbilityUsedFullEnergyEvent>());
         }
 
@@ -1243,6 +1254,57 @@ namespace Fenrir.Tests.EditMode
 
             Assert.AreEqual(DuelOutcome.Won, engine.Outcome);
             Assert.AreEqual(0, Count<CombatCompletedNoDodgeEvent>());
+            Assert.AreEqual(1, Count<DodgeUsedEvent>());
+        }
+
+        [Test]
+        public void DodgingAndTheAttackMix_AreJudgedOnce_WhenTheFightIsWon()
+        {
+            DuelEngine engine = Engine(Element.Water, Wolf(hp: 80f, attack: 0f));
+            for (float t = 0f; t < 120f && engine.Outcome == DuelOutcome.Ongoing; t += Step)
+            {
+                if (engine.CanDodge) engine.Dodge(StrikeSide.Left);
+                if (engine.Front.IsOpen) engine.Slash(SlashDirection.Left);
+                engine.Tick(Step);
+                if (engine.Outcome == DuelOutcome.Ongoing)
+                    Assert.AreEqual(0, Count<DodgeUsedEvent>() + Count<LightMixEvent>(), "nothing is judged mid-fight");
+            }
+
+            Assert.AreEqual(DuelOutcome.Won, engine.Outcome);
+            Assert.Greater(CountOf(DuelEventType.PlayerDodged), 1);
+            Assert.Greater(CountOf(DuelEventType.PlayerSlashHit), 1);
+            Assert.AreEqual(1, Count<DodgeUsedEvent>());
+            Assert.AreEqual(1, Count<LightMixEvent>());
+            Assert.AreEqual(0, Count<HeavyMixEvent>());
+        }
+
+        [Test]
+        public void WinningWithHeavies_IsAHeavyFight_AndAnEvenMixIsNeither()
+        {
+            DuelEngine heavy = Engine(Element.Water, Wolf(hp: 20f));
+            Heavy(heavy);
+            Assert.AreEqual(1, Count<HeavyMixEvent>());
+            Assert.AreEqual(0, Count<LightMixEvent>());
+
+            _emitted.Clear();
+            DuelEngine even = Engine(Element.Water, Wolf(hp: 40f));
+            Heavy(even);   // staggers, which opens the enemy for the slash
+            Advance(even, GameConfig.HeavyRecoverSeconds + Step);
+            Assert.IsTrue(even.Slash(SlashDirection.Left));
+            Assert.AreEqual(DuelOutcome.Won, even.Outcome);
+            Assert.AreEqual(0, Count<HeavyMixEvent>() + Count<LightMixEvent>());
+        }
+
+        [Test]
+        public void ALostFight_IsNotJudged()
+        {
+            DuelEngine engine = Engine(Element.Water, Wolf(hp: 5000f, attack: 30f));
+            Assert.IsTrue(engine.Dodge(StrikeSide.Left));
+            Advance(engine, 60f);
+
+            Assert.AreEqual(DuelOutcome.Lost, engine.Outcome);
+            Assert.AreEqual(0, Count<DodgeUsedEvent>() + Count<CombatCompletedNoDodgeEvent>());
+            Assert.AreEqual(0, Count<LightMixEvent>() + Count<HeavyMixEvent>());
         }
 
         [Test]

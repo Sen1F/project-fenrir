@@ -20,6 +20,8 @@ namespace Fenrir.Config
             ["BlockUsedEvent"]              = new() { ["Patience"]  = 1.5f, ["Sacrifice"]  =  1.0f },
             ["HeavyAttackLandedEvent"]      = new() { ["Aggression"] = 1.5f },
             ["LightAttackLandedEvent"]      = new() { ["Patience"]  = 1.0f, ["Wisdom"]     =  0.5f },
+            ["HeavyMixEvent"]               = new() { ["Aggression"] = 3.0f },
+            ["LightMixEvent"]               = new() { ["Patience"]  = 2.0f, ["Wisdom"]     =  1.0f },
             ["AbilityUsedFullEnergyEvent"]  = new() { ["Patience"]  = 2.5f, ["Wisdom"]     =  1.5f },
             ["AbilityUsedLowEnergyEvent"]   = new() { ["Recklessness"] = 2.0f },
             ["CombatCompletedNoDodgeEvent"] = new() { ["Aggression"] = 2.0f, ["Recklessness"] = 1.0f },

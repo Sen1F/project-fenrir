@@ -11,14 +11,17 @@ namespace Fenrir.Traits
 
     // ── Combat ───────────────────────────────────────────────────────────────
 
-    public class DodgeUsedEvent              : BehaviorEvent { }
+    // In a duel, dodging and the attack mix are judged once per won fight, not per action.
+    public class DodgeUsedEvent              : BehaviorEvent { }  // dodged at least once in the fight
     public class CounterLandedEvent          : BehaviorEvent { }
     public class PerfectBlockEvent           : BehaviorEvent { }
     public class BlockUsedEvent              : BehaviorEvent { }
     public class HeavyAttackLandedEvent      : BehaviorEvent { }
     public class LightAttackLandedEvent      : BehaviorEvent { }
+    public class HeavyMixEvent               : BehaviorEvent { }  // the fight was won mostly with heavy attacks
+    public class LightMixEvent               : BehaviorEvent { }  // the fight was won mostly with jabs and slashes
     public class AbilityUsedFullEnergyEvent  : BehaviorEvent { }
-    public class AbilityUsedLowEnergyEvent   : BehaviorEvent { }  // 25% or less left after the cast
+    public class AbilityUsedLowEnergyEvent   : BehaviorEvent { }  // cast with 30% energy or less in hand
     public class KillStreakEvent             : BehaviorEvent { public int Count; }
     public class CombatCompletedNoDodgeEvent : BehaviorEvent { }
     public class HitTakenNoDodgeEvent        : BehaviorEvent { }

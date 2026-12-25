@@ -13,6 +13,10 @@ namespace Fenrir.Config
         public const float TraitDecayRatePerDay  = 0.02f;   // disabled in MVP
         public const int   FrequencyDampenAfter  = 5;       // dampening kicks in after N identical events/session
         public const float FrequencyDampenFactor = 0.5f;   // each extra step halves the delta
+        /// <summary>A fight counts as heavy or light when more than this share of the attacks landed were of that kind.</summary>
+        public const float AttackMixShare        = 0.70f;
+        /// <summary>Casting with no more than this share of energy held counts as a low-energy cast.</summary>
+        public const float AbilityLowEnergyFraction = 0.30f;
 
         // ── Awakening ────────────────────────────────────────────────────────
         public const int   MaxCharacterSlots     = 2;

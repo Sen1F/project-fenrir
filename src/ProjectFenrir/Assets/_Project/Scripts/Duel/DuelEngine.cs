@@ -63,6 +63,8 @@ namespace Fenrir.Duel
         private float _openingBonus;
 
         private bool _dodgedThisFight;
+        private int  _lightLanded;
+        private int  _heavyLanded;
         private bool _attackedWhileLowHp;
         private int  _unblockedHitsTaken;
 
@@ -234,7 +236,6 @@ namespace Fenrir.Duel
             GainEnergy(_setup.PlayerElement == Element.Water
                 ? GameConfig.WaterDodgeEnergyGain
                 : GameConfig.EnergyGainDodge);
-            _emit(new DodgeUsedEvent());
             Raise(new DuelEvent(DuelEventType.PlayerDodged, side: side));
             return true;
         }
@@ -590,7 +591,7 @@ namespace Fenrir.Duel
 
             BeginRecovery(slash ? GameConfig.SlashRecoverSeconds : GameConfig.JabRecoverSeconds);
             GainEnergy((slash ? GameConfig.EnergyGainSlash : GameConfig.EnergyGainJab) * energyScale);
-            _emit(new LightAttackLandedEvent());
+            _lightLanded++;
             float dealt = DamageEnemy(target, damage * damageScale, landedInOpening: true);
             Raise(new DuelEvent(slash ? DuelEventType.PlayerSlashHit : DuelEventType.PlayerJabHit,
                                 target, amount: dealt, detail: slash ? (int)direction : 0));
@@ -653,7 +654,7 @@ namespace Fenrir.Duel
 
             BeginRecovery(GameConfig.HeavyRecoverSeconds);
             GainEnergy(GameConfig.EnergyGainHeavyHit);
-            _emit(new HeavyAttackLandedEvent());
+            _heavyLanded++;
             enemy.Sequence.Clear();
             if (enemy.IsGuarding) Stagger(target);
             float dealt = DamageEnemy(target, damage, landedInOpening: true);
@@ -672,12 +673,10 @@ namespace Fenrir.Duel
         private void Cast(SpellDefinition spell, int slot)
         {
             NoteAttackAttempt();
-            bool wasFull = Energy >= GameConfig.EnergyMax;
+            // Judged on the energy held when casting: what is left after paying says only what the spell cost.
+            if (Energy >= GameConfig.EnergyMax) _emit(new AbilityUsedFullEnergyEvent());
+            else if (Energy <= GameConfig.AbilityLowEnergyFraction * GameConfig.EnergyMax) _emit(new AbilityUsedLowEnergyEvent());
             Energy -= spell.Cost;
-            bool endedLow = Energy / GameConfig.EnergyMax <= GameConfig.EnergyLowThreshold;
-
-            if (wasFull)       _emit(new AbilityUsedFullEnergyEvent());
-            else if (endedLow) _emit(new AbilityUsedLowEnergyEvent());
 
             BeginRecovery(GameConfig.SpellCastSeconds);
             Raise(new DuelEvent(DuelEventType.SpellCast, FrontIndex, flag: spell.IsUltimate, detail: slot));
@@ -824,12 +823,26 @@ namespace Fenrir.Duel
                 return;
             }
 
-            if (!_dodgedThisFight) _emit(new CombatCompletedNoDodgeEvent());
+            JudgeFight();
 
             Outcome          = DuelOutcome.Won;
             _result.Outcome  = DuelOutcome.Won;
             _result.PlayerHp = PlayerHp;
             Raise(new DuelEvent(DuelEventType.Won));
+        }
+
+        /// <summary>
+        /// HIDDEN_TRAIT_SYSTEM.md, Combat Signals: dodging and the attack mix are judged once, when the
+        /// fight is won, so neither can be piled up by repeating it. A lost attempt is not a completed fight.
+        /// </summary>
+        private void JudgeFight()
+        {
+            if (_dodgedThisFight) _emit(new DodgeUsedEvent());
+            else                  _emit(new CombatCompletedNoDodgeEvent());
+
+            float needed = GameConfig.AttackMixShare * (_lightLanded + _heavyLanded);
+            if (_heavyLanded > needed)      _emit(new HeavyMixEvent());
+            else if (_lightLanded > needed) _emit(new LightMixEvent());
         }
 
         private void UpdatePhase(int index)

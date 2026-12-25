@@ -6,6 +6,8 @@
     "BlockUsedEvent":              { "Patience":  1.5, "Sacrifice":   1.0 },
     "HeavyAttackLandedEvent":      { "Aggression": 1.5 },
     "LightAttackLandedEvent":      { "Patience":  1.0, "Wisdom":      0.5 },
+    "HeavyMixEvent":               { "Aggression": 3.0 },
+    "LightMixEvent":               { "Patience":  2.0, "Wisdom":      1.0 },
     "AbilityUsedFullEnergyEvent":  { "Patience":  2.5, "Wisdom":      1.5 },
     "AbilityUsedLowEnergyEvent":   { "Recklessness": 2.0 },
     "CombatCompletedNoDodgeEvent": { "Aggression": 2.0, "Recklessness": 1.0 },

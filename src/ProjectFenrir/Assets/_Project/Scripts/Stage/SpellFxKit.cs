@@ -14,6 +14,7 @@ namespace Fenrir.Stage
         public readonly SpellFxSwarm  Swarm;
         public readonly SpellFxBodies Bodies;
         public readonly SpellFxShield Shield;
+        public readonly SpellFxJaws   Jaws;
         public readonly SpellFxLight  Light = new();
         public readonly SpellFxScorch Scorch = new();
         public readonly ContactSparks Sparks;
@@ -40,7 +41,8 @@ namespace Fenrir.Stage
             look.SetColor(Smoke, colours.Smoke);
             Swarm  = new SpellFxSwarm(root, look, quality);
             Bodies = new SpellFxBodies(root, materials, colours);
-            Shield = new SpellFxShield(root, materials, colours);
+            Shield = new SpellFxShield(root, materials, ground, colours);
+            Jaws   = new SpellFxJaws(root, materials, colours);
             Sparks = ContactSparks.Create(root, materials, quality, ground);
         }
 
@@ -49,6 +51,7 @@ namespace Fenrir.Stage
             Clock += seconds;
             Bodies.Advance(seconds);
             Shield.Advance(seconds, Hot);
+            Jaws.Advance(seconds, Eye);
             Sparks.Advance(seconds, Eye);
             Light.Advance(seconds, Clock);
             Scorch.Advance(seconds, Victim);

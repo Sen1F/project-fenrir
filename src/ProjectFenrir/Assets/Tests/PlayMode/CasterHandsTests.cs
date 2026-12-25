@@ -17,11 +17,12 @@ namespace Fenrir.Tests.PlayMode
     /// Plays every move of the caster's hands before the waiting enemy and lays each one out on a sheet of
     /// pictures, frame after frame, because a single pose says nothing about a motion. Also times the
     /// frames and checks that nothing is allocated. Output goes to caster/ in the verify folder.
-    /// FENRIR_CASTER_ONLY, a comma-separated list of beats, draws only those.
+    /// FENRIR_CASTER_ONLY, a comma-separated list of beats, draws only those. FENRIR_CASTER_FULL, a list
+    /// of beat:seconds, names the moments to draw full size.
     /// </summary>
     public sealed class CasterHandsTests
     {
-        private const string OutputVariable = "FENRIR_VERIFY_OUT", OnlyVariable = "FENRIR_CASTER_ONLY";
+        private const string OutputVariable = "FENRIR_VERIFY_OUT", OnlyVariable = "FENRIR_CASTER_ONLY", FullVariable = "FENRIR_CASTER_FULL";
         private const string PlaceId   = "char_ravine";
         private const float  Frame     = 1f / 60f;
         private const int    TimeoutMs = 15 * 60 * 1000;
@@ -125,6 +126,33 @@ namespace Fenrir.Tests.PlayMode
                 cell = 0;
                 at++;
                 yield return null;
+            }
+            CollectionAssert.IsEmpty(_errors);
+        }
+
+        [UnityTest, Timeout(TimeoutMs)]
+        public IEnumerator Moments_are_drawn_full_size()
+        {
+            string asked = Environment.GetEnvironmentVariable(FullVariable);
+            if (string.IsNullOrEmpty(asked)) Assert.Ignore("No moment was asked for.");
+            Build(StageQuality.Mac, FullWidth, FullHeight);
+            _sheet = new Texture2D(FullWidth, FullHeight, TextureFormat.RGB24, false);
+            var due = new List<(float At, string Name)>();
+            foreach (string moment in asked.Split(','))
+            {
+                string[] parts = moment.Split(':');
+                foreach (CasterHandsDemo.Beat beat in _demo.Beats)
+                    if (beat.Label == parts[0]) due.Add((beat.At + float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), $"full_{parts[0]}_{parts[1]}"));
+            }
+            due.Sort((a, b) => a.At.CompareTo(b.At));
+            yield return null;
+            for (int i = 0; i < 60; i++) Step(false);
+            foreach ((float at, string name) in due)
+            {
+                while (_demo.Clock < at) Step(true);
+                yield return null;
+                _view.Eyes.Camera.Render();
+                Save(name);
             }
             CollectionAssert.IsEmpty(_errors);
         }

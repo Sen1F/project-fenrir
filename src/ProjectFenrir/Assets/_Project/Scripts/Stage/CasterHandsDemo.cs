@@ -50,6 +50,8 @@ namespace Fenrir.Stage
             Show("guard_beaten", 0.8f, h => h.Throw(1f));
             Show("guard_cold", 0.7f, h => { h.Heat(0, Lasting); h.Ward(Hand.Both, true); });
             Show("guard_white", 0.7f, h => { h.Heat(2, Lasting); h.WardStruck(1f, false); });
+            Show("guard_blows", 1.2f, h => h.WardStruck(1f, false));
+            _beats.Add(new Beat(_end - 0.7f, 0f, null, h => h.WardStruck(0.7f, false)));
             Show("guard_down", 0.6f, h => { h.Heat(1, Lasting); h.Ward(Hand.Both, false); });
             Show("hurt", 1.0f, h => h.Throw(1f));
             Show("parry_left", 0.7f, h => h.Deflect(Hand.Left, Blow.Left));

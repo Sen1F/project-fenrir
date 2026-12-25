@@ -26,8 +26,8 @@ namespace Fenrir.Stage
 
         // The guard: a shield on the forearm, held across and away from the body; the other fist is drawn
         // back to the ribs, loaded.
-        public static readonly HandPose LeftShield  = P(V(0.035f, -0.172f, 0.500f), V(-0.74f, 0.58f, 0.34f), V(-0.25f, 0.16f, -0.95f), FingerShape.Fist, V(0.01f, 0.03f, 0.08f), Out);
-        public static readonly HandPose RightShield = P(V(0.050f, -0.165f, 0.495f), V(-0.66f, 0.68f, 0.32f), V(-0.30f, 0.12f, -0.95f), FingerShape.Clench, V(0.01f, 0.03f, 0.08f), Out);
+        public static readonly HandPose LeftShield  = P(V(0.035f, -0.203f, 0.500f), V(-0.88f, 0.42f, 0.30f), V(-0.25f, 0.16f, -0.95f), FingerShape.Fist, V(0.01f, 0.03f, 0.08f), Out);
+        public static readonly HandPose RightShield = P(V(0.050f, -0.198f, 0.495f), V(-0.84f, 0.48f, 0.28f), V(-0.30f, 0.12f, -0.95f), FingerShape.Clench, V(0.01f, 0.03f, 0.08f), Out);
         public static readonly HandPose LeftBehind  = P(V(0.215f, -0.205f, 0.385f), V(-0.12f, 0.72f, 0.68f), V(-0.90f, 0.02f, 0.10f), FingerShape.Clench);
         public static readonly HandPose RightBehind = P(V(0.245f, -0.210f, 0.365f), V(-0.18f, 0.62f, 0.76f), V(-0.80f, 0.40f, -0.10f), FingerShape.Fist);
 

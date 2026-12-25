@@ -8,6 +8,7 @@ The first run with a won fight gives the film. A moment comes from the first run
 import argparse
 import csv
 import json
+import math
 import os
 import random
 import shutil
@@ -29,11 +30,13 @@ FOOT_LOW = 0.03              # metres above the lowest this foot gets
 FOOT_STILL = 0.25            # metres a second over the ground the clip walks on
 
 # What the enemy's body must do, and how often it may fail to.
-SLIDE = 0.05                 # metres a planted foot may move over the ground
-MOST_SLIDES = 1
+SLIDE = 0.05                 # metres a foot may move over the ground while it is down
+ON_GROUND = 0.015            # metres above where it usually rests, heel and toe, that still count as down
+DOWN_FOR = 4                 # frames, at least: shorter than that it only touches
+MOST_SLIDES = 0
+FALLING = ("death", "finisher")      # a body that goes down drags its feet, and is not counted
 FLINCH, FLINCH_FRAMES = 0.04, 4      # metres its chest moves within so many frames of a cast that lands
 MOST_UNMOVED = 0
-SETTLES = 3                  # frames a foot is given to come to rest when a clip goes over into the next
 
 ANSWERS = {"StrikeHitPlayer", "StrikeBlocked", "StrikePerfectBlocked", "StrikeParried", "StrikeDodged"}
 
@@ -69,6 +72,12 @@ class Run:
             self.about = dict(line.rstrip("\n").partition(" ")[::2] for line in f)
         with open(os.path.join(folder, "motion.csv"), newline="") as f:
             self.rows = list(csv.DictReader(f))
+        # An older recording has no table of the player's arms.
+        arms = os.path.join(folder, "hands.csv")
+        self.hands = {}
+        if os.path.exists(arms):
+            with open(arms, newline="") as f:
+                self.hands = {int(row["frame"]): row for row in csv.DictReader(f)}
         with open(os.path.join(folder, "events.csv"), newline="") as f:
             self.events = [self._event(row) for row in csv.DictReader(f)]
         if not self.rows:
@@ -182,37 +191,41 @@ def far(a, b):
 
 
 def slides(run):
-    """Every time a foot that its clip wants planted went further over the ground than it may."""
+    """Every time a foot went further over the ground than it may while it was down, whatever its clip wanted."""
     found = []
     for side in "lr":
+        parts = [f"{part}_{side}_y" for part in ("foot", "toe")]
+        rests = {part: sorted(number(row[part], 9.0) for row in run.rows)[len(run.rows) // 10] for part in parts}
         start = None
         for i, row in enumerate(run.rows + [None]):
-            planted = row is not None and row["planted_" + side] == 1
-            if planted and start is None:
+            down = row is not None and all(number(row[part], 9.0) < rests[part] + ON_GROUND for part in parts)
+            if down and start is None:
                 start = i
-            elif not planted and start is not None:
-                first = min(start + SETTLES, i - 1)
-                rest = place(run.rows[first], "foot_" + side, "xz")
-                gone = max(far(rest, place(run.rows[k], "foot_" + side, "xz")) for k in range(first, i))
-                if gone > SLIDE:
-                    found.append((first, i - 1, side, gone, run.rows[first]["clip"]))
+            elif not down and start is not None:
+                rest = place(run.rows[start], "foot_" + side, "xz")
+                gone = max(far(rest, place(run.rows[k], "foot_" + side, "xz")) for k in range(start, i))
+                if i - start >= DOWN_FOR and gone > SLIDE:
+                    found.append((start, i - 1, side, gone, run.rows[start]["clip"]))
                 start = None
     return sorted(found)
 
 
 def by_itself(run, i, k):
-    """Where its chest would be k frames after frame i if nothing had struck it: where the clip of that
-    moment takes it. None if the recording is too old to know the chest of its clips."""
+    """Where its chest would be k frames after frame i if nothing had struck it: where the clip and the
+    walk of that moment take it. None if the recording is too old to know the chest of its clips."""
     row, before = run.rows[i], run.rows[max(0, i - 1)]
     rows = run.clips.get(row["clip"])
-    if not rows or "chest_x" not in rows[0]:
+    if not rows or "chest_x" not in rows[0] or "root_yaw" not in row:
         return None
     rate = number(row["clip_time"]) - number(before["clip_time"]) if before["clip"] == row["clip"] else 1 / RATE
-    now = number(row["clip_time"])
+    now, turn = number(row["clip_time"]), math.radians(number(row["root_yaw"]))
 
     def chest(time):
         return place(rows[max(0, min(len(rows) - 1, round(time * RATE)))], "chest")
-    return tuple(c + b - a for c, a, b in zip(place(row, "chest"), chest(now), chest(now + rate * k)))
+    x, y, z = (b - a for a, b in zip(chest(now), chest(now + rate * k)))
+    turned = (x * math.cos(turn) + z * math.sin(turn), y, z * math.cos(turn) - x * math.sin(turn))
+    walked = [(a - b) * k for a, b in zip(place(row, "root"), place(before, "root"))]
+    return tuple(c + t + w for c, t, w in zip(place(row, "chest"), turned, walked))
 
 
 def flinches(run):
@@ -237,9 +250,11 @@ def measures(runs):
     """Lines for the index, and whether all of it is within its limit."""
     lines, good = [], True
     for run in runs:
-        slid, hit = slides(run), flinches(run)
+        found, hit = slides(run), flinches(run)
+        fell = [f for f in found if f[4].startswith(FALLING)]
+        slid = [f for f in found if f not in fell]
         still = [h for h in hit if h[1] < FLINCH]
-        for failed, line in ((len(slid) > MOST_SLIDES, f"{len(slid)} slides of a planted foot over {SLIDE * 100:.0f} cm (limit {MOST_SLIDES})"),
+        for failed, line in ((len(slid) > MOST_SLIDES, f"{len(slid)} slides of a foot on the ground over {SLIDE * 100:.0f} cm (limit {MOST_SLIDES}), and {len(fell)} more as it fell"),
                              (len(still) > MOST_UNMOVED, f"{len(still)} of {len(hit)} casts that landed threw its chest less than {FLINCH * 100:.0f} cm off its way in {FLINCH_FRAMES} frames (limit {MOST_UNMOVED})")):
             good &= not failed
             lines.append(f"{'FAIL' if failed else 'pass'}  {run.name}: {line}")
@@ -415,6 +430,13 @@ def write_moment(name, chosen, out):
         table.writeheader()
         for i in range(first, last + 1):
             table.writerow({"picture": f"{i - first:04d}", **run.rows[i]})
+    if run.hands:
+        with open(os.path.join(folder, "hands.csv"), "w", newline="") as f:
+            table = csv.DictWriter(f, ["picture"] + list(next(iter(run.hands.values()))))
+            table.writeheader()
+            for i in range(first, last + 1):
+                if i in run.hands:
+                    table.writerow({"picture": f"{i - first:04d}", **run.hands[i]})
     return jobs
 
 

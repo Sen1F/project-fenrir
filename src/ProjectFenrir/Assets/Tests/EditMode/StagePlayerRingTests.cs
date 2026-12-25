@@ -19,6 +19,7 @@ namespace Fenrir.Tests.EditMode
     {
         private const float Frame = 1f / 60f;
         private const int   Tries = 30;
+        private const float Flows = 1f;      // seconds between two strikes that still belong together
 
         private static string Read(string name, [CallerFilePath] string here = "")
             => File.ReadAllText(Path.Combine(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here), "..", "..")), "StreamingAssets", "Config", name));
@@ -66,12 +67,89 @@ namespace Fenrir.Tests.EditMode
                 Assert.LessOrEqual(bench.Energy.Stray, 0.001f, "energy comes back only by drawing");
                 Assert.AreEqual(0, bench.Energy.Count(d => d.Broken), "it breaks off a drawing before the blow does");
                 drawn  += bench.Energy.Count(d => d.Gained > 0f);
-                poured += bench.Energy.Paid[(int)Hand.Right];
+                poured += bench.Energy.Paid[(int)Hand.Left] + bench.Energy.Paid[(int)Hand.Right];
             }
             // It is allowed three tries in the app.
-            Assert.GreaterOrEqual(won, Tries * 4 / 5);
+            Assert.GreaterOrEqual(won, Tries * 9 / 10);
             Assert.Greater(drawn, Tries);
             Assert.Greater(poured, Tries);
+        }
+
+        /// <summary>What a watcher sees of the good player's hands, over all its fights.</summary>
+        [Test]
+        public void TheGoodPlayer_StrikesInCombinations_WithBothHands_AndOnlyWhatItReaches()
+        {
+            int light = 0, left = 0, inARow = 0, openings = 0, strung = 0, parries = 0, onItsSide = 0;
+            for (int seed = 0; seed < Tries; seed++)
+            {
+                DuelEngine engine = Fire(seed);
+                var bench = new StagePlayerBench(engine, PlayStyle.Good, seed);
+                int inThis = 0;
+                float struck = float.NegativeInfinity;
+                bool thrown = false, drew = false;
+                Hand? parrying = null;
+                bench.Duelist.Did = o => { if (StagePlayerMoves.IsFlick(o.Move)) parrying = o.Hand; };
+                engine.OnEvent += e =>
+                {
+                    switch (e.Type)
+                    {
+                        case DuelEventType.CastReleased when e.Detail == (int)CastShape.Bolt || e.Detail == (int)CastShape.Sweep:
+                            // A thrown blow is knocked aside from afar.
+                            Assert.IsTrue(engine.Front == null || engine.Front.Near || thrown, $"strikes the air, seed {seed}, {engine.Time:F2} s");
+                            light++;
+                            struck = engine.Time;
+                            if (e.Side == StrikeSide.Left) left++;
+                            if (engine.Front != null && engine.Front.IsOpen) inThis++;
+                            break;
+                        case DuelEventType.StringStarted: thrown = e.Detail == (int)StringUse.Thrown; break;
+                        case DuelEventType.StreamStarted: inThis++; break;
+                        case DuelEventType.ChannelStarted: drew = true; break;
+                        case DuelEventType.AttackSlipped:
+                        case DuelEventType.AttackParried:
+                            Assert.IsTrue(false, $"{e.Type}, seed {seed}, {engine.Time:F2} s");
+                            break;
+                        // The strike or parry that opens it is the first of the combination.
+                        case DuelEventType.OpeningStarted: (inThis, drew) = (engine.Time - struck < Flows ? 1 : 0, false); break;
+                        case DuelEventType.OpeningEnded when inThis > 0 && !drew:
+                            openings++;
+                            inARow += inThis;
+                            if (inThis > 1) strung++;
+                            break;
+                        case DuelEventType.StrikeParried when e.Side == StrikeSide.Left || e.Side == StrikeSide.Right:
+                            parries++;
+                            if (parrying == (e.Side == StrikeSide.Left ? Hand.Left : Hand.Right)) onItsSide++;
+                            break;
+                    }
+                };
+                while (engine.Outcome == DuelOutcome.Ongoing && bench.Clock < PlayStyle.Good.FightSeconds)
+                {
+                    bench.Give(Frame);
+                    engine.Tick(Frame);
+                    bench.Look(Frame);
+                }
+                bench.Dispose();
+            }
+            string seen = $"{light} light casts, {left} left; {openings} openings struck into, {strung} more than once, {inARow} strikes; {parries} parries, {onItsSide} on the side of the blow";
+            Console.WriteLine(seen);
+            Assert.IsTrue(left > light * 0.35f && left < light * 0.65f, seen);
+            Assert.IsTrue(strung > openings * 0.8f, seen);
+            Assert.IsTrue(parries > Tries && onItsSide > parries * 0.95f, seen);
+        }
+
+        [Test]
+        public void EveryCombination_IsShort_AndIsTheSameForTheOtherHand()
+        {
+            foreach (PlayCombination one in PlayCombination.Table)
+            {
+                Assert.IsTrue(one.Parts.Length >= 2 && one.Parts.Length <= 4, one.Name);
+                for (int i = 0; i < one.Parts.Length; i++)
+                {
+                    PlayPart right = one.Part(i, Hand.Right), left = one.Part(i, Hand.Left);
+                    Assert.AreNotEqual(right.Hand, left.Hand, one.Name);
+                    bool sideways = right.Move == PlayMove.FlickLeft || right.Move == PlayMove.FlickRight;
+                    Assert.AreEqual(sideways, right.Move != left.Move, one.Name);
+                }
+            }
         }
 
         [Test]

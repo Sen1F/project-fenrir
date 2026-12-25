@@ -45,7 +45,7 @@ namespace Fenrir.Stage
         private StageScreen _screen;
         private PlaceView _view;
         private DuelEngine _engine;
-        private StreamWriter _motion, _events, _clips;
+        private StreamWriter _motion, _events, _clips, _arms;
         private StageRecordSound _sound;
         private Camera _side;
         private RenderTexture _sideTarget;
@@ -58,6 +58,9 @@ namespace Fenrir.Stage
         private long  _mostBytes;
         private int   _offSteps;
         private float _realClock;
+        private string _strike = "";
+        private Hand  _striking = Hand.Right;
+        private int   _strikes, _struckAt, _loosed, _landed;
 
         /// <summary>Whether this run is recorded, and so goes by the game's clock and not the real one.</summary>
         public static readonly bool Wanted = Folder() != null;
@@ -98,9 +101,13 @@ namespace Fenrir.Stage
             foreach (string kind in Pictures) Directory.CreateDirectory(Path.Combine(folder, kind));
             _motion = Table("motion.csv", "frame,time,fight,fight_time,state,clip,clip_time,clip_contact,to_contact,distance,"
                 + "root_x,root_y,root_z,hips_x,hips_y,hips_z,chest_x,chest_y,chest_z,foot_l_x,foot_l_y,foot_l_z,toe_l_x,toe_l_y,toe_l_z,"
-                + "foot_r_x,foot_r_y,foot_r_z,toe_r_x,toe_r_y,toe_r_z,sword_hand_x,sword_hand_y,sword_hand_z,blade_tip_x,blade_tip_y,blade_tip_z,events");
+                + "foot_r_x,foot_r_y,foot_r_z,toe_r_x,toe_r_y,toe_r_z,sword_hand_x,sword_hand_y,sword_hand_z,blade_tip_x,blade_tip_y,blade_tip_z,root_yaw,events");
             _events = Table("events.csv", "frame,fight,fight_time,event,side,amount,flag,detail,count,string,base,fake,words");
             _clips  = Table("clips.csv", "clip,time,chest_x,chest_y,chest_z,foot_l_x,foot_l_y,foot_l_z,toe_l_x,toe_l_y,toe_l_z,foot_r_x,foot_r_y,foot_r_z,toe_r_x,toe_r_y,toe_r_z");
+            // The columns, up to the target, are those of the table the strikes are tuned by, so one script reads both.
+            _arms = Table("hands.csv", "strike,frame,hand,left_part,left_wrist_x,left_wrist_y,left_wrist_z,left_shoulder_x,left_shoulder_y,left_shoulder_z,left_elbow_deg,left_wrist_bend_deg,"
+                + "right_part,right_wrist_x,right_wrist_y,right_wrist_z,right_shoulder_x,right_shoulder_y,right_shoulder_z,right_elbow_deg,right_wrist_bend_deg,"
+                + "camera_yaw,camera_pitch,camera_roll,fire_leaves,lands,fire_off_fist_deg,target_x,target_y,target_z,since_release,camera_x,camera_y,camera_z");
             // The player mutes itself. What the renderer takes never reaches the loudspeaker.
             AudioListener.volume = 1f;
             _sound = new StageRecordSound(Path.Combine(folder, "sound.wav"), Rate);
@@ -154,6 +161,15 @@ namespace Fenrir.Stage
 
         private void Hear(DuelEvent e)
         {
+            if (e.Type == DuelEventType.CastReleased || e.Type == DuelEventType.StreamStarted)
+            {
+                _striking = e.Side == StrikeSide.Left ? Hand.Left : e.Side == StrikeSide.Right ? Hand.Right : Hand.Both;
+                bool pours = e.Type == DuelEventType.StreamStarted;
+                var shape  = pours ? Fenrir.Casting.CastShape.Stream : (Fenrir.Casting.CastShape)e.Detail;
+                var way    = pours ? Fenrir.Casting.CastWay.None : (Fenrir.Casting.CastWay)e.Count;
+                _strike   = $"{++_strikes:000}_{shape}{(way == Fenrir.Casting.CastWay.None ? "" : "_" + way)}".ToLowerInvariant();
+                _struckAt = _frame;
+            }
             string words = StagePlayerStory.Of(e, _engine);
             if (words == null) return;
             DuelEnemy enemy = _engine.Front ?? _engine.Enemies[0];
@@ -170,6 +186,7 @@ namespace Fenrir.Stage
             if (Mathf.Abs(Time.deltaTime - Step) > Step * 0.01f) _offSteps++;
             _realClock += Time.unscaledDeltaTime;
             WriteMotion();
+            WriteHands();
             _heard = "";
         }
 
@@ -184,9 +201,40 @@ namespace Fenrir.Stage
             Add(row, place, actor.transform);
             foreach (string name in new[] { "hips", "chest", "foot.l", "toe.l", "foot.r", "toe.r", "hand.r" }) Add(row, place, _joints[name]);
             Add(row, place, actor.Body.BladeTip);
-            row.Append(',').Append(_heard);
+            float yaw = (Quaternion.Inverse(place.rotation) * actor.transform.rotation).eulerAngles.y;
+            row.Append(',').Append(N(yaw)).Append(',').Append(_heard);
             _motion.WriteLine(row.ToString());
         }
+
+        /// <summary>
+        /// The player's arms in the camera's space, metres and degrees. The camera itself is in the place's,
+        /// so its turn holds the steps and knocks besides what a strike adds.
+        /// </summary>
+        private void WriteHands()
+        {
+            CasterHands hands = _view.Duel.Hands;
+            if (hands == null) return;
+            Transform place = _view.Duel.transform, eye = _view.Eyes.Head;
+            CasterHands.Reading left = hands.Read(Hand.Left), right = hands.Read(Hand.Right);
+            bool leaves = hands.Loosed != _loosed, lands = hands.Landed != _landed;
+            (_loosed, _landed) = (hands.Loosed, hands.Landed);
+            // Of two hands the right one carries the fire.
+            Vector3 fist = (_striking == Hand.Left ? left : right).FistWay;
+            string off   = leaves ? N(Vector3.Angle(eye.InverseTransformDirection(hands.LooseWay), fist)) : "";
+            Vector3 turn = (Quaternion.Inverse(place.rotation) * eye.rotation).eulerAngles;
+
+            var row = new StringBuilder($"{_strike},{_frame},{_striking},");
+            Add(row, left);
+            Add(row, right);
+            row.Append($"{N(Mathf.DeltaAngle(0f, turn.y))},{N(Mathf.DeltaAngle(0f, turn.x))},{N(Mathf.DeltaAngle(0f, turn.z))},{(leaves ? 1 : 0)},{(lands ? 1 : 0)},{off}");
+            Add(row, eye, _joints["chest"]);
+            row.Append(_strikes > 0 ? $",{_frame - _struckAt}" : ",");
+            Add(row, place, eye);
+            _arms.WriteLine(row.ToString());
+        }
+
+        private static void Add(StringBuilder row, in CasterHands.Reading arm)
+            => row.Append($"{arm.Part},{N(arm.Wrist.x)},{N(arm.Wrist.y)},{N(arm.Wrist.z)},{N(arm.Shoulder.x)},{N(arm.Shoulder.y)},{N(arm.Shoulder.z)},{N(arm.Elbow)},{N(arm.Bend)},");
 
         private static void Add(StringBuilder row, Transform space, Transform joint)
         {
@@ -292,7 +340,7 @@ namespace Fenrir.Stage
         {
             if (_folder == null) return;
             _pictures.Finish();
-            foreach (StreamWriter table in new[] { _motion, _events, _clips }) table.Dispose();
+            foreach (StreamWriter table in new[] { _motion, _events, _clips, _arms }) table.Dispose();
             _sound.Dispose();
             _trouble += _pictures.Trouble;
             if (_pictures.Bytes >= _mostBytes) _trouble += $" The run was longer than the {_mostBytes / Megabyte} MB that may be recorded: its end is missing.";

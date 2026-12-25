@@ -122,6 +122,7 @@ namespace Fenrir.Stage
                 LeftFree  = hands != null ? hands.IsFree(CastingHand.Left)  : _engine.CanAct,
                 RightFree = hands != null ? hands.IsFree(CastingHand.Right) : _engine.CanAct,
                 Armed = _engine.IsArmed, Pouring = _engine.IsStreaming, Drawing = _engine.IsChannelling,
+                FingersFree = Fingers.Idle,
             };
             if (hands != null)
             {
@@ -140,6 +141,8 @@ namespace Fenrir.Stage
             see.OpenLeft  = enemy.OpeningTimeLeft;
             see.Standing  = enemy.State == EnemyState.Idle;
             see.Braced    = enemy.Braced;
+            see.Near      = enemy.Near;
+            see.Wary      = enemy.Wary;
             return see;
         }
 

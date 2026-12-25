@@ -8,7 +8,7 @@
 #
 # Everything goes to build/stage-record, which is emptied first:
 #   index.txt     what was found where, and what was not seen
-#   moments/      for each: frames/, sheet_*.jpg, motion.csv; three of them also side/ and side_sheet_*.jpg
+#   moments/      for each: frames/, sheet_*.jpg, motion.csv, hands.csv; three of them also side/ and side_sheet_*.jpg
 #   blind/        twenty warnings without names; blind-key.csv beside it holds the answers
 #   film-…mp4     the won fight, uncut, with the game's sound. Made from the fixed steps: it is NOT a
 #                 recording in real time and hides every stutter. Those are in stage-play.sh's report

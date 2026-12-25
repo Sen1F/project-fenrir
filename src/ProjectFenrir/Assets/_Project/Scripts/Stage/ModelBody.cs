@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
-using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace Fenrir.Stage
@@ -14,9 +13,7 @@ namespace Fenrir.Stage
     /// </summary>
     public sealed class ModelBody : IActorBody, IDisposable
     {
-        private const string Folder = "Creatures/";
-        private const float  PlainEdge = 0.35f, PlainSway = 0.15f, PlainEmber = 0f;
-        private static readonly Color ArmourColour = new Color(0.12f, 0.12f, 0.14f);
+        private const string Folder = "Creatures/", PlateImage = "_plate", RustImage = "_rust";
         private const float  BladeBaseShare = 0.25f;
 
         private readonly Dictionary<string, AnimationClip> _clips = new();
@@ -70,7 +67,7 @@ namespace Fenrir.Stage
         {
             _clips   = clips;
             _timings = timings;
-            Skin     = ActorSkin.Revenant(materials);
+            Skin     = ActorSkin.Revenant(materials, Resources.Load<Texture2D>(Folder + model.name + PlateImage), Resources.Load<Texture2D>(Folder + model.name + RustImage));
             GameObject figure = Object.Instantiate(model, root, false);
             figure.name = model.name;
 
@@ -109,21 +106,6 @@ namespace Fenrir.Stage
                 if (weapon && parts[i] == Skin.Metal) parts[i] = Skin.Blade;
             }
             renderer.sharedMaterials = parts;
-
-            Mesh mesh = renderer is SkinnedMeshRenderer skinned ? skinned.sharedMesh : renderer.GetComponent<MeshFilter>()?.sharedMesh;
-            if (mesh != null && mesh.HasVertexAttribute(VertexAttribute.Color)) return;
-            // Without colours of its own every vertex counts as all ember, all edge and all loose.
-            if (weapon)
-            {
-                Skin.Blade.SetFloat(StageMaterials.Id.Edge, PlainEdge);
-                Skin.Blade.SetFloat(StageMaterials.Id.Ember, PlainEmber);
-                return;
-            }
-            foreach (Material m in new[] { Skin.Body, Skin.Cloth, Skin.Metal }) m.SetFloat(StageMaterials.Id.Ember, PlainEmber);
-            Skin.Cloth.SetFloat(StageMaterials.Id.Sway, PlainSway);
-            // Armour has no cutting edge to catch the light, and is darker than the blade it carries.
-            Skin.Metal.SetFloat(StageMaterials.Id.Edge, 0f);
-            Skin.Metal.SetColor(StageMaterials.Id.Base, ArmourColour);
         }
 
         private static Transform Find(List<Transform> joints, params string[] names)

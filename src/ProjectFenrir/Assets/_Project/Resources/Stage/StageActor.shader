@@ -1,11 +1,14 @@
 // Whoever fights: the enemy, and the player's own arms and blade. Vertex colour: r shade baked into
-// the shape, g embers, b edge of a blade, a how freely it hangs. Models without colours get white,
-// so the shares below say what each material makes of it.
+// the shape, g embers, b edge of a blade, a how freely it hangs. A model has to have them:
+// without them every vertex counts as all of it. The surface is packed like the stage's own,
+// which a material without one is given.
 Shader "Fenrir/Stage/Actor"
 {
     Properties
     {
         _Base ("Colour", Color) = (0.06, 0.06, 0.07, 1)
+        [NoScaleOffset] _Rust ("Colour over it", 2D) = "white" {}
+        [NoScaleOffset] _Surface ("Surface: height, cracks, slope", 2D) = "black" {}
         _Scale ("Texture repeats per metre", Float) = 1.2
         _Bump ("Relief", Float) = 0.6
         _Gloss ("Gloss", Range(0, 1)) = 0.4
@@ -15,6 +18,7 @@ Shader "Fenrir/Stage/Actor"
         _Edge ("Blade edge share", Range(0, 1)) = 0
         _Sway ("Hanging share", Range(0, 1)) = 0
         _Heat ("Heat", Range(0, 2)) = 0
+        _HeatFlat ("Heat share of the flat of a blade", Range(0, 2)) = 0.35
         _HeatColor ("Heat colour", Color) = (1, 0.35, 0.08, 1)
         _Hurt ("Hurt", Range(0, 1)) = 0
         _Burn ("Burnt away", Range(0, 1)) = 0
@@ -31,6 +35,9 @@ Shader "Fenrir/Stage/Actor"
         #include "StageCommon.hlsl"
         #include "SpellLight.hlsl"
 
+        TEXTURE2D(_Surface);  SAMPLER(sampler_Surface);
+        TEXTURE2D(_Rust);     SAMPLER(sampler_Rust);
+
         CBUFFER_START(UnityPerMaterial)
             half4 _Base;
             half4 _HeatColor;
@@ -43,6 +50,7 @@ Shader "Fenrir/Stage/Actor"
             half  _Edge;
             half  _Sway;
             half  _Heat;
+            half  _HeatFlat;
             half  _Hurt;
             half  _Burn;
             half  _Fogged;
@@ -89,7 +97,7 @@ Shader "Fenrir/Stage/Actor"
 
             half4 Frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
             {
-                half4 surface = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, i.uv);
+                half4 surface = SAMPLE_TEXTURE2D(_Surface, sampler_Surface, i.uv);
                 clip(surface.r * 0.75 + surface.g * 0.25 - _Burn * 1.02 + 0.001);
 
                 half3 n = normalize(i.normalWS) * (front ? 1.0 : -1.0);
@@ -109,7 +117,7 @@ Shader "Fenrir/Stage/Actor"
                 light += _StageSunColor.rgb * saturate(sun);
                 light += _StageFireColor.rgb * saturate(0.35 - n.y * 0.4 + abs(n.x) * 0.5) * 0.10 * flicker;
                 light += SpellLight(i.positionWS, n);
-                half3 color = _Base.rgb * light * shade;
+                half3 color = _Base.rgb * SAMPLE_TEXTURE2D(_Rust, sampler_Rust, i.uv).rgb * light * shade;
 
                 // The fire behind catches every edge. This is what draws the figure.
                 half edge = 1.0 - facing;
@@ -127,7 +135,7 @@ Shader "Fenrir/Stage/Actor"
                 color += _StageEmberColor.rgb * _Glow * i.color.g * (0.8 + 0.4 * surface.r) * flicker;
 
                 half hot = _Edge * i.color.b;
-                color += _HeatColor.rgb * _Heat * (hot * 3.2 + _Edge * 0.35 * lerp(0.4, 1.0, surface.r));
+                color += _HeatColor.rgb * _Heat * (hot * 3.2 + _Edge * _HeatFlat * lerp(0.4, 1.0, surface.r));
                 color += _StageSunColor.rgb * hot * 0.22;
 
                 // Glowing lip of whatever is burning away.
@@ -172,7 +180,7 @@ Shader "Fenrir/Stage/Actor"
 
             half4 Frag(Varyings i) : SV_Target
             {
-                half4 surface = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, i.uv);
+                half4 surface = SAMPLE_TEXTURE2D(_Surface, sampler_Surface, i.uv);
                 clip(surface.r * 0.75 + surface.g * 0.25 - _Burn * 1.02 + 0.001);
                 return half4(0.012, 0.010, 0.012, _ShadowAlpha * i.fade);
             }

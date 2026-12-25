@@ -19,11 +19,13 @@ namespace Fenrir.Stage
             return Body;
         }
 
-        public static ActorSkin Revenant(StageMaterials materials)
+        /// <param name="plate">The surface of its armour and sword, packed like the stage's own, which it has without one.</param>
+        /// <param name="rust">The colour of the two, given together with the surface.</param>
+        public static ActorSkin Revenant(StageMaterials materials, Texture plate = null, Texture rust = null)
         {
-            Material plate = materials.Make("StageActor");
-            Set(plate, new Color(0.105f, 0.105f, 0.125f), scale: 1.5f, bump: 0.75f, gloss: 0.42f, rim: 1.15f);
-            plate.SetFloat(StageMaterials.Id.Ember, 0.55f);
+            Material body = materials.Make("StageActor");
+            Set(body, new Color(0.105f, 0.105f, 0.125f), scale: 1.5f, bump: 0.75f, gloss: 0.42f, rim: 1.15f);
+            body.SetFloat(StageMaterials.Id.Ember, 0.55f);
 
             Material cloth = materials.Make("StageActor");
             Set(cloth, new Color(0.085f, 0.072f, 0.075f), scale: 2.2f, bump: 0.5f, gloss: 0.04f, rim: 0.95f);
@@ -32,19 +34,28 @@ namespace Fenrir.Stage
             cloth.SetFloat(StageMaterials.Id.Cull, (float)UnityEngine.Rendering.CullMode.Off);
 
             Material metal = materials.Make("StageActor");
-            Set(metal, new Color(0.23f, 0.235f, 0.26f), scale: 1.1f, bump: 0.35f, gloss: 0.72f, rim: 1.4f);
+            bool painted = plate != null && rust != null;
+            // The painted colour is itself about a fifth, which the material's own makes up for.
+            Set(metal, painted ? new Color(0.51f, 0.52f, 0.57f) : new Color(0.23f, 0.235f, 0.26f), scale: 1.1f, bump: 0.35f, gloss: 0.72f, rim: 1.4f);
             metal.SetFloat(StageMaterials.Id.Edge, 1f);
-            metal.SetFloat(StageMaterials.Id.Ember, 0.25f);
+            metal.SetFloat(StageMaterials.Id.Ember, painted ? 1f : 0.25f);
+            if (painted)
+            {
+                metal.SetTexture(StageMaterials.Id.OwnSurface, plate);
+                metal.SetTexture(StageMaterials.Id.Rust, rust);
+            }
 
             Material blade = materials.Make("StageActor");
             blade.CopyPropertiesFromMaterial(metal);
+            // Only the thin edge is marked as one; the rust would swallow the heat of the rest, which is the warning.
+            if (painted) blade.SetFloat(StageMaterials.Id.HeatFlat, 1.5f);
 
             Material ember = materials.Make("StageActor");
             Set(ember, new Color(0.10f, 0.05f, 0.03f), scale: 3f, bump: 0.2f, gloss: 0f, rim: 0.4f);
             ember.SetFloat(StageMaterials.Id.Glow, 1f);
             ember.SetFloat(StageMaterials.Id.Fogged, 0.3f);
 
-            return new ActorSkin { Body = plate, Cloth = cloth, Metal = metal, Ember = ember, Blade = blade };
+            return new ActorSkin { Body = body, Cloth = cloth, Metal = metal, Ember = ember, Blade = blade };
         }
 
         /// <summary>The player's own gauntlets, sleeve and blade: colder, so they never read as the enemy's.</summary>

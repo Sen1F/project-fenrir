@@ -24,6 +24,8 @@ namespace Fenrir.Stage
             public static readonly int Flicker     = Shader.PropertyToID("_StageFlicker");
             public static readonly int Time        = Shader.PropertyToID("_StageTime");
 
+            public static readonly int OwnSurface  = Shader.PropertyToID("_Surface");
+            public static readonly int Rust        = Shader.PropertyToID("_Rust");
             public static readonly int Base        = Shader.PropertyToID("_Base");
             public static readonly int Ash         = Shader.PropertyToID("_Ash");
             public static readonly int AshAmount   = Shader.PropertyToID("_AshAmount");
@@ -39,6 +41,7 @@ namespace Fenrir.Stage
             public static readonly int Edge        = Shader.PropertyToID("_Edge");
             public static readonly int Sway        = Shader.PropertyToID("_Sway");
             public static readonly int Heat        = Shader.PropertyToID("_Heat");
+            public static readonly int HeatFlat    = Shader.PropertyToID("_HeatFlat");
             public static readonly int HeatColor   = Shader.PropertyToID("_HeatColor");
             public static readonly int Hurt        = Shader.PropertyToID("_Hurt");
             public static readonly int Burn        = Shader.PropertyToID("_Burn");
@@ -80,6 +83,7 @@ namespace Fenrir.Stage
             Shader found = Resources.Load<Shader>(Folder + shader);
             if (found == null) throw new InvalidOperationException($"The shader Resources/{Folder}{shader} is missing.");
             var material = new Material(found) { name = shader };
+            if (material.HasTexture(Id.OwnSurface)) material.SetTexture(Id.OwnSurface, _surface);
             _owned.Add(material);
             return material;
         }

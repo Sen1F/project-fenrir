@@ -218,18 +218,24 @@ def show_flat(turn, height, near=0.0):
 SWORD_REST = frame(REST_HAND["R"][1], REST_HAND["R"][0])
 
 
+BOTH = 0.72  # metres from the left shoulder to a hilt it can still close on
+
+
 class Solver:
     def __init__(self, bones):
         self.bones = bones
         self.h = {n: b[0] for n, b in bones.items()}
         self.notes = {}
         self.at = 0
+        self.pitch = {}
 
     def note(self, key, v):
         self.notes[key] = max(self.notes.get(key, (0.0, 0)), (v, self.at))
 
-    def solve(self, c):
-        """One frame: channel dict -> {bone: (turn from rest, head position)} for the body."""
+    def solve(self, c, pitches=None, left=None, right=None):
+        """One frame: channel dict -> {bone: (turn from rest, head position)} for the body. pitches:
+        how far each foot is up on its toes, when that has already been settled; left and right:
+        likewise where the hands hold, as the chest sees it."""
         H = self.h
         out = {}
         travel = v3(0, c["travel"][0], 0)
@@ -268,6 +274,14 @@ class Solver:
         d, edge = blade_axes(c["b"])
         w = c["at"][3]
         gr = (centre + c["g"]) * (1 - w) + c["at"][:3] * w
+        self.right = rc.T @ (gr - chest)
+        if right is not None:
+            gr = chest + rc @ right
+        lw = float(np.clip(c["lw"][0], 0, 1))
+        lw = lw * lw * (3 - 2 * lw)
+        if lw > 0 and c["at"][3] < 0.5:  # a hilt held in both hands stays where both can reach it
+            to = on_chest(H["upperarm.L"]) - (gr - d * SWORD_BACK)
+            gr = gr + unit(to) * max(0.0, float(np.linalg.norm(to)) - BOTH) * lw
         if c["pierce"][0] < 0.5:  # the blade rides on the ground rather than going through it
             tip = gr + d * BLADE_TIP
             if tip[2] < 0.03:
@@ -277,14 +291,15 @@ class Solver:
                 nd = v3(d[0] * k, d[1] * k, s)
                 edge = turn_to(d, nd) @ edge
                 d = nd
-        lw = float(np.clip(c["lw"][0], 0, 1))
-        lw = lw * lw * (3 - 2 * lw)
         w = c["lat"][3]
         free = (centre + c["l"]) * (1 - w) + c["lat"][:3] * w
         for side, grip, swivel in (("R", gr, c["e"][0]), ("L", free, c["e"][1])):
             sg = 1 if side == "L" else -1
             if side == "L":
                 grip = free * (1 - lw) + (out["sword"][1] - d * SWORD_BACK) * lw
+                self.left = rc.T @ (grip - chest)
+                if left is not None:
+                    grip = chest + rc @ left
             # The shoulder follows the hand a little: up when it is raised, forward when it reaches.
             s0 = on_chest(H[f"upperarm.{side}"])
             cl = on_chest(H[f"clav.{side}"])
@@ -331,7 +346,7 @@ class Solver:
                 out["sword_tip"] = (rs, gr2 + d * BLADE_TIP)
 
         for side in "LR":
-            self._leg(out, side, c[side], rh, hips, travel)
+            self._leg(out, side, c[side], rh, hips, travel, None if pitches is None else pitches[side])
         return out
 
     @staticmethod
@@ -369,24 +384,26 @@ class Solver:
         rt = axis_angle(axis, 70 * curl) @ axis_angle(h0, sg * -38 * curl)
         out[f"thumb.{side}"] = (turn @ rt, wrist + turn @ (H[f"thumb.{side}"] - hand))
 
-    def _leg(self, out, side, f, rh, hips, travel):
+    def _leg(self, out, side, f, rh, hips, travel, pitch=None):
         H = self.h
         sg = 1 if side == "L" else -1
         rest = REST_LEG[side]
         hip = hips + rh @ (rest[0] - H["hips"])
         ball = v3(f[0], f[1], f[2] + rest[3][2])
         yaw = rz(f[3])
-        pitch = f[4]
+        settled = pitch is not None
+        pitch = pitch if settled else f[4]
         for _ in range(40):  # a leg at full stretch lifts its heel instead of dragging the foot
             turn = yaw @ rx(pitch)
             ankle = ball + turn @ (rest[2] - rest[3])
             gap = float(np.linalg.norm(ankle - hip)) - (THIGH + SHIN) * 0.985
-            if gap <= 0 or pitch >= 62:
+            if settled or gap <= 0 or pitch >= 62:
                 break
             more = min(62.0, pitch + max(0.4, min(6.0, gap * 160)))
             if np.linalg.norm(ball + yaw @ rx(more) @ (rest[2] - rest[3]) - hip) >= np.linalg.norm(ankle - hip):
                 break  # a foot out in front gains nothing by it
             pitch = more
+        self.pitch[side] = pitch
         pole = yaw @ FWD * 0.8 + rh @ FWD * 0.45 + v3(sg * 0.12, 0, 0) + rh @ v3(0, 0, 0.1)
         knee, end, short = two_bone(hip, ankle, THIGH, SHIN, pole)
         self.note(f"leg.{side}", short)

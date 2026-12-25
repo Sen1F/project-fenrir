@@ -49,6 +49,7 @@ import revenant_model as model  # noqa: E402
 import revenant_motion as motion  # noqa: E402
 
 FPS = M.FPS
+JUMP = 46.0  # degrees in one frame; the wrist in the middle of a cut comes close to it
 
 
 def build(only=None):
@@ -60,6 +61,11 @@ def build(only=None):
         clips = [c for c in clips if c.loop or c.name in only or c.chain and "follows" not in c.info]
     solver = R.Solver(bones)
     frames, report = M.animate(clips, solver, M.Cloth(groups, bones))
+    body_bones = {n: b for n, b in bones.items() if not n.startswith(("robe", "cape", "hood"))}
+    quick = sorted(((*M.quickest(f, body_bones), n) for n, f in frames.items()), reverse=True)
+    print("quickest joints:", ", ".join(f"{n} {bone} {turn:.0f} deg at {f}" for turn, bone, f, n in quick[:6]))
+    if quick[0][0] > JUMP:
+        raise SystemExit(f"a joint jumps: {quick[0]}")
     rig = D.armature("ash_revenant", bones)
     body_list, sword_list = model.build_lists()
     mats = model.materials()

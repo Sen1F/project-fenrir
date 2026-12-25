@@ -84,8 +84,9 @@ class Clip:
     def channels(self, frame):
         out = {}
         ease = smooth(frame / 6) * smooth((self.length - frame) / 6)
-        if self.snap:
-            ease = smooth((self.length - frame) / 6) * min(1.0, frame / 2)
+        if self.snap:  # struck: at speed from the first frame, but no joint gets there in one
+            ease = smooth((self.length - frame) / 6) * min(1.0, frame / 5)
+            frame -= 0.8 * min(1.0, frame / 1.6) * smooth((12 - frame) / 9)
         for ch, cv in self.curves.items():
             v = cv.at(frame + LEAD.get(ch, 0.0) * self.lead * ease)
             if ch in ARC:
@@ -99,9 +100,9 @@ class Clip:
 
 # ------------------------------------------------------------------------------------- cloth
 
-def calm_elbow(frames, side, limit=26.0):
+def calm_elbow(frames, side, kept=(), limit=14.0):
     """A nearly straight arm can swing its elbow round in a frame; spread such a swing out. The
-    shoulder, the hand and the first and last frames are left alone."""
+    shoulder, the hand, the first and last frames and those `kept` are left alone."""
     up, low, hand = f"upperarm.{side}", f"forearm.{side}", f"hand.{side}"
     ref, last, around = None, None, []
     for b in frames:
@@ -121,7 +122,7 @@ def calm_elbow(frames, side, limit=26.0):
         if step.max() <= limit:
             break
         busy = {j for i in np.nonzero(step > limit)[0] for j in range(i - 1, i + 3)}
-        turn = np.array([(turn[i - 1] + 2 * t + turn[i + 1]) / 4 if i in busy and 0 < i < n - 1 else t for i, t in enumerate(turn)])
+        turn = np.array([(turn[i - 1] + 2 * t + turn[i + 1]) / 4 if i in busy and 0 < i < n - 1 and i not in kept else t for i, t in enumerate(turn)])
     for i, b in enumerate(frames):
         if abs(turn[i] - was[i]) < 0.01:
             continue
@@ -133,9 +134,10 @@ def calm_elbow(frames, side, limit=26.0):
         b[up], b[low] = (tu, a), (tf, elbow)
 
 
-def calm_hand(frames, side="L", limit=38.0):
+def calm_hand(frames, side="L", kept=(), limit=38.0):
     """Letting go of the grip or taking it can ask the wrist for half a turn at once; spread any such
-    turn over the frames around it. The forearm and the first and last frames are left alone."""
+    turn over the frames around it. The forearm, the first and last frames and those `kept` are left
+    alone."""
     arm, hand = f"forearm.{side}", f"hand.{side}"
     held = [f"fingers.{side}", f"claws.{side}", f"thumb.{side}"]
     loc = [b[arm][0].T @ b[hand][0] for b in frames]
@@ -145,7 +147,7 @@ def calm_hand(frames, side="L", limit=38.0):
         if max(step) <= limit:
             break
         busy = {j for i, s in enumerate(step) if s > limit for j in range(i - 1, i + 3)}
-        loc = [R.slerp(m, R.slerp(loc[i - 1], loc[i + 1], 0.5), 0.5) if i in busy and 0 < i < n - 1 else m
+        loc = [R.slerp(m, R.slerp(loc[i - 1], loc[i + 1], 0.5), 0.5) if i in busy and 0 < i < n - 1 and i not in kept else m
                for i, m in enumerate(loc)]
     for b, m in zip(frames, loc):
         old, wrist = b[hand]
@@ -156,10 +158,100 @@ def calm_hand(frames, side="L", limit=38.0):
             b[k] = (fix @ b[k][0], wrist + fix @ (b[k][1] - wrist))
 
 
-def steady(frames):
+NEAR = 0.46  # metres from shoulder to grip: any closer and the elbow has to flip
+
+
+def calm_reach(places, free, shoulder, limit):
+    """Hands are judged from the chest that carries them: a swing too quick for a shoulder is spread
+    over the frames around it. Frames that are not free stay as they are."""
+    loc, n = list(places), len(places)
+    for i, p in enumerate(loc):  # nor may a hand pass through its own shoulder: it goes round in front
+        d = p - shoulder
+        far = float(np.linalg.norm(d))
+        if 0 < i < n - 1 and free[i] and far < NEAR:
+            loc[i] = shoulder + R.unit(d - R.v3(0, NEAR - far, 0)) * (0.8 * NEAR + 0.2 * far)
+    for _ in range(80):
+        arm = [R.unit(p - shoulder) for p in loc]
+        busy = {j for i in range(n - 1) if math.degrees(math.acos(max(-1.0, min(1.0, float(arm[i] @ arm[i + 1]))))) > limit
+                for j in range(i - 1, i + 3) if 0 < j < n - 1 and free[j]}
+        if not busy:
+            break
+        old = list(loc)
+        for i in busy:
+            loc[i] = (old[i - 1] + 2 * old[i] + old[i + 1]) / 4
+    return loc
+
+
+def calm_values(v, limit, kept=()):
+    """Smooth a list of numbers only where it steps by more than limit; its ends and the `kept` stay."""
+    v = np.array(v, float)
+    for _ in range(80):
+        busy = {j for i in np.nonzero(np.abs(np.diff(v)) > limit)[0] for j in range(i - 1, i + 3) if 0 < j < len(v) - 1 and j not in kept}
+        if not busy:
+            break
+        old = v.copy()
+        for i in busy:
+            v[i] = (old[i - 1] + 2 * old[i] + old[i + 1]) / 4
+    return v
+
+
+def quickest(frames, bones):
+    """The joint that turns most between two frames, against its parent: (degrees, bone, frame)."""
+    worst = (0.0, "", 0)
+    for n, (_, _, parent) in bones.items():
+        if parent in frames[0] and n in frames[0] and not n.startswith("sword"):
+            loc = [f[parent][0].T @ f[n][0] for f in frames]
+            for i in range(len(loc) - 1):
+                worst = max(worst, (math.degrees(np.linalg.norm(R.rotvec(loc[i].T @ loc[i + 1]))), n, i))
+    return worst
+
+
+def solve_clip(clip, solver):
+    """Every frame of a clip, with no joint asked to turn faster than it could."""
+    channels = [clip.channels(f) for f in range(clip.length + 1)]
+    pitch, left, right = {"L": [], "R": []}, [], []
+    for c in channels:
+        solver.solve(c)
+        for s in "LR":
+            pitch[s].append(solver.pitch[s])
+        left.append(solver.left)
+        right.append(solver.right)
+    kept = (clip.contact, clip.chain)  # where other clips take over
+    pitch = {s: calm_values(p, 18.0, kept) for s, p in pitch.items()}
+    left = calm_reach(left, [f not in kept and c["lw"][0] < 0.98 and c["lat"][3] < 0.02 for f, c in enumerate(channels)],
+                      R.v3(0.26, 0.02, 0.20), 15.0)
+    right = calm_reach(right, [f not in kept and c["at"][3] < 0.02 for f, c in enumerate(channels)], R.v3(-0.26, 0.02, 0.20), 26.0)
+    solver.notes, frames = {}, []
+    for f, c in enumerate(channels):
+        solver.at = f
+        frames.append(solver.solve(c, {s: pitch[s][f] for s in "LR"}, left[f], right[f]))
+    steady(frames, kept)
+    return frames
+
+
+def calm_plate(frames, side, kept=(), limit=22.0):
+    """A shoulder plate follows its arm, but not the flip an arm makes on its way overhead."""
+    clav, plate = f"clav.{side}", f"pauldron.{side}"
+    loc = [b[clav][0].T @ b[plate][0] for b in frames]
+    n = len(loc)
+    for _ in range(80):
+        step = [math.degrees(np.linalg.norm(R.rotvec(loc[i].T @ loc[i + 1]))) for i in range(n - 1)]
+        busy = {j for i, s in enumerate(step) if s > limit for j in range(i - 1, i + 3) if 0 < j < n - 1 and j not in kept}
+        if not busy:
+            break
+        old = list(loc)
+        for i in busy:
+            loc[i] = R.slerp(old[i], R.slerp(old[i - 1], old[i + 1], 0.5), 0.5)
+    for b, m in zip(frames, loc):
+        b[plate] = (b[clav][0] @ m, b[plate][1])
+
+
+def steady(frames, kept=()):
     for side in "LR":
-        calm_elbow(frames, side)
-    calm_hand(frames, "L")
+        calm_elbow(frames, side, kept)
+        calm_plate(frames, side, kept)
+    calm_hand(frames, "L", kept)
+    calm_hand(frames, "R", kept)
 
 
 class Cloth:
@@ -302,12 +394,7 @@ def animate(clips, solver, cloth):
     held, done, report, local = {}, {}, {}, {}
     order = {c.name: (0 if c.loop else 1 if c.chain and "follows" not in c.info else 2) for c in clips}
     for clip in sorted(clips, key=lambda c: order[c.name]):
-        solver.notes = {}
-        frames = []
-        for f in range(clip.length + 1):
-            solver.at = f
-            frames.append(solver.solve(clip.channels(f)))
-        steady(frames)
+        frames = solve_clip(clip, solver)
         report[clip.name] = dict(solver.notes)
         n = clip.length
         if clip.loop:

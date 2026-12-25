@@ -169,13 +169,17 @@ namespace Fenrir.Tests.PlayMode
 
             Transform tip = _view.Duel.Enemy.Body.BladeTip;
             float began = -1f, played = 0f;
-            using var player = new WatchedPlayer(engine, loses, PlayerSeed);
+            using var player = new StagePlayerBench(engine, loses ? PlayStyle.Poor : PlayStyle.Good, PlayerSeed);
             while (_screen.Flow.Phase == StageDuelPhase.Fighting && _clock < FightLimit)
             {
                 if (engine.Outcome == DuelOutcome.Ongoing && engine.Time > 0f)
                 {
                     if (began < 0f) began = Time.realtimeSinceStartup;
-                    player.Advance(engine.Time - played);
+                    if (engine.Time > played)
+                    {
+                        player.Look(engine.Time - played);
+                        player.Give(engine.Time - played);
+                    }
                     played = engine.Time;
                 }
                 yield return null;

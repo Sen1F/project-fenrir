@@ -13,13 +13,18 @@ namespace Fenrir.Stage
 
         public readonly SpellFxSwarm  Swarm;
         public readonly SpellFxBodies Bodies;
+        public readonly SpellFxShield Shield;
+        public readonly SpellFxJaws   Jaws;
         public readonly SpellFxLight  Light = new();
+        public readonly SpellFxScorch Scorch = new();
         public readonly ContactSparks Sparks;
         public readonly SpellColours  Colours;
         public readonly Transform     Eye;
         public readonly float         Ground;
 
         public float Clock { get; private set; }
+        /// <summary>0 embers, 1 the element as it is, 2 white; eased, so nothing jumps.</summary>
+        public float Hot = 1f;
         /// <summary>What burns goes on burning on this: the enemy's chest. Null for nobody.</summary>
         public Transform Victim;
 
@@ -36,6 +41,8 @@ namespace Fenrir.Stage
             look.SetColor(Smoke, colours.Smoke);
             Swarm  = new SpellFxSwarm(root, look, quality);
             Bodies = new SpellFxBodies(root, materials, colours);
+            Shield = new SpellFxShield(root, materials, ground, colours);
+            Jaws   = new SpellFxJaws(root, materials, colours);
             Sparks = ContactSparks.Create(root, materials, quality, ground);
         }
 
@@ -43,8 +50,11 @@ namespace Fenrir.Stage
         {
             Clock += seconds;
             Bodies.Advance(seconds);
+            Shield.Advance(seconds, Hot);
+            Jaws.Advance(seconds, Eye);
             Sparks.Advance(seconds, Eye);
             Light.Advance(seconds, Clock);
+            Scorch.Advance(seconds, Victim);
             Swarm.Advance(seconds, Clock, Ground, Eye);
         }
 
@@ -52,6 +62,7 @@ namespace Fenrir.Stage
         {
             Swarm.Dispose();
             Light.Dark();
+            Scorch.Clear();
         }
 
         // Soft and without cracks, unlike the stage's surface: flames show every hard line in their noise.

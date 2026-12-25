@@ -266,7 +266,6 @@ namespace Fenrir.Stage
                     _hands.WardStruck(1f, perfect: false);
                     _eyes.Knock(new Vector3(-way.y * 2.4f + 1f, way.x * 2.6f, -way.x * 2f), new Vector3(way.x * 0.03f, way.y * 0.03f, -0.10f));
                     _eyes.Shake(0.45f);
-                    _sparks.Fly(_hands.GuardAt, _eyes.Head.rotation * new Vector3(way.x * 0.7f, 0.6f, -0.2f), WardSpark, 0.9f);
                     Hold(StopGuarded);
                     break;
 
@@ -274,7 +273,6 @@ namespace Fenrir.Stage
                     _hands.WardStruck(0.35f, perfect: true);
                     _eyes.Knock(new Vector3(0.8f, way.x * 1.2f, -way.x), new Vector3(0f, 0f, 0.05f));
                     _eyes.Shake(0.35f);
-                    _sparks.Fly(_hands.GuardAt, _eyes.Head.rotation * new Vector3(-way.x * 0.6f, 0.8f, 0.4f), WardSpark, 1.5f, 1.2f);
                     Hold(StopPerfect);
                     break;
 
@@ -347,11 +345,7 @@ namespace Fenrir.Stage
 
         public void GuardWorn(Fighter whose, float left)
         {
-            if (whose == Fighter.Player)
-            {
-                _hands.WardStruck(1f, perfect: false);
-                return;
-            }
+            if (whose == Fighter.Player) return;      // the blow that wore it has been shown by its end
             _enemy.Jolt(ActorClips.GuardHit, _castFrom, ActorClips.Guard);
             Vector3 at = Vector3.Lerp(_enemy.Body.BladeBase.position, _enemy.Body.BladeTip.position, 0.3f);
             _sparks.Fly(at, new Vector3(0f, 0.7f, -0.8f), SteelSpark, 0.7f + 0.6f * (1f - left), 0.8f);
@@ -367,7 +361,6 @@ namespace Fenrir.Stage
                 _hands.Ward(Hand.Both, false);
                 _hands.Throw(1f);
                 _eyes.Knock(new Vector3(-6f, 0f, 3f), new Vector3(0f, -0.05f, -0.25f));
-                _sparks.Fly(_hands.GuardAt, _eyes.Head.up, WardSpark, 1.6f, 1.3f);
             }
             else
             {
@@ -477,8 +470,9 @@ namespace Fenrir.Stage
             _hands.Channel(on, _energy);
         }
 
-        public void CasterIs(float energy, float temper, float weapon)
+        public void CasterIs(float energy, int heat, float heatLeft)
         {
+            _hands.Heat(heat, heatLeft);
             _energy = energy;
             if (_draws) _hands.Channel(true, energy);
         }

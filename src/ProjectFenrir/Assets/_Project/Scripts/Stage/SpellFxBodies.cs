@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Fenrir.Stage
 {
     /// <summary>The large shapes a cast can take, as numbered in SpellBody.shader.</summary>
-    internal enum BodyShape { Orb = 0, Crescent = 1, Ward = 2, Jet = 3, GroundRing = 4 }
+    internal enum BodyShape { Orb = 0, Crescent = 1, Ward = 2, Jet = 3, GroundRing = 4, Claws = 5 }
 
     /// <summary>The colours of an element, from its cold edge to its bright heart.</summary>
     internal struct SpellColours { public Color Edge, Body, Core, Smoke, Light; }
@@ -14,8 +14,11 @@ namespace Fenrir.Stage
     /// </summary>
     internal sealed class SpellFxBodies
     {
-        private const int Orbs = 4, Crescents = 4, Wards = 2, Jets = 2, Rings = 1;
+        private const int Orbs = 4, Crescents = 4, Wards = 2, Jets = 2, Rings = 1, ClawSets = 2;
         private const float Unculled = 100f;
+        // Each shape is drawn once, faded out, as the fight is built: the graphics card prepares what it has
+        // never drawn at first sight, and that must not happen in the middle of a cast.
+        private const float WarmSeconds = 0.10f;
         private const int OrbColumns = 24, OrbRows = 14, FanColumns = 28, FanRows = 6, JetColumns = 20;
 
         private static class Id
@@ -36,9 +39,9 @@ namespace Fenrir.Stage
             public Vector3 Drift;
         }
 
-        private readonly Body[] _bodies = new Body[Orbs + Crescents + Wards + Jets + Rings];
+        private readonly Body[] _bodies = new Body[Orbs + Crescents + Wards + Jets + Rings + ClawSets];
         private int _filled;
-        private float _seed;
+        private float _seed, _warm = WarmSeconds;
 
         public SpellFxBodies(Transform root, StageMaterials materials, SpellColours colours)
         {
@@ -48,6 +51,7 @@ namespace Fenrir.Stage
             Add(BodyShape.Ward, pane, Wards, root, materials, colours);
             Add(BodyShape.Jet, Sheet(materials, "Jet", JetColumns, 2, (x, y) => new Vector3(x, y, 0f), -1f), Jets, root, materials, colours);
             Add(BodyShape.GroundRing, Sheet(materials, "Ring", 2, 2, (x, y) => new Vector3(x * 2f - 1f, 0f, y * 2f - 1f), 0f), Rings, root, materials, colours);
+            Add(BodyShape.Claws, Claws(materials), ClawSets, root, materials, colours);
         }
 
         private void Add(BodyShape shape, Mesh mesh, int count, Transform root, StageMaterials materials, SpellColours colours)
@@ -60,8 +64,9 @@ namespace Fenrir.Stage
                 look.SetColor(Id.Body, colours.Body);
                 look.SetColor(Id.Core, colours.Core);
                 MeshRenderer view = StageParts.Renderer(root, shape.ToString(), mesh, look);
-                if (shape != BodyShape.Orb) view.localBounds = new Bounds(Vector3.zero, Vector3.one * Unculled);
-                view.enabled = false;
+                look.SetFloat(Id.Fade, 1f);
+                look.SetFloat(Id.Power, 0f);
+                view.localBounds = new Bounds(Vector3.zero, Vector3.one * Unculled);
                 _bodies[_filled++] = new Body { Shape = shape, View = view, At = view.transform, Look = look };
             }
         }
@@ -125,6 +130,8 @@ namespace Fenrir.Stage
 
         public void Advance(float seconds)
         {
+            if (_warm > 0f && (_warm -= seconds) <= 0f)
+                foreach (Body b in _bodies) if (!b.Used) b.View.enabled = false;
             for (int i = 0; i < _bodies.Length; i++)
             {
                 ref Body b = ref _bodies[i];
@@ -147,6 +154,18 @@ namespace Fenrir.Stage
                 return new Vector3(Mathf.Cos(turn) * Mathf.Cos(rise), Mathf.Sin(rise), Mathf.Sin(turn) * Mathf.Cos(rise)) * 0.5f;
             }, (c, r) => new Vector2(c / (float)OrbColumns, r / (float)OrbRows));
             return materials.Own(maker.Build("Orb"));
+        }
+
+        // Three strips in one: x runs along the claw, y says which one it is.
+        private static Mesh Claws(StageMaterials materials)
+        {
+            var maker = new MeshMaker();
+            for (int claw = -1; claw <= 1; claw++)
+            {
+                int which = claw;
+                maker.Grid(JetColumns, 2, (c, r) => new Vector3(c / (JetColumns - 1f), which, 0f), (c, r) => new Vector2(c / (JetColumns - 1f), r * 2f - 1f));
+            }
+            return materials.Own(maker.Build("Claws"));
         }
 
         private static Mesh Sheet(StageMaterials materials, string name, int columns, int rows, System.Func<float, float, Vector3> at, float lowest)

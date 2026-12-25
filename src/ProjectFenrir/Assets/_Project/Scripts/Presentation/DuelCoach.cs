@@ -163,6 +163,12 @@ namespace Fenrir.Presentation
         {
             switch (cue)
             {
+                case LessonCue.Flick:  return Touch ? "Flick at it while it attacks. Each flick that lands then cracks its guard and lights a mark."
+                                                    : "Flick the mouse, or press an arrow, while it attacks. Each flick that lands then cracks its guard and lights a mark.";
+                case LessonCue.Pour:   return Touch ? "Its guard is broken. Hold to pour your fire into it, and let go as it rises."
+                                                    : "Its guard is broken. Hold the mouse button, or J or L, to pour your fire into it, and let go as it rises.";
+                case LessonCue.Draw:   return Touch ? "Pouring costs energy. Stand still and draw it back while its guard is down."
+                                                    : "Pouring costs energy. Hold R, standing still, to draw it back while its guard is down.";
                 case LessonCue.Watch:  return "Watch it. How it draws back shows where the blow will come from.";
                 case LessonCue.Strike: return Touch ? "Tap it to strike. You may strike at any moment."
                                                     : "Click it, or press J, to strike. You may strike at any moment.";
@@ -180,7 +186,7 @@ namespace Fenrir.Presentation
                     {
                         StrikeSide.Left   => Touch ? "From the left. Step right, out of it." : "From the left. Press D to step right.",
                         StrikeSide.Right  => Touch ? "From the right. Step left, out of it." : "From the right. Press A to step left.",
-                        StrikeSide.Low    => Touch ? "At your legs. Step back." : "At your legs. Press W to step back.",
+                        StrikeSide.Low    => Touch ? "At your legs. Step back." : (_engine != null && _engine.IsCaster ? "At your legs. Press S to step back." : "At your legs. Press W to step back."),
                         StrikeSide.Thrust => Touch ? "Straight at you. Step to either side." : "Straight at you. Press A or D to step aside.",
                         _                 => Touch ? "From above. Step to either side." : "From above. Press A or D to step aside.",
                     };

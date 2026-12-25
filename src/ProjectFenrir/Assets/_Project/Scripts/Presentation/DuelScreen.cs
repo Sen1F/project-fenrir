@@ -718,7 +718,11 @@ namespace Fenrir.Presentation
         private void StageFrame(float frame)
         {
             float step = Mathf.Min(frame, MaxTickSeconds);
-            if (_entrance > 0f) _entrance -= _seen.Advance(step);
+            if (_entrance > 0f)
+            {
+                if (!HandsOff) _casterInput.Wait();
+                _entrance -= _seen.Advance(step);
+            }
             else
             {
                 if (InputLive && !HandsOff) _casterInput.Update(_engine);

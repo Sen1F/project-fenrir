@@ -124,7 +124,7 @@ public static partial class Sim
 
         if (mode == "caster")
         {
-            Caster(roster, spells, config, Arg(0, RunPath.RevenantId), int.Parse(Arg(1, "300"), Inv), int.Parse(Arg(2, "4"), Inv));
+            Caster(roster, spells, config, Arg(0, RunPath.RevenantId), int.Parse(Arg(1, "300"), Inv), int.Parse(Arg(2, "4"), Inv), Arg(3, "all"));
             return 0;
         }
 

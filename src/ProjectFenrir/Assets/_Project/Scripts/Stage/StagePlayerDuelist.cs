@@ -142,6 +142,7 @@ namespace Fenrir.Stage
             see.Standing  = enemy.State == EnemyState.Idle;
             see.Braced    = enemy.Braced;
             see.Near      = enemy.Near;
+            see.Wary      = enemy.Wary;
             return see;
         }
 

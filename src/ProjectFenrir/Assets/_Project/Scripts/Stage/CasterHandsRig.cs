@@ -25,6 +25,11 @@ namespace Fenrir.Stage
         private readonly Quaternion[] _rest;
         private readonly float _side, _foreArm;
 
+        /// <summary>As last shown, in the pose's space: for whoever measures a blow.</summary>
+        public Vector3 ShoulderAt { get; private set; }
+        public float   ElbowAngle { get; private set; }
+        public float   WristBend  { get; private set; }
+
         public Material Skin { get; }
         public Transform Hand => _bones[Wrist];
         /// <summary>Just above the hollow of the hand, where what it holds floats.</summary>
@@ -96,6 +101,9 @@ namespace Fenrir.Stage
             float off   = Mathf.Sqrt(Mathf.Max(0f, UpperArm * UpperArm - near * near));
             Vector3 elbow = shoulder + way * near + Vector3.ProjectOnPlane(pose.Elbow, way).normalized * off;
             Vector3 along = (shoulder + way * far - elbow).normalized;
+            ShoulderAt = shoulder;
+            ElbowAngle = Vector3.Angle(shoulder - elbow, along);
+            WristBend  = Vector3.Angle(along, pose.Turn * Vector3.up);
 
             // The forearm rolls with the hand: the wrist itself hardly twists.
             Vector3 across = Vector3.ProjectOnPlane(pose.Turn * Vector3.right, along);

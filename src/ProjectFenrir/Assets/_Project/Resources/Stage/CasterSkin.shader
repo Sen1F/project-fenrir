@@ -26,6 +26,7 @@ Shader "Fenrir/Stage/CasterSkin"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "SpellCommon.hlsl"
+            #define SPELL_UNBURNT
             #include "SpellLight.hlsl"
 
             TEXTURE2D(_Map);  SAMPLER(sampler_Map);

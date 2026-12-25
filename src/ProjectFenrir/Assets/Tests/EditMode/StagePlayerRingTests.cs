@@ -19,6 +19,7 @@ namespace Fenrir.Tests.EditMode
     {
         private const float Frame = 1f / 60f;
         private const int   Tries = 30;
+        private const float Flows = 1f;      // seconds between two strikes that still belong together
 
         private static string Read(string name, [CallerFilePath] string here = "")
             => File.ReadAllText(Path.Combine(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here), "..", "..")), "StreamingAssets", "Config", name));
@@ -84,7 +85,8 @@ namespace Fenrir.Tests.EditMode
                 DuelEngine engine = Fire(seed);
                 var bench = new StagePlayerBench(engine, PlayStyle.Good, seed);
                 int inThis = 0;
-                bool thrown = false;
+                float struck = float.NegativeInfinity;
+                bool thrown = false, drew = false;
                 Hand? parrying = null;
                 bench.Duelist.Did = o => { if (StagePlayerMoves.IsFlick(o.Move)) parrying = o.Hand; };
                 engine.OnEvent += e =>
@@ -95,17 +97,20 @@ namespace Fenrir.Tests.EditMode
                             // A thrown blow is knocked aside from afar.
                             Assert.IsTrue(engine.Front == null || engine.Front.Near || thrown, $"strikes the air, seed {seed}, {engine.Time:F2} s");
                             light++;
+                            struck = engine.Time;
                             if (e.Side == StrikeSide.Left) left++;
                             if (engine.Front != null && engine.Front.IsOpen) inThis++;
                             break;
                         case DuelEventType.StringStarted: thrown = e.Detail == (int)StringUse.Thrown; break;
                         case DuelEventType.StreamStarted: inThis++; break;
+                        case DuelEventType.ChannelStarted: drew = true; break;
                         case DuelEventType.AttackSlipped:
                         case DuelEventType.AttackParried:
                             Assert.IsTrue(false, $"{e.Type}, seed {seed}, {engine.Time:F2} s");
                             break;
-                        case DuelEventType.OpeningStarted: inThis = 0; break;
-                        case DuelEventType.OpeningEnded when inThis > 0:
+                        // The strike or parry that opens it is the first of the combination.
+                        case DuelEventType.OpeningStarted: (inThis, drew) = (engine.Time - struck < Flows ? 1 : 0, false); break;
+                        case DuelEventType.OpeningEnded when inThis > 0 && !drew:
                             openings++;
                             inARow += inThis;
                             if (inThis > 1) strung++;
@@ -250,7 +255,7 @@ namespace Fenrir.Tests.EditMode
         {
             DuelEngine engine = Fire(1);
             var bench = new StagePlayerBench(engine, PlayStyle.Good, 1);
-            while (engine.Outcome == DuelOutcome.Ongoing && bench.Clock < 8f)
+            while (engine.Outcome == DuelOutcome.Ongoing && bench.Clock < 20f)
             {
                 // Every so often the game is deaf for a while.
                 if (bench.Clock % 2f < 1.4f) bench.Give(Frame);

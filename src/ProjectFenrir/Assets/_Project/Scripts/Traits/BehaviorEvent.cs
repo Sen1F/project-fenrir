@@ -22,6 +22,7 @@ namespace Fenrir.Traits
     public class LightMixEvent               : BehaviorEvent { }  // the fight was won mostly with jabs and slashes
     public class AbilityUsedFullEnergyEvent  : BehaviorEvent { }
     public class AbilityUsedLowEnergyEvent   : BehaviorEvent { }  // cast with 30% energy or less in hand
+    public class ChannelUnderThreatEvent     : BehaviorEvent { }  // drew energy in while the enemy was not open, and got some
     public class KillStreakEvent             : BehaviorEvent { public int Count; }
     public class CombatCompletedNoDodgeEvent : BehaviorEvent { }
     public class HitTakenNoDodgeEvent        : BehaviorEvent { }

@@ -28,14 +28,12 @@ namespace Fenrir.Stage
     public sealed class PlayCombination
     {
         private const CastingHand Lead = CastingHand.Right, Other = CastingHand.Left;
-        private const float Changing = 0.26f, Turning = 0.30f, Same = 0.48f, Last = 0.18f;     // to the other hand after a tap, after a flick, with one hand twice, and until a last one has left the hand
+        private const float Changing = 0.26f, Turning = 0.30f, Same = 0.48f, Last = 0.18f, Together = 0.08f;     // to the other hand after a tap, after a flick, with one hand twice, and until a last one has left the hand; a pour takes shape while the other hand still strikes
 
         public string Name;
         public PlayPart[] Parts;
         /// <summary>Ends in the hand's paid spell.</summary>
         public bool Pours;
-        /// <summary>Goes on from a parry, with the hand that made it.</summary>
-        public bool FromParry;
 
         /// <summary>For the right hand, left on the screen is inward.</summary>
         public static readonly PlayCombination[] Table =
@@ -48,12 +46,10 @@ namespace Fenrir.Stage
                 { new PlayPart(PlayMove.FlickLeft, Lead, Same), new PlayPart(PlayMove.FlickRight, Lead, Turning), new PlayPart(PlayMove.Tap, Other, Last) } },
             new() { Name = "knock and tear", Parts = new[]
                 { new PlayPart(PlayMove.Tap, Lead, Changing), new PlayPart(PlayMove.Tap, Other, Same), new PlayPart(PlayMove.FlickLeft, Other, Last) } },
-            new() { Name = "lift and burn", Pours = true, FromParry = true, Parts = new[]
+            new() { Name = "lift and burn", Pours = true, Parts = new[]
                 { new PlayPart(PlayMove.FlickUp, Lead, Same), new PlayPart(PlayMove.FlickDown, Lead, Same), new PlayPart(PlayMove.Hold, Lead, 0.75f) } },
             new() { Name = "knock and burn", Pours = true, Parts = new[]
-                { new PlayPart(PlayMove.Tap, Other, Changing), new PlayPart(PlayMove.Hold, Lead, 0.75f) } },
-            new() { Name = "take and burn", Pours = true, FromParry = true, Parts = new[]
-                { new PlayPart(PlayMove.FlickUp, Lead, Same), new PlayPart(PlayMove.Hold, Lead, 0.75f) } },
+                { new PlayPart(PlayMove.Tap, Other, Together), new PlayPart(PlayMove.Hold, Lead, 0.75f) } },
         };
 
         /// <summary>Seconds from its first strike until its last has landed, or has poured long enough to be worth it.</summary>

@@ -22,6 +22,9 @@ namespace Fenrir.Duel
     /// <summary>How the player moves out of a blow's path. Which blows each one avoids is in DuelRules.</summary>
     public enum Evasion { Left, Right, Duck, Back }
 
+    /// <summary>Where a caster's evasion is: dropping (not yet protected), protected, rising (no evasion, no guard), or over.</summary>
+    public enum EvasionPhase { None, Drop, Protected, Rise }
+
     /// <summary>How the player met a blow; the enemy remembers the last few and answers a habit.</summary>
     public enum AnswerKind { None, Sidestep, Duck, Back, Guard, Parry }
 
@@ -115,9 +118,13 @@ namespace Fenrir.Duel
         RangeChanged,       // Enemy, Detail = (int)EnemyMovement it begins, Amount = seconds the movement takes; DuelEnemy.Distance says how far it is at every moment
         SpellLanded,         // Enemy, Detail = slot: a spell's effects on its target apply at this instant
         EnemyChanged,        // Enemy: it has passed the health at which it changes, once in a fight
+        EnemyWary,           // Enemy, Detail = the punish it expects (as in PunishAnswered): sent as its guard breaks
         PunishAnswered,      // Enemy, Detail = 1 great cast, 2 drawing, 10 + slot a spell: the third equal punish of a broken guard; it got away
         TemperChanged,       // Detail = the stage now, Count = the stage before, Flag = the top stage ran out
-        WeaponFading,        // Side = hand, Amount = share of its uses left, Count = uses left: the weapon is about to dissipate
+        WeaponFading,
+        // A caster's evasion moved on. Detail = (int)EvasionPhase now begun (None = free again),
+        // Count = (int)Evasion, Amount = seconds that phase lasts, Flag = a blow was evaded by it.
+        EvasionPhaseChanged,        // Side = hand, Amount = share of its uses left, Count = uses left: the weapon is about to dissipate
     }
 
     public readonly struct DuelEvent
@@ -233,6 +240,11 @@ namespace Fenrir.Duel
         internal StringUse Provoked;
         /// <summary>It has passed the health at which it changes (EnemyDefinition.ChangeAtHealth).</summary>
         public bool       Changed         { get; internal set; }
+        /// <summary>
+        /// With its guard broken, the punish it is ready for (1 great cast, 2 drawing, 10 + slot a
+        /// spell), or 0. Anything else gets the full opening.
+        /// </summary>
+        public int        Wary            { get; internal set; }
         internal AttackPattern LastProvoked;
         /// <summary>
         /// It has caught as many attacks on its guard as it will: the next one it knocks away. A
@@ -288,7 +300,7 @@ namespace Fenrir.Duel
         /// It has closed in. An enemy with strings stalks at a distance between them and closes in
         /// with the first blow; casts fly longer to a distant enemy. Others are always near.
         /// </summary>
-        public bool  Near         => Distance <= GameConfig.NearDistance;
+        public bool  Near         => Distance <= GameConfig.NearDistance + GameConfig.NearTolerance;
         /// <summary>0 in reach, 1 at the distance it stalks at, and everything between while it moves.</summary>
         public float Distance     { get; internal set; }
         public EnemyMovement Movement { get; internal set; } = EnemyMovement.InReach;
@@ -307,6 +319,12 @@ namespace Fenrir.Duel
         /// <summary>Visible wind-up length of the current strike, without a delayed strike's extra beat.</summary>
         public float WindupSeconds => State == EnemyState.Telegraph ? TelegraphLength : 0f;
         /// <summary>True time to impact, including any delay; infinity when not winding up.</summary>
+        /// <summary>
+        /// Seconds until it begins its next string, whose first warning starts then; infinity unless
+        /// it stands between strings. After a draw has provoked it, this is the time to its rush.
+        /// </summary>
+        public float SecondsToString => State == EnemyState.Idle ? (StateTimer > 0f ? StateTimer : 0f) : float.PositiveInfinity;
+
         public float SecondsToImpact => State == EnemyState.Telegraph
             ? (StateTimer > 0f ? StateTimer : 0f) : float.PositiveInfinity;
         /// <summary>0 at the start of a wind-up, 1 at its top. A delayed strike holds at 1 before impact.</summary>

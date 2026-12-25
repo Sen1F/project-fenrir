@@ -16,6 +16,7 @@ namespace Fenrir.Stage
         private const float WindShare    = 0.50f;     // of the time before a cast leaves, spent winding up
         private const float WindJump     = 0.18f;     // a light cast answers at once: part of the wind-up is skipped
         private const float PastAfter    = 0.050f;
+        private const float FollowsAfter = 1f / 60f;  // the element leaves a frame after the hand has arrived
         private const float BendUp       = 0.05f, BendSide = 0.10f;
 
         private const float LagStiffness = 3.6f, LagDamping = 0.7f, LagPerMetre = 0.13f, LagPerDegree = 0.0035f;
@@ -25,6 +26,7 @@ namespace Fenrir.Stage
         private const float WayHz = 3.6f;             // how briskly a hand makes way
         private const float CounterSeconds = 0.30f;
         private const float DrawBreaks = 0.25f;       // energy held above which letting go of it is seen to snap
+        private static readonly Vector3 OpenGuard = new Vector3(0f, -0.10f, 0.60f);     // where a blow would meet a guard that is not up
         private static readonly Vector3 Shoulder = new Vector3(0.215f, -0.335f, -0.020f);
         private static readonly Vector3 CounterMove = new Vector3(0.012f, -0.018f, -0.050f);
         private static readonly int ChargeId = Shader.PropertyToID("_Charge"), HurtId = Shader.PropertyToID("_Hurt");
@@ -39,6 +41,8 @@ namespace Fenrir.Stage
         private Spring3 _lag = new Spring3(LagStiffness, LagDamping);
         private Vector3 _walk;
         private float _breathTime, _hurt;
+        private const float ClashAside = 0.30f, ClashOver = 0.16f, ClashUp = 0.06f, ClashAhead = 1.15f, ClashNearness = 0.28f;   // where the stage lets the blades meet, and how far towards it the claws do
+        private const float HeatRise = 9f, HeatFall = 4f;
 
         /// <summary>The element of this run decides everything about how the hands move and burn.</summary>
         /// <param name="host">What the effects live in: the place, not the camera.</param>
@@ -55,6 +59,8 @@ namespace Fenrir.Stage
             CasterHandsModel model = CasterHandsModel.Load(materials);
             for (int i = 0; i < hands._arms.Length; i++) hands._arms[i] = new CasterHandsArm(i, hands._root, materials, model);
             hands._style.Take(hands._fx, hands._arms);
+            hands._stance.HeatStage = 1;     // until the rules say otherwise it simply burns
+            hands._stance.HeatLeft  = float.PositiveInfinity;
             foreach (CasterHandsArm arm in hands._arms) arm.Motion.Stand(hands._style.Rest(arm, hands._stance, out _));
             hands.Advance(0f);
             return hands;
@@ -168,7 +174,7 @@ namespace Fenrir.Stage
                 arm.SinceCast = 0f;
                 // Two hands throw one great fire: the right one carries it.
                 if (hand == Hand.Both && i == 0) continue;
-                Launch(new Shot { On = true, Kind = kind, Arm = i, Way = way, Target = target, Leaves = out0, Lands = flight, Power = power, Body = -1 });
+                Launch(new Shot { On = true, Kind = kind, Look = take.Look, Tilt = take.Tilt, Arm = i, Way = way, Target = target, Leaves = Mathf.Min(out0 + FollowsAfter, flight * 0.65f), Lands = flight, Power = power, Body = -1 });
             }
         }
 
@@ -205,48 +211,63 @@ namespace Fenrir.Stage
 
         // ── Defence ───────────────────────────────────────────────────────────
 
+        /// <summary>A shield of the element on the forearm: the left one's, if both hands are asked for.</summary>
         public void Ward(Hand hand, bool up)
         {
-            if (hand == Hand.Both)
+            for (int i = 0; i < _arms.Length; i++)
             {
-                // The bare guard: both forearms, no spell.
-                if (up && !_stance.Guarding) foreach (CasterHandsArm arm in _arms) arm.Motion.Stop();
-                _stance.Guarding = up;
-                if (up) return;
+                bool bears = up && (hand == Hand.Both ? i == 0 : (int)hand == i);
+                if (!up && !Has(hand, i)) continue;
+                if (up && !_stance.Guarding) _arms[i].Motion.Stop();
+                _arms[i].Wards = bears;
             }
-            Each(hand, arm => arm.Wards = up);
+            _stance.Guarding = _arms[0].Wards || _arms[1].Wards;
         }
 
         public void WardStruck(float weight, bool perfect)
         {
             _stance.GuardJolt = perfect ? 0.35f : Mathf.Clamp(weight, 0.4f, 1.4f);
-            _style.GuardStruck(_stance.GuardAt, weight, perfect);
+            _style.GuardStruck(weight, perfect);
             foreach (CasterHandsArm arm in _arms)
             {
-                if (!_stance.Guarding && !arm.Wards) continue;
-                arm.Motion.Push(new Vector3(arm.Side * 0.15f, perfect ? 0.10f : -0.35f, perfect ? 0.6f : -1.5f) * weight, new Vector3(-70f, arm.Side * 40f, 0f) * weight);
-                if (arm.Shield >= 0) _fx.Bodies.Struck(arm.Shield, Vector2.zero, 0f, weight);
+                float share = arm.Wards ? 1f : 0.35f;     // the shield arm takes it, the other feels it
+                arm.Motion.Push(new Vector3(arm.Side * 0.15f, perfect ? 0.10f : -0.35f, perfect ? 0.7f : -1.6f) * (weight * share), new Vector3(-70f, arm.Side * 40f, 0f) * (weight * share));
             }
         }
 
         public void Deflect(Hand hand, Blow blow)
         {
-            Vector3 way = blow switch
+            // The way each blow travels across the view, as the stage shows it.
+            Vector2 travel = blow switch
             {
-                Blow.Left  => -_fx.Eye.right,
-                Blow.Right => _fx.Eye.right,
-                Blow.Low   => -_fx.Eye.up,
-                _          => _fx.Eye.up,
+                Blow.Left     => new Vector2(1f, 0f),
+                Blow.Right    => new Vector2(-1f, 0f),
+                Blow.Overhead => new Vector2(0f, -1f),
+                Blow.Heavy    => new Vector2(-0.49f, -0.87f),
+                Blow.Low      => new Vector2(-0.96f, 0.28f),
+                _             => Vector2.zero,
             };
-            Each(hand, arm =>
+            for (int i = 0; i < _arms.Length; i++)
             {
+                if (!Has(hand, i)) continue;
+                CasterHandsArm arm = _arms[i];
                 HandTake take = _style.Parry(arm, blow);
                 arm.Motion.Jump(Sided(arm, take.Through), 0.55f);
                 Play(arm, take, 0.03f, 0f);
                 Pose(arm);
-                _style.Split(arm, arm.Rig.OnForearm(0.9f) + _fx.Eye.forward * 0.25f, way);
+                Vector2 way  = travel == Vector2.zero ? new Vector2(-arm.Side, 0f) : travel;     // a thrust is swept aside
+                Vector3 clash = _fx.Eye.TransformPoint(-way.x * ClashAside, ClashUp - way.y * ClashOver, ClashAhead);
+                _style.Split(arm, Vector3.Lerp(arm.Rig.OnForearm(1.05f), clash, ClashNearness), _fx.Eye.TransformDirection(way));
                 arm.SinceCast = 0f;
-            });
+            }
+        }
+
+        // ── Heat ──────────────────────────────────────────────────────────────
+
+        public void Heat(int stage, float left)
+        {
+            _stance.HeatStage = Mathf.Clamp(stage, 0, 2);
+            _stance.HeatLeft  = left;
         }
 
         // ── Drawing, conjuring ────────────────────────────────────────────────
@@ -286,6 +307,7 @@ namespace Fenrir.Stage
         public void Throw(float weight)
         {
             _hurt = Mathf.Max(_hurt, Mathf.Clamp01(weight));
+            if (_fx.Shield.Up) _style.GuardBeaten();     // still up if the guard was lowered in this same frame
             _stance.Guarding = _stance.Drawing = false;
             _stance.Drawn = 0f;
             foreach (CasterHandsArm arm in _arms)
@@ -313,6 +335,7 @@ namespace Fenrir.Stage
         public void Advance(float seconds)
         {
             _stance.Clock += seconds;
+            _fx.Hot += (_stance.HeatStage - _fx.Hot) * (1f - Mathf.Exp(-(_stance.HeatStage > _fx.Hot ? HeatRise : HeatFall) * seconds));
             _breathTime   += seconds;
             float cycle = _breathTime / (_stance.Drawing ? DrawBreathSeconds : BreathSeconds) * 2f * Mathf.PI;
             // In quicker than out, as people breathe.
@@ -331,13 +354,15 @@ namespace Fenrir.Stage
                 arm.Motion.Advance(seconds, rest, _makesWay ? Mathf.Max(hz, WayHz) : hz);
                 Pose(arm);
                 arm.Track(seconds);
+                _fx.Swarm.Track(arm.Index, arm.Rig.Palm);
                 arm.Flare    = Mathf.Max(0f, arm.Flare - seconds / FlareSeconds);
                 arm.Guttered = Mathf.Max(0f, arm.Guttered - seconds / GutterSeconds);
                 arm.Glow    += (arm.GlowWanted - arm.Glow) * (1f - Mathf.Exp(-GlowEasing * seconds));
                 arm.Rig.Skin.SetFloat(ChargeId, arm.Glow);
                 arm.Rig.Skin.SetFloat(HurtId, _hurt);
             }
-            _stance.GuardAt = (_arms[0].Rig.OnForearm(0.95f) + _arms[1].Rig.OnForearm(0.95f)) * 0.5f + _fx.Eye.forward * 0.08f;
+            if (_stance.Guarding) _stance.GuardAt = _fx.Shield.At;
+            else _stance.GuardAt = _fx.Eye.TransformPoint(OpenGuard);
 
             for (int i = 0; i < MostShots; i++) if (_shots[i].On) Advance(ref _shots[i], seconds);
             foreach (CasterHandsArm arm in _arms) _style.Live(arm, _stance, seconds);
@@ -356,6 +381,8 @@ namespace Fenrir.Stage
                 shot.From = shot.Last = arm.Rig.Palm + arm.Rig.FingerWay * 0.03f;
                 shot.Bend = _fx.Eye.up * BendUp + _fx.Eye.right * (arm.Side * BendSide);
                 _style.Leave(ref shot);
+                Loosed++;
+                LooseWay = (shot.Target - shot.From).normalized;
             }
             if (!shot.Out) return;
 
@@ -367,7 +394,35 @@ namespace Fenrir.Stage
             if (shot.Age < shot.Lands) return;
             shot.On = false;
             _style.Land(ref shot, shot.Target);
+            Landed++;
         }
+
+        // ── Measured ──────────────────────────────────────────────────────────
+
+        /// <summary>One arm as it is now, in the camera's space: a blow is judged by these numbers.</summary>
+        public readonly struct Reading
+        {
+            public readonly Vector3 Wrist, Shoulder, Knuckles, FistWay;
+            public readonly float Elbow, Bend;     // degrees: at the elbow, and of the wrist against the forearm
+            public readonly string Part;
+            internal Reading(CasterHandsArm arm, Transform eye)
+            {
+                Transform holder = arm.Rig.Hand.parent.parent;
+                Wrist    = eye.InverseTransformPoint(arm.Rig.Hand.position);
+                Shoulder = eye.InverseTransformPoint(holder.TransformPoint(arm.Rig.ShoulderAt));
+                Knuckles = eye.InverseTransformPoint(arm.Rig.Joint(2, 0));
+                FistWay  = eye.InverseTransformDirection(arm.Rig.FingerWay);
+                Elbow    = arm.Rig.ElbowAngle;
+                Bend     = arm.Rig.WristBend;
+                Part     = arm.Motion.Part;
+            }
+        }
+        public Reading Read(Hand hand) => new Reading(_arms[(int)hand], _fx.Eye);
+        /// <summary>Casts that have left a hand so far, and the way the last one went, in the world.</summary>
+        public int Loosed { get; private set; }
+        public Vector3 LooseWay { get; private set; }
+        /// <summary>Casts that have landed so far.</summary>
+        public int Landed { get; private set; }
 
         // ── Small tools ───────────────────────────────────────────────────────
 

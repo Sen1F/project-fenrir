@@ -4,6 +4,9 @@ namespace Fenrir.Stage
 {
     internal enum CastKind { Bolt, Lash, Burst, Great }
 
+    /// <summary>What a light cast looks like in the air, matched to the move that throws it.</summary>
+    internal enum ThrownLook { Plain, Cinder, Straight, Bloom, Wing, Hook, Wick, Coals }
+
     /// <summary>
     /// One way a hand throws: where the blow is wound up, where the element leaves the hand, and where
     /// the hand ends, which is also where its next one can begin. Written for the right hand.
@@ -11,6 +14,8 @@ namespace Fenrir.Stage
     internal sealed class HandTake
     {
         public HandPose Wind, Through, Past;
+        public ThrownLook Look;
+        public float Tilt;                            // of a sweep: 1 rises steeply, -1 falls
         public float WindHz = 11f, ThroughHz = 12f, PastHz = 6.5f;
         public float Slow = 1f;                       // against the usual moment of release
         public float Stays = 0.30f;                   // seconds the hand hangs in its last pose
@@ -23,6 +28,8 @@ namespace Fenrir.Stage
     {
         public bool     On, Out;                      // out: it has left the hand
         public CastKind Kind;
+        public ThrownLook Look;
+        public float    Tilt;
         public int      Arm, Body, Lamp;
         public Slash    Way;
         public float    Age, Leaves, Lands, Power;    // seconds since the call
@@ -65,8 +72,11 @@ namespace Fenrir.Stage
         public abstract void Leave(ref Shot shot);
         public abstract void Fly(ref Shot shot, Vector3 at, float share, float seconds);
         public abstract void Land(ref Shot shot, Vector3 at);
-        public abstract void Split(CasterHandsArm arm, Vector3 at, Vector3 way);
-        public abstract void GuardStruck(Vector3 at, float weight, bool perfect);
+        /// <param name="travel">The way the blade was going.</param>
+        public abstract void Split(CasterHandsArm arm, Vector3 at, Vector3 travel);
+        public abstract void GuardStruck(float weight, bool perfect);
+        /// <summary>A blow went through the guard.</summary>
+        public abstract void GuardBeaten();
         public abstract void Fail(CasterHandsArm arm);
 
         /// <summary>The next of a hand's takes, or the first if it has been still for a while.</summary>
@@ -85,5 +95,7 @@ namespace Fenrir.Stage
         public float GuardJolt;       // what is left of the last blow on the guard, 0..1
         public float Clock, Breath;   // -1 out to 1 in
         public Vector3 GuardAt;
+        public int   HeatStage;       // 0 embers, 1 fire, 2 white
+        public float HeatLeft;
     }
 }

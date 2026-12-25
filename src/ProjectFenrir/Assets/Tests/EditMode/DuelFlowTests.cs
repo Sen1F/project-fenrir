@@ -722,5 +722,25 @@ namespace Fenrir.Tests.EditMode
             }
             Assert.IsTrue(Has(DuelEventType.StrikeDodged), "the blow landed before the player could move");
         }
+
+        // ── The guard and death at the same instant ───────────────────────────
+
+        [Test]
+        public void AParryThatKills_AsTheGuardWouldBreak_IsADeathAndNoOpening()
+        {
+            EnemyDefinition enemy = Swordsman(100000f, String("only", Blow(StrikeSide.Left), Blow(StrikeSide.Right),
+                                                              Blow(StrikeSide.Overhead), Blow(StrikeSide.Low)));
+            float counter = Slash * GameConfig.CounterDamageMultiplier;
+            int parries = (int)(GameConfig.EnemyGuardMax / GameConfig.GuardWearParry);
+            enemy.MaxHealth = counter * (parries - 0.5f);
+            DuelEngine engine = Fight(enemy);
+            for (int i = 0; i < parries; i++) ParryNext(engine);
+
+            Assert.AreEqual(DuelOutcome.Won, engine.Outcome);
+            Assert.IsFalse(Has(DuelEventType.GuardBroken));
+            Assert.IsFalse(Has(DuelEventType.OpeningStarted));
+            Assert.AreEqual(1, CountOf(DuelEventType.EnemyDied));
+            Assert.AreEqual(1, CountOf(DuelEventType.Won));
+        }
     }
 }

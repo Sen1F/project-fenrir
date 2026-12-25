@@ -431,7 +431,7 @@ namespace Fenrir.Stage
             for (int i = 0; i < FlashRays; i++)
             {
                 Vector3 off = Quaternion.AngleAxis(360f * (i + Fx.Swarm.Range(-0.25f, 0.25f)) / FlashRays, way) * up;
-                Flame(at + off * 0.030f, off * Fx.Swarm.Range(0.9f, 1.7f), Fx.Swarm.Range(0.055f, 0.080f), 0.036f, 0.030f, 2.4f, 2.0f, 0f, 0f, 4f);
+                Flame(at + off * 0.030f, off * Fx.Swarm.Range(0.5f, 1.2f), Fx.Swarm.Range(0.050f, 0.070f), 0.036f, 0.030f, 3.2f, 1.8f, 0f, 0f, 4f);
             }
         }
         private const int FlashRays = 9;

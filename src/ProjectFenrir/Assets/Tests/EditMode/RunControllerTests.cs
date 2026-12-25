@@ -799,7 +799,7 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void BuildDuel_PackMembersAreMinions_AndTheFieldsPackFightsAtLevelFour()
+        public void BuildDuel_PackMembersAreMinions_AndTheFieldsPackFightsAtItsOwnLevel()
         {
             DuelSetup setup = _run.BuildDuel(Enter("fields_pack"));
             Assert.AreEqual(3, setup.Enemies.Count);

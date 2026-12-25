@@ -16,6 +16,8 @@ public static partial class Sim
     private const double OneInputMaxWins = 5, ReferenceMaxGain = 5, OwnMaxGain = 15;   // percentage points
     private const double Noise = 2;                  // about one standard error of a difference at the default fights
     private const float  OneInputSeconds = 180f;     // a longer fight counts as a loss
+    private const double ParryOnlyMaxWins = 10;      // fought to the end, some take several minutes
+    private const float  ParryOnlySeconds = 900f;    // long enough that nearly every such fight is decided
 
     private static Bot FormBot(string name, Defence defence, Offence offence, Func<DuelEngine, int, bool> mayCast = null)
         => new() { Name = name, Defence = defence, Offence = offence, CastsSpells = mayCast != null, MayCast = mayCast, Miss = FormMiss };
@@ -50,6 +52,13 @@ public static partial class Sim
         ["bedrock"]  = FormBot("dodge, Stoneskin", Defence.Dodge, Offence.Slash, (e, slot) => slot == 1 && e.ShieldHitsLeft == 0),
     };
 
+    /// <summary>
+    /// Parries only: the answer that also hits back, so a form is also held to not making it much
+    /// better at a hard rating.
+    /// </summary>
+    private static readonly Bot ParryOnly =
+        new() { Name = "parry", Defence = Defence.Parry, Offence = Offence.Nothing, Miss = FormMiss, NeverDodges = true };
+
     /// <summary>One input all fight long. None may be enough on its own.</summary>
     private static readonly Bot[] OneInputBots =
     {
@@ -59,14 +68,8 @@ public static partial class Sim
         new() { Name = "block+any",  Defence = Defence.Block,        Offence = Offence.AnySpellOnly,     Miss = 0, NeverDodges = true },
         new() { Name = "perfect",    Defence = Defence.PerfectBlock, Offence = Offence.Nothing,          Miss = FormMiss, NeverDodges = true },
         new() { Name = "dodge",      Defence = Defence.Dodge,        Offence = Offence.Nothing,          Miss = 0, NeverGuards = true },
+        ParryOnly,
     };
-
-    /// <summary>
-    /// Parries only. Their counter hits win at rating 4 for an unevolved character too, so a form is
-    /// held to not making that better instead of to losing.
-    /// </summary>
-    private static readonly Bot ParryOnly =
-        new() { Name = "parry", Defence = Defence.Parry, Offence = Offence.Nothing, Miss = FormMiss, NeverDodges = true };
 
     private static double WinRate(Tally tally) => 100.0 * tally.Wins / tally.Fights;
     private static double HealthLost(Tally tally) => tally.Wins == 0 ? 100 : 100 * tally.HpLostInWins / tally.Wins;
@@ -80,8 +83,8 @@ public static partial class Sim
 
         // Cells are independent, so they are fought side by side.
         Tally[] Fight(IEnumerable<Func<Tally>> cells) => cells.AsParallel().AsOrdered().Select(cell => cell()).ToArray();
-        Func<Tally> Cell(Element element, string form, int rating, Bot bot)
-            => () => FightMany(wolf, rating, bot, spells, element, fights, form: form);
+        Func<Tally> Cell(Element element, string form, int rating, Bot bot, float maxSeconds = MaxFightSeconds)
+            => () => FightMany(wolf, rating, bot, spells, element, fights, form: form, maxSeconds: maxSeconds);
 
         Console.WriteLine($"Every form against one Ash Wolf at a set rating, level {CalibrationLevel}, {fights} fights per cell, no ultimate.");
         Console.WriteLine($"Gains are over an unevolved character of the same element and bot. Limits: reference +{ReferenceMaxGain}, own way +{OwnMaxGain} points at rating {HardRating}.\n");
@@ -126,20 +129,21 @@ public static partial class Sim
                 FightMany(wolf, EvenRating, bot, spells, element, fights, form: form, withUltimate: true, maxSeconds: OneInputSeconds))));
             Console.WriteLine($"{who,-16} " + string.Join(" ", t.Select(x => $"{WinRate(x),8:F0}%")));
             for (int i = 0; i < t.Length; i++)
-                if (form.Length > 0 && WinRate(t[i]) > OneInputMaxWins) failures.Add($"{form}: {OneInputBots[i].Name} only wins {WinRate(t[i]):F0}%");
+                if (WinRate(t[i]) > OneInputMaxWins) failures.Add($"{who}: {OneInputBots[i].Name} only wins {WinRate(t[i]):F0}%");
         }
 
-        Console.WriteLine($"\nParries only, win % (gain over unevolved; limit +{OwnMaxGain} at rating {HardRating}):");
+        Console.WriteLine($"\nParries only, up to {ParryOnlySeconds:F0} s, win % (gain over unevolved; limit +{OwnMaxGain} at rating {HardRating}):");
         foreach (string form in forms)
         {
             Element element = ElementOf(form);
             Tally[] t = Fight(new[]
             {
-                Cell(element, form, EvenRating, ParryOnly), Cell(element, "", EvenRating, ParryOnly),
-                Cell(element, form, HardRating, ParryOnly), Cell(element, "", HardRating, ParryOnly),
+                Cell(element, form, EvenRating, ParryOnly, ParryOnlySeconds), Cell(element, "", EvenRating, ParryOnly, ParryOnlySeconds),
+                Cell(element, form, HardRating, ParryOnly, ParryOnlySeconds), Cell(element, "", HardRating, ParryOnly, ParryOnlySeconds),
             });
             double gain = WinRate(t[2]) - WinRate(t[3]);
             Console.WriteLine($"{form,-16} r4 {WinRate(t[0]),3:F0}% {WinRate(t[0]) - WinRate(t[1]),4:+0;-0;0}   r7 {WinRate(t[2]),3:F0}% {gain,4:+0;-0;0}");
+            if (WinRate(t[0]) > ParryOnlyMaxWins + Noise) failures.Add($"{form}: parries only win {WinRate(t[0]):F0}% at rating {EvenRating}");
             if (gain > OwnMaxGain + Noise) failures.Add($"{form}: parries only gain {gain:F0} points at rating {HardRating}");
         }
 

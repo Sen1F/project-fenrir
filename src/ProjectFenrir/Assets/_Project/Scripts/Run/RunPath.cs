@@ -68,8 +68,8 @@ namespace Fenrir.Run
         public const string WispId     = "inferno_wisp";
         public const string BossId     = "emberlord";
 
-        /// <summary>COMBAT_MODEL.md §7: the wolf pack at the Ember Fields fights at level 4.</summary>
-        public const int FieldsPackLevel = 4;
+        /// <summary>COMBAT_MODEL.md §7: the wolf pack at the Ember Fields fights at level 1, a single wolf's own.</summary>
+        public const int FieldsPackLevel = 1;
 
         public static RunStage[] Build() => new[]
         {

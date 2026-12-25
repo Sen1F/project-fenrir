@@ -443,10 +443,10 @@ namespace Fenrir.Duel
                 GainEnergy(GameConfig.EnergyGainCounter);
                 _emit(new CounterLandedEvent());
                 Raise(new DuelEvent(DuelEventType.StrikeParried, index, strike.Side));
-                Stun(index, GameConfig.StunSeconds);
+                Stun(index, _form.ParryStunSeconds);
                 HealNow(_form.AnsweredStrikeHeal);
-                HealIfLow(_form.LowHealthHeavyHeal);
-                float dealt = DamageEnemy(index, _slashDamage * _form.CounterMultiplier, landedInOpening: true);
+                HealIfLow(_form.LowHealthHitHeal);
+                float dealt = DamageEnemy(index, _slashDamage * GameConfig.CounterDamageMultiplier, landedInOpening: true);
                 Raise(new DuelEvent(DuelEventType.CounterHit, index, strike.Side, dealt));
                 return;
             }

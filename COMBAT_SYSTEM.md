@@ -74,7 +74,7 @@ Swipe-based actions (dodge, block, counter) require intentional inputs — they 
 ### Block
 
 - Held input (swipe up, hold)
-- Reduces incoming damage by 60%
+- Reduces incoming damage by 70%
 - Generates 10% energy on successful block
 - Perfect Block (block within 0.2s of impact): full damage nullification + 20% energy + staggers enemy (in the slice: the enemy is stunned 1.5 s, as under "Hit States"; see `SLICE_DESIGN.md`)
 - Trait signal: blocking increments Patience, Sacrifice
@@ -266,7 +266,7 @@ Elements are not just cosmetic. They affect how combat plays at base level and h
 | --- | --- |
 | Fire | Light attacks deal +10% damage but player takes +10% damage (no natural resistance) |
 | Water | Dodge gives +10 energy instead of +5 |
-| Earth | Block damage reduction increased to 70% (vs base 60%) |
+| Earth | Block damage reduction increased to 80% (vs base 70%) |
 | Air | Dodge has one extra invincibility frame (0.25s instead of 0.20s) |
 
 These are baseline differentiators — not so large they define the experience, but enough that players feel their element during combat before any evolution.

@@ -451,6 +451,20 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void DrawingWhileTheEnemyStandsIsSignalledOnceToTheHiddenTraits()
+        {
+            var setup = new DuelSetup { PlayerElement = Element.Fire, Seed = 7, Kit = Fire(), CasterEnergy = 0f };
+            setup.Enemies.Add(Swordsman(speed: 0.001f));
+            var signals = new List<Fenrir.Traits.BehaviorEvent>();
+            var engine = new DuelEngine(setup, signals.Add);
+            engine.Channel(true);
+            Advance(engine, 0.4f);
+            Assert.AreEqual(0, signals.FindAll(s => s is Fenrir.Traits.ChannelUnderThreatEvent).Count, "nothing drawn yet");
+            Advance(engine, 0.3f);
+            Assert.AreEqual(1, signals.FindAll(s => s is Fenrir.Traits.ChannelUnderThreatEvent).Count);
+        }
+
+        [Test]
         public void WithoutAKitTheOldSwordStays()
         {
             var setup = new DuelSetup { PlayerElement = Element.Fire, Seed = 7 };

@@ -21,6 +21,7 @@ namespace Fenrir.Duel
         private AgainstDefinition _against;                // the element's pair against the enemy in front
         private bool   _guardFresh;
         private readonly float[] _poured = new float[2];   // damage dealt by the pour under way, by hand
+        private bool   _drawnUnderThreat;                  // the channel under way began with the enemy not open, and has not been signalled
         private float  _drawn;                             // energy drawn by the channel under way
         private float  _answerIn = float.PositiveInfinity; // seconds until a wary enemy gets away from the punish it expected
         private int    _punish;                            // how the broken guard under way was first punished; 0 = not yet
@@ -374,6 +375,12 @@ namespace Fenrir.Duel
             float before = Energy;
             Energy  = Math.Min(GameConfig.EnergyMax, Energy + energy);
             _drawn += Energy - before;
+            // Signalled once for each draw that got something out of the risk.
+            if (_drawnUnderThreat && Energy > before)
+            {
+                _drawnUnderThreat = false;
+                _emit(new ChannelUnderThreatEvent());
+            }
             Raise(new DuelEvent(DuelEventType.ChannelStep, FrontIndex, amount: Energy - before));
         }
 
@@ -474,6 +481,7 @@ namespace Fenrir.Duel
                     enemy.StateTimer = Math.Min(enemy.StateTimer, GameConfig.ChannelNoticeSeconds);
                 }
             }
+            _drawnUnderThreat = threat;
             Raise(new DuelEvent(DuelEventType.ChannelStarted, FrontIndex, flag: threat));
         }
 

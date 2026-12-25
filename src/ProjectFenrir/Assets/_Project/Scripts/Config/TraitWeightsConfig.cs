@@ -24,6 +24,7 @@ namespace Fenrir.Config
             ["LightMixEvent"]               = new() { ["Patience"]  = 2.0f, ["Wisdom"]     =  1.0f },
             ["AbilityUsedFullEnergyEvent"]  = new() { ["Patience"]  = 2.5f, ["Wisdom"]     =  1.5f },
             ["AbilityUsedLowEnergyEvent"]   = new() { ["Recklessness"] = 2.0f },
+            ["ChannelUnderThreatEvent"]     = new() { ["Recklessness"] = 1.5f, ["Aggression"] = 0.5f },
             ["CombatCompletedNoDodgeEvent"] = new() { ["Aggression"] = 2.0f, ["Recklessness"] = 1.0f },
             ["HitTakenNoDodgeEvent"]        = new() { ["Recklessness"] = 1.5f, ["Sacrifice"] = 1.0f },
 

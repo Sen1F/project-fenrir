@@ -321,8 +321,10 @@ def main(args):
             film(s, os.path.join(where, "string.mp4"), string_frames(s, STRING))
         if "model" in names:
             turntable(s, os.path.join(where, "model.png"))
+        if "cowl" in names:
+            cowl(s, os.path.join(where, "cowl.png"))
         for n in names:
-            if n != "model":
+            if n not in ("model", "cowl"):
                 sheet(s, [n], os.path.join(where, n + ".png"), 7, 14)
         return None
     if "--sheets" in args or "--video" in args:
@@ -334,6 +336,7 @@ def main(args):
             strip(s, string_frames(s, STRING, 0), os.path.join(PREVIEW, "string.jpg"), 14, 2)
             telegraphs(s, os.path.join(PREVIEW, "first_third.jpg"))
             turntable(s, os.path.join(PREVIEW, "model.jpg"))
+            cowl(s, os.path.join(PREVIEW, "cowl.jpg"))
         if "--video" in args:
             film(s, os.path.join(PREVIEW, "string.mp4"), string_frames(s, STRING))
             film(s, os.path.join(PREVIEW, "blows.mp4"),
@@ -385,6 +388,52 @@ def turntable(s, path):
     s["text"].hide_render = False
     sc.render.resolution_x, sc.render.resolution_y = old
     D.save_sheet([row], path)
+    print("sheet", path)
+
+
+COWL = [("reel_left", 3), ("reel_left", 8), ("reel_right", 3), ("reel_right", 8), ("reel_down", 5), ("reel_down", 8), ("blow_overhead", 14), ("blow_overhead", 28)]
+
+
+def cowl(s, path):
+    """The hood near and small: at rest from all round, then from the player's place in motion. The
+    near pictures are the player's own view through a longer lens."""
+    cam, sc = s["stage"][0], bpy.context.scene
+    lens, eye = cam.data.lens, (0, -3.0, 1.70)
+    rows = []
+
+    def shot(place, towards, zoom, name, tmp):
+        cam.data.lens = lens * zoom
+        D.look(cam, place, towards)
+        s["text"].data.body = name
+        s["text"].hide_render = zoom > 1  # the caption is placed for the plain lens
+        return D.shoot(os.path.join(tmp, "c.png"))
+
+    def head():
+        return tuple(s["rig"].matrix_world @ s["rig"].pose.bones["head"].head)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        D.use(s["rig"], s["actions"]["idle"])
+        sc.frame_set(0)
+        x, y, z = head()
+        for zoom in (3.2, 1):
+            row = []
+            for a in (0, 35, 90, 135, 180, 225, 270, 325):
+                r = math.radians(a)
+                at = (x, y, z + 0.06) if zoom > 1 else (0, 0, 1.22)
+                row.append(shot((at[0] + math.sin(r) * 3, at[1] - math.cos(r) * 3, 1.70), at, zoom, f"idle {a}", tmp))
+            rows.append(row)
+        for zoom in (3.2, 1):
+            row = []
+            for n, f in COWL:
+                D.use(s["rig"], s["actions"][n])
+                sc.frame_set(f)
+                x, y, z = head()
+                row.append(shot(eye, (x, y, z + 0.06) if zoom > 1 else (0, 0, 1.22), zoom, f"{n} {f / 30:.2f}s", tmp))
+            rows.append(row)
+    cam.data.lens = lens
+    s["text"].hide_render = False
+    D.look(cam, eye, (0, 0, 1.22))
+    D.save_sheet(rows, path)
     print("sheet", path)
 
 

@@ -27,6 +27,11 @@ namespace Fenrir.Duel
         public string[] Behaviours  = Array.Empty<string>();
         public bool     IsBoss;
         public EnemyPhase[] Phases  = Array.Empty<EnemyPhase>();
+        /// <summary>
+        /// At this share of its health it changes, once: it knows the strings marked for after the
+        /// change and stalks less. 0 = it never does.
+        /// </summary>
+        public float    ChangeAtHealth;
 
         // COMBAT_MODEL.md §7: the level it usually fights at, and three factors that keep its
         // character on the difficulty scale. Health and BaseAttack apply only to unscaled duels.
@@ -135,6 +140,7 @@ namespace Fenrir.Duel
                 TempoFactor  = Optional(map, "TempoFactor", id, 1f),
                 Tags         = TagsOf(map, id),
                 Strings      = StringsOf(map, id),
+                ChangeAtHealth = Optional(map, "ChangeAtHealth", id, 0f),
             };
 
             var phases = new List<EnemyPhase>();
@@ -185,26 +191,10 @@ namespace Fenrir.Duel
                 if (strings.Exists(s => s.Name == name))
                     throw new FormatException($"EnemyDefinitions: duplicate string '{name}' in '{owner}'.");
 
-                var blows = new List<Strike>();
-                foreach (object rawBlow in ListOf(entry, "Blows"))
-                {
-                    if (rawBlow is not Dictionary<string, object> blow)
-                        throw new FormatException($"EnemyDefinitions: each blow of '{name}' in '{owner}' must be an object.");
-                    string sideText = Text(blow, "Side");
-                    if (!Enum.TryParse(sideText, false, out StrikeSide side) || !Enum.IsDefined(typeof(StrikeSide), side)
-                        || char.IsDigit(sideText[0]))
-                        throw new FormatException($"EnemyDefinitions: unknown side '{sideText}' in string '{name}' of '{owner}'.");
-                    float tell = Number(blow, "Tell", owner);
-                    if (!(tell > 0f))
-                        throw new FormatException($"EnemyDefinitions: 'Tell' in string '{name}' of '{owner}' must be above 0.");
-                    bool feint = Flag(blow, "Feint");
-                    blows.Add(new Strike(side, tell, feint ? 0f : Number(blow, "Damage", owner),
-                                         unblockable: Flag(blow, "Heavy"), projectile: Flag(blow, "Projectile"), feint: feint));
-                }
+                List<Strike> blows = BlowsOf(entry, "Blows", name, owner);
                 if (blows.Count == 0)
                     throw new FormatException($"EnemyDefinitions: string '{name}' of '{owner}' has no blows.");
-                if (blows[blows.Count - 1].Feint)
-                    throw new FormatException($"EnemyDefinitions: string '{name}' of '{owner}' ends on a feint.");
+                CheckBlows(blows, name, owner);
 
                 var pattern = new AttackPattern(name, blows.ToArray())
                 {
@@ -212,6 +202,11 @@ namespace Fenrir.Duel
                     MinExchange = (int)Optional(entry, "MinExchange", owner, 0f),
                 };
                 if (entry.TryGetValue("Attack", out object attack) && attack is string attackId) pattern.AttackId = attackId;
+                if (entry.TryGetValue("Use", out object use))
+                {
+                    if (use is not string useText || !Enum.TryParse(useText, false, out pattern.Use) || pattern.Use.ToString() != useText)
+                        throw new FormatException($"EnemyDefinitions: unknown 'Use' in string '{name}' of '{owner}'.");
+                }
                 if (entry.TryGetValue("Counters", out object counters))
                 {
                     if (counters is not string text || !Enum.TryParse(text, false, out AnswerKind kind)
@@ -219,11 +214,57 @@ namespace Fenrir.Duel
                         throw new FormatException($"EnemyDefinitions: unknown 'Counters' in string '{name}' of '{owner}'.");
                     pattern.Counters = kind;
                 }
+                pattern.AfterChange = Flag(entry, "AfterChange");
+                if (entry.ContainsKey("Fork"))
+                {
+                    // The other ending: the same first blow, then these.
+                    var other = new List<Strike> { blows[0] };
+                    other.AddRange(BlowsOf(entry, "Fork", name, owner));
+                    if (other.Count < 2)
+                        throw new FormatException($"EnemyDefinitions: 'Fork' of string '{name}' in '{owner}' has no blows.");
+                    CheckBlows(other, name, owner);
+                    pattern.Forked = new AttackPattern(name, other.ToArray())
+                    {
+                        AttackId = pattern.AttackId, MinRating = pattern.MinRating, MinExchange = pattern.MinExchange,
+                        Counters = pattern.Counters, Use = pattern.Use, AfterChange = pattern.AfterChange, Base = pattern,
+                    };
+                }
                 strings.Add(pattern);
             }
-            if (strings.Count > 0 && !strings.Exists(s => s.MinRating <= GameConfig.RatingMin && s.MinExchange == 0))
+            if (strings.Count > 0 && !strings.Exists(s => s.Use == StringUse.Ordinary && s.MinRating <= GameConfig.RatingMin && s.MinExchange == 0))
                 throw new FormatException($"EnemyDefinitions: '{owner}' needs a string it knows at every rating from the first exchange.");
             return strings.ToArray();
+        }
+
+        private static List<Strike> BlowsOf(Dictionary<string, object> entry, string key, string name, string owner)
+        {
+            var blows = new List<Strike>();
+            foreach (object rawBlow in ListOf(entry, key))
+            {
+                if (rawBlow is not Dictionary<string, object> blow)
+                    throw new FormatException($"EnemyDefinitions: each blow of '{name}' in '{owner}' must be an object.");
+                string sideText = Text(blow, "Side");
+                if (!Enum.TryParse(sideText, false, out StrikeSide side) || !Enum.IsDefined(typeof(StrikeSide), side)
+                    || char.IsDigit(sideText[0]))
+                    throw new FormatException($"EnemyDefinitions: unknown side '{sideText}' in string '{name}' of '{owner}'.");
+                float tell = Number(blow, "Tell", owner);
+                if (!(tell > 0f))
+                    throw new FormatException($"EnemyDefinitions: 'Tell' in string '{name}' of '{owner}' must be above 0.");
+                bool feint = Flag(blow, "Feint");
+                blows.Add(new Strike(side, tell, feint ? 0f : Number(blow, "Damage", owner),
+                                     unblockable: Flag(blow, "Heavy"), projectile: Flag(blow, "Projectile"), feint: feint));
+            }
+            return blows;
+        }
+
+        /// <summary>A string never ends on a fake, and never holds two low blows running: the second could not be read in time.</summary>
+        private static void CheckBlows(List<Strike> blows, string name, string owner)
+        {
+            if (blows[blows.Count - 1].Feint)
+                throw new FormatException($"EnemyDefinitions: string '{name}' of '{owner}' ends on a feint.");
+            for (int i = 1; i < blows.Count; i++)
+                if (blows[i].Side == StrikeSide.Low && blows[i - 1].Side == StrikeSide.Low)
+                    throw new FormatException($"EnemyDefinitions: string '{name}' of '{owner}' has two low blows running.");
         }
 
         private static bool Flag(Dictionary<string, object> map, string key)

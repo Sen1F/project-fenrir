@@ -87,7 +87,8 @@ namespace Fenrir.Tests.EditMode
             int longestEasy = 0, longestHard = 0;
             foreach (AttackPattern blows in revenant.Strings)
             {
-                Assert.GreaterOrEqual(blows.Strikes.Length, 2, blows.Name);
+                if (blows.Use != StringUse.Thrown) Assert.GreaterOrEqual(blows.Strikes.Length, 2, blows.Name);
+                if (blows.Use == StringUse.Ordinary) Assert.IsNotNull(blows.Forked, blows.Name + " forks after its first blow");
                 Assert.LessOrEqual(blows.Strikes.Length, 5, blows.Name);
                 foreach (Strike blow in blows.Strikes)
                 {

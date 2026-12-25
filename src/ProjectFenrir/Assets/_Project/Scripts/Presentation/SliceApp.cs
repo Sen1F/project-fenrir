@@ -343,31 +343,35 @@ namespace Fenrir.Presentation
         private void StartDuel(RunNode node, bool restarted = false)
         {
             Art.FinishHold();
-            Run.InDuel = true;
-            Save();
-
             // The boss teaches nothing: a player who has reached it has done without the lesson.
             DuelLesson lesson = node.Kind == NodeKind.Boss ? null : OnboardingProgress.ResumeLesson();
-            bool forgiving    = lesson != null && _run.StageIndex == 0;
+            _run.EnterDuel(teaching: lesson != null);
+            Save();
 
             // The encounter card dims the forest for its text; the fight wants it back.
             Backdrop.SetDim(0f, DimChangeSeconds);
             _duel.Begin(node, _run.BuildDuel(node), lesson, restarted, _run.HoldDuelSignal,
-                        result => FinishDuel(node, result, forgiving && !lesson.Skipped),
-                        onQuit: () => { Save(); ShowTitle(); });
+                        result => FinishDuel(node, result, lesson),
+                        onQuit: () =>
+                        {
+                            if (lesson != null && lesson.Skipped) _run.EndForgiveness();
+                            Save();
+                            ShowTitle();
+                        });
         }
 
-        /// <param name="forgiving">The first fight's lesson: losing starts it over, and its wounds do not last.</param>
-        private void FinishDuel(RunNode node, DuelResult result, bool forgiving)
+        private void FinishDuel(RunNode node, DuelResult result, DuelLesson lesson)
         {
-            if (forgiving && result.Outcome == DuelOutcome.Lost)
+            if (lesson != null && lesson.Skipped) _run.EndForgiveness();
+            bool startOver = _run.FightIsForgiven && result.Outcome == DuelOutcome.Lost;
+
+            _run.CompleteDuel(result);
+
+            if (startOver)
             {
                 StartDuel(node, restarted: true);
                 return;
             }
-            if (forgiving) result.PlayerHp = _run.PlayerMaxHp;
-
-            _run.CompleteDuel(result);
 
             if (result.Outcome == DuelOutcome.Lost)
             {
@@ -377,7 +381,6 @@ namespace Fenrir.Presentation
                 return;
             }
 
-            Run.InDuel = false;
             Advance();
         }
 

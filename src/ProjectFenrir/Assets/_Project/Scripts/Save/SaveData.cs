@@ -45,6 +45,8 @@ namespace Fenrir.Save
         public string PendingNodeId = "";
         /// <summary>The pending node's fight has begun, so resuming goes back to it rather than to the choice before it.</summary>
         public bool   InDuel     = false;
+        /// <summary>The run's first fight began as a lesson: a loss in it does not count until it is won or the lesson skipped.</summary>
+        public bool   Forgiven   = false;
         public float  PlayerHp   = GameConfig.PlayerMaxHp;
         /// <summary>Level and XP within this run (COMBAT_MODEL.md §6); both reset with the run.</summary>
         public int    Level      = GameConfig.PlayerStartLevel;

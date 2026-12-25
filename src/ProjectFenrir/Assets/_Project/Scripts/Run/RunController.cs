@@ -84,6 +84,8 @@ namespace Fenrir.Run
             run.Seed       = seed;
             run.StageIndex = 0;
             run.PendingNodeId = "";
+            run.InDuel     = false;
+            run.Forgiven   = false;
             run.Level      = GameConfig.PlayerStartLevel;
             run.Xp         = 0f;
             run.PlayerHp   = PlayerBuild.MaxHp(run.Level);
@@ -188,6 +190,28 @@ namespace Fenrir.Run
             _duelSignals.Clear();
         }
 
+        /// <summary>Losing the pending fight starts it over without counting, and its wounds do not last.</summary>
+        public bool FightIsForgiven => Run.Forgiven;
+
+        /// <summary>
+        /// Marks the pending fight as begun, so a resumed run goes back to it. A first fight begun with
+        /// the lesson unfinished stays forgiven after that: the last step is often done long before the win.
+        /// </summary>
+        /// <param name="teaching">The lesson is still unfinished as this attempt starts.</param>
+        public void EnterDuel(bool teaching)
+        {
+            Run.InDuel = true;
+            if (teaching && Run.StageIndex == 0) Run.Forgiven = true;
+            _save.MarkDirty();
+        }
+
+        /// <summary>The player skipped the lesson, and the forgiveness with it.</summary>
+        public void EndForgiveness()
+        {
+            Run.Forgiven = false;
+            _save.MarkDirty();
+        }
+
         public DuelSetup BuildDuel(RunNode node)
         {
             _duelSignals.Clear();
@@ -229,16 +253,22 @@ namespace Fenrir.Run
         /// <summary>
         /// Applies a finished duel. A win advances the path. A loss keeps the player on the
         /// same stage, to retry the fight at the health it was entered with; only waystones heal.
+        /// A forgiven loss changes nothing at all.
         /// </summary>
         public void CompleteDuel(DuelResult result)
         {
             if (result.Outcome == DuelOutcome.Ongoing) return;
+            if (Run.Forgiven && result.Outcome == DuelOutcome.Lost)
+            {
+                _duelSignals.Clear();
+                return;
+            }
             ReleaseDuelSignals();
 
             if (result.Outcome == DuelOutcome.Won)
             {
                 // Set first: a level gained from this stage adds its health on top.
-                Run.PlayerHp = result.PlayerHp;
+                Run.PlayerHp = Run.Forgiven ? PlayerMaxHp : result.PlayerHp;
                 // Only a won fight counts its kills: a lost one resets, and its enemies return.
                 foreach (string id in result.KilledEnemyIds)
                 {
@@ -249,6 +279,7 @@ namespace Fenrir.Run
 
                 // Winning clears the pattern-failure count for everything beaten in this fight.
                 foreach (string id in result.KilledEnemyIds) Reset(Run.Deaths, id);
+                Run.InDuel = Run.Forgiven = false;
                 Advance();
                 return;
             }

@@ -17,8 +17,8 @@ namespace Fenrir.Stage
         private float _age, _flight;
 
         public bool Flying { get; private set; }
-        /// <summary>Seconds until it is there.</summary>
-        public float Left => Flying ? _flight - _age : 0f;
+        /// <summary>Seconds until it is there; below nothing once it has been.</summary>
+        public float Left => _flight - _age;
 
         public static FireBolt Create(Transform host, StageMaterials materials, Mesh disc, Color accent)
         {
@@ -67,9 +67,9 @@ namespace Fenrir.Stage
 
         public void Advance(float seconds, Transform eye)
         {
+            _age += seconds;
             if (Flying)
             {
-                _age += seconds;
                 float t = Mathf.Min(1f, _age / _flight);
                 _body.SetPositionAndRotation(Vector3.Lerp(_from, _to, t) + _bow * Mathf.Sin(t * Mathf.PI), eye.rotation);
                 if (t >= 1f)

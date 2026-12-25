@@ -193,12 +193,22 @@ namespace Fenrir.Stage
             _slipLeft = SlipSeconds;
         }
 
+        /// <summary>Rocked on its feet by a hit, whatever its arms are doing: 1 is a full one, -1 to the left of the screen, 1 to the right, 0 straight back.</summary>
+        public void Rock(int way, float amount) => _rocked.Push(new Vector3(RockBack, 0f, -way * RockAside) * amount);
+        private const float RockBack = 3.5f, RockAside = 5f;                  // degrees
+        private const float RockStiffness = 3.2f, RockDamping = 0.6f;
+        private Spring3 _rocked = new Spring3(RockStiffness, RockDamping);
+
+        /// <summary>Seconds of the picture until the blow under way arrives; no end when there is none.</summary>
+        public float UntilContact => _blowing && _blowElapsed < _blowUntil ? _blowUntil - _blowElapsed : float.PositiveInfinity;
+
         /// <summary>Driven back by a blow, and then comes forward again. 1 is the most.</summary>
         public void Drive(float share) => _driven.Push(Vector3.forward * (DrivenMetres * share));
 
         private void Stand(float seconds, Vector3 player)
         {
             _driven.Advance(seconds);
+            _rocked.Advance(seconds);
             _slipLeft = Mathf.Max(0f, _slipLeft - seconds);
             float lean = Mathf.Sin(_slipLeft / SlipSeconds * Mathf.PI) * _slipSide;
             Vector3 at = _home + new Vector3(_aside + lean * SlipAside, 0f, _back + Rushed + Mathf.Abs(lean) * SlipBack + Mathf.Max(0f, _driven.Value.z));
@@ -211,7 +221,7 @@ namespace Fenrir.Stage
                 _facing = Mathf.Lerp(wanted, _facing, Mathf.Exp(-FacingRate * seconds));
             }
             transform.localPosition = at;
-            transform.localRotation = Quaternion.Euler(0f, -_facing, -lean * SlipLean);
+            transform.localRotation = Quaternion.Euler(_rocked.Value) * Quaternion.Euler(0f, -_facing, -lean * SlipLean);
         }
 
         // ── What it does ──────────────────────────────────────────────────────

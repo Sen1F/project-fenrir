@@ -188,7 +188,7 @@ namespace Fenrir.Stage
             Line();
 
             Line("BLOWS, PICTURE AGAINST RULES");
-            Line($"  {Contacts.Gaps.Count} compared: {N(Contacts.Gaps.Average)} ms apart on average, {N(Contacts.Gaps.Longest)} ms at most; {Contacts.Unseen} not shown");
+            Line($"  {Contacts.Gaps.Count} compared: {N(Contacts.Gaps.Average)} ms apart on average, {N(Contacts.Gaps.Longest)} ms at most, in {Contacts.WorstClip}; {Contacts.Unseen} not shown");
             Line();
 
             Line("FRAMES, in milliseconds");

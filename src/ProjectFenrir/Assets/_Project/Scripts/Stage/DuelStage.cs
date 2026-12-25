@@ -11,9 +11,16 @@ namespace Fenrir.Stage
     {
         // ── Hit-stop, in seconds ──────────────────────────────────────────────
         private const float StopGuarded = 0.045f, StopHit = 0.065f, StopParry = 0.066f, StopCut = 0.040f, StopHeavyCut = 0.066f, StopPerfect = 0.066f, StopThrown = 0.066f, StopSpell = 0.066f;
-        private const float StopCast = 0.030f, StopPour = 0.020f, StopGreat = 0.09f;
-        private const float StopWorn = 0.035f, StopBroken = 0.10f, StopFinisher = 0.10f, StopKill = 0.18f;
+        private const float StopBroken = 0.10f, StopFinisher = 0.10f, StopKill = 0.18f;
         private const float CreepInStop = 0.05f;      // the picture never freezes outright
+
+        // A cast that lands stops the picture alone, for two or three frames. The rules go on, and the picture
+        // is level with them again before anything can be answered.
+        private const float FreezeLight = 0.036f, FreezeGreat = 0.050f, FreezeWorn = 0.034f;
+        private const float CatchUp = 0.6f;           // how much faster than the rules it runs until it is level
+        private const float FreezeNeeds = 0.16f;      // seconds before a blow lands in which nothing may stop it
+        // The view goes with the strike and stops dead: degrees and metres for a full one.
+        private const float PushDegrees = 1.7f, PushMetres = 0.045f, PushIn = 0.075f, PushOnGuard = 0.6f;
 
         // ── The player's steps: metres off the line, degrees of lean ──────────
         private static readonly Vector3 SideStep = new Vector3(0.88f, -0.07f, 0.04f), SideLean = new Vector3(0.5f, 0f, 6.5f);
@@ -114,7 +121,9 @@ namespace Fenrir.Stage
             _accent   = accent;
             _guarding = _open = _playerFell = false;
             _stop     = _slowLeft = 0f;
+            _freeze   = _behind   = 0f;
             _shardIn  = -1f;
+            _throws   = false;
             _shard.Forget();
             _marks.Show(0);
             _hands.Stream(Hand.Both, false, Vector3.zero);
@@ -155,6 +164,9 @@ namespace Fenrir.Stage
                 played    *= Mathf.Lerp(SlowRate, 1f, back * back);
             }
 
+            float rules = played;
+            played = Shown(rules);
+
             if (_stepLeft > 0f && !_playerFell)
             {
                 _stepLeft -= played;
@@ -163,7 +175,7 @@ namespace Fenrir.Stage
             if (_deadFor >= 0f) ShedEmbers(played);
 
             _enemy.Advance(played, transform.InverseTransformPoint(_eyes.Head.position));
-            _eyes.Advance(played, seconds);
+            _eyes.Advance(played, _freeze > 0f ? 0f : seconds);
             for (int i = 0; i < _pours.Length; i++) if (_pours[i]) _hands.Stream((Hand)i, true, Target);   // the enemy moves under it
             _hands.Advance(played);
             _enemyTrail.Advance(played, _enemy.Swinging);
@@ -171,16 +183,49 @@ namespace Fenrir.Stage
             _marks.Advance(played, _enemy.Body.Chest, _eyes.Head);
             AdvanceShard(played);
             _sinceCast += played;
-            return played;
+            return rules;
         }
 
-        /// <summary>Seconds until what the enemy throws reaches the player; none if it throws nothing.</summary>
-        public float? ThrownArrivesIn => _shardIn >= 0f ? _shardIn + ShardFlight : _shard.Flying ? _shard.Left : null;
+        /// <summary>How much of the rules' time the picture shows: none while it is frozen, and then more until it is level.</summary>
+        private float Shown(float rules)
+        {
+            if (_freeze > 0f)
+            {
+                float frozen = Mathf.Min(_freeze, rules);
+                _freeze -= frozen;
+                _behind += frozen;
+                if (_freeze < FreezeOver) _freeze = 0f;
+                return rules - frozen;
+            }
+            float more = Mathf.Min(_behind, rules * CatchUp);
+            _behind -= more;
+            return rules + more;
+        }
+        private const float FreezeOver = 1e-4f;
+        private float _freeze, _behind;
+
+        /// <summary>A cast has landed on it: both stand still for a moment, unless a blow is about to land.</summary>
+        private void Freeze(float seconds)
+        {
+            float due = Mathf.Min(_enemy.UntilContact, ThrownArrivesIn is float left && left > 0f ? left : float.MaxValue);
+            if (due < FreezeNeeds || _stop > 0f) return;
+            _freeze = Mathf.Max(_freeze, seconds - _behind);
+        }
+
+        private void Strikes(Vector3 along, float weight)
+            => _eyes.Strike(new Vector3(-along.y, along.x, -along.x * 0.6f) * (PushDegrees * weight), new Vector3(along.x * PushMetres, along.y * PushMetres, PushIn) * weight);
+
+        /// <summary>For a blow that is thrown: seconds until it reaches the player, below nothing once it has. None for any other.</summary>
+        public float? ThrownArrivesIn => !_throws ? null : _shardIn >= 0f ? _shardIn + ShardFlight : _shard.Left;
+        private bool _throws;
 
         private void AdvanceShard(float seconds)
         {
             if (_shardIn >= 0f && (_shardIn -= seconds) < 0f)
+            {
                 _shard.Throw(_enemy.OffHand.position, _eyes.Head.position + Vector3.down * 0.2f, Vector3.up * 0.3f, ShardSize, ShardFlight);
+                seconds = -_shardIn;      // it has been in the air only since it left the hand
+            }
             _shard.Advance(seconds, _eyes.Head);
         }
 
@@ -197,8 +242,9 @@ namespace Fenrir.Stage
         public void BlowStarted(Blow blow, float untilContact, bool canBeGuarded)
         {
             _blow = blow;
+            _throws = false;
             _hands.MakeWay(true);
-            _enemy.Strike(blow, untilContact, canBeGuarded);
+            _enemy.Strike(blow, untilContact + _behind, canBeGuarded);      // it will have caught up by then
         }
 
         public void BlowEnded(BlowEnd end)
@@ -252,8 +298,9 @@ namespace Fenrir.Stage
         {
             _blow = Blow.Thrust;
             _hands.MakeWay(true);
+            untilContact += _behind;
             float leaves = Mathf.Max(0f, untilContact - ShardFlight);
-            if (_enemy.Throw(leaves)) _shardIn = leaves;
+            if (_throws = _enemy.Throw(leaves)) _shardIn = leaves;
             else _enemy.Strike(Blow.Thrust, untilContact, canBeGuarded: true);
         }
 
@@ -308,7 +355,7 @@ namespace Fenrir.Stage
             _enemy.Jolt(ActorClips.GuardHit, _castFrom, ActorClips.Guard);
             Vector3 at = Vector3.Lerp(_enemy.Body.BladeBase.position, _enemy.Body.BladeTip.position, 0.3f);
             _sparks.Fly(at, new Vector3(0f, 0.7f, -0.8f), SteelSpark, 0.7f + 0.6f * (1f - left), 0.8f);
-            Hold(StopWorn);
+            Freeze(FreezeWorn);
         }
 
         public void GuardBroken(Fighter whose)
@@ -452,6 +499,7 @@ namespace Fenrir.Stage
         {
             _sinceCast = 0f;
             _castFrom  = SideOf(hand);
+            untilItLands += _behind;
             switch (look)
             {
                 case CastLook.Bolt:  _hands.Bolt(hand, Target, untilItLands); break;
@@ -468,26 +516,33 @@ namespace Fenrir.Stage
             Vector3 along = look == CastLook.Lash || look == CastLook.Cut ? WayOf(way) : new Vector3(0f, 0.25f, 0f);
             bool great = look == CastLook.Great || look == CastLook.Shatter || look == CastLook.Spell;
             float weight = great ? GreatWeight : look == CastLook.Cut ? CutWeight : look == CastLook.Pour ? PourWeight : LightWeight;
+            // Struck from the side the strike came from, or that of the hand that threw it straight.
+            int from = along.x > 0f ? -1 : along.x < 0f ? 1 : _castFrom;
+            Strikes(along, open ? weight : weight * PushOnGuard);
 
             if (!open)
             {
                 // On its guard: it holds, and gives a little.
-                if (staggers) _enemy.Jolt(ActorClips.GuardHit, _castFrom, ActorClips.Guard);
+                if (staggers) _enemy.Jolt(ActorClips.GuardHit, from, ActorClips.Guard);
                 else          _enemy.Flinch(weight * 0.5f);
+                _enemy.Rock(-from, weight * RockOnGuard);
                 Vector3 at = Vector3.Lerp(_enemy.Body.BladeBase.position, _enemy.Body.Chest.position, 0.6f);
                 _sparks.Fly(at, new Vector3(along.x * 0.8f, 0.6f, -0.7f), EmberSpark, 0.5f + weight * 0.7f, 0.7f);
                 _eyes.Shake(0.15f * weight);
-                Hold(great ? StopSpell : StopCast);
+                Freeze(great ? FreezeGreat : FreezeLight);
                 return;
             }
 
-            if (staggers) _enemy.Reel(look == CastLook.Pour || look == CastLook.Bolt ? _castFrom < 0 ? Slash.Right : _castFrom > 0 ? Slash.Left : Slash.Up : way, ActorClips.Open, weight);
+            bool shaped = look == CastLook.Lash || look == CastLook.Cut;
+            if (staggers) _enemy.Reel(shaped ? way : from < 0 ? Slash.Right : from > 0 ? Slash.Left : Slash.Up, ActorClips.Open, weight);
             else          _enemy.Flinch(weight);
+            _enemy.Rock(-from, weight);
             _enemy.Drive(great ? DrivenByGreat * 0.7f : weight * DrivenByHit);
             Bleed(along, look == CastLook.Pour ? 0.7f : 0.5f + weight * 1.3f);
             _eyes.Shake(great ? 0.8f : 0.25f * weight);
-            Hold(great ? StopGreat : look == CastLook.Pour ? StopPour : StopCast);
+            Freeze(great ? FreezeGreat : FreezeLight);
         }
+        private const float RockOnGuard = 0.45f;
         private int _castFrom;      // which hand the last cast came from: -1 the left, 1 the right, 0 both
         private static int SideOf(Hand hand) => hand == Hand.Left ? -1 : hand == Hand.Right ? 1 : 0;
 

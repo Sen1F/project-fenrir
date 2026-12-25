@@ -1,3 +1,4 @@
+using Fenrir.Presentation;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -145,11 +146,18 @@ namespace Fenrir.Stage
         /// <summary>A knock: degrees and metres it would reach at its furthest, about.</summary>
         public void Knock(Vector3 degrees, Vector3 metres)
         {
-            _kick.Push(degrees);
-            _shove.Push(metres);
+            _kick.Push(degrees * ComfortSettings.ViewShare);
+            _shove.Push(metres * ComfortSettings.ViewShare);
         }
 
-        public void Shake(float amount) => _shake = Mathf.Max(_shake, amount);
+        /// <summary>The body goes with a strike that has just landed, and is stopped by what it met: there at once, then back.</summary>
+        public void Strike(Vector3 degrees, Vector3 metres)
+        {
+            _kick.Meet(degrees * ComfortSettings.ViewShare);
+            _shove.Meet(metres * ComfortSettings.ViewShare);
+        }
+
+        public void Shake(float amount) => _shake = Mathf.Max(_shake, amount * ComfortSettings.ViewShare);
 
         public void Hurt(float amount) => _hurt = Mathf.Max(_hurt, amount);
 
@@ -227,6 +235,13 @@ namespace Fenrir.Stage
         }
 
         public void Push(Vector3 furthest) => _speed += furthest * _reach;
+
+        /// <summary>Is there at once, and has no speed left.</summary>
+        public void Meet(Vector3 at)
+        {
+            Value  = at;
+            _speed = Vector3.zero;
+        }
 
         public void Advance(float seconds)
         {

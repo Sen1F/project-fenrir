@@ -11,7 +11,10 @@ namespace Fenrir.Stage
         public const int Fingers = 5;              // thumb, index, middle, ring, little
 
         private const int    Fore = 0, Wrist = 1, FirstFinger = 2, PartsPerFinger = 3;
-        private const float  UpperArm = 0.42f;     // longer than life: it is never seen, and a cast must reach
+        public const float   UpperArm = 0.42f;     // longer than life: a cast must reach
+        public const float   ForeArm  = 0.25f;     // as the model has it
+        /// <summary>Where the right arm hangs from, in the camera's space.</summary>
+        public static readonly Vector3 Shoulder = new Vector3(0.215f, -0.335f, -0.020f);
         private const float  Straightest = 0.998f;
         private const float  Unculled = 4f;
 
@@ -24,6 +27,7 @@ namespace Fenrir.Stage
         private readonly Transform[] _bones;
         private readonly Quaternion[] _rest;
         private readonly float _side, _foreArm;
+        private readonly Transform _upper;
 
         /// <summary>As last shown, in the pose's space: for whoever measures a blow.</summary>
         public Vector3 ShoulderAt { get; private set; }
@@ -50,9 +54,9 @@ namespace Fenrir.Stage
             var holder = new GameObject(left ? "LeftHand" : "RightHand").transform;
             holder.SetParent(root, false);
             int count = model.Parents.Length;
-            _bones = new Transform[count];
+            _bones = new Transform[count + 1];     // the last one is the upper arm, which the model has no bone for
             _rest  = new Quaternion[count];
-            var poses = new Matrix4x4[count];
+            var poses = new Matrix4x4[count + 1];
             var turns = new Quaternion[count];
             for (int i = 0; i < count; i++)
             {
@@ -68,6 +72,9 @@ namespace Fenrir.Stage
                 _bones[i] = bone;
                 poses[i] = Matrix4x4.TRS(at, turns[i], Vector3.one).inverse;
             }
+            _upper = _bones[count] = new GameObject("Upper").transform;
+            _upper.SetParent(_bones[Fore], false);
+            poses[count] = poses[Fore];
             PalmPoint = new GameObject("Palm").transform;
             PalmPoint.SetParent(Hand, false);
             PalmPoint.localPosition = PalmCentre;
@@ -90,17 +97,22 @@ namespace Fenrir.Stage
 
         private Vector3 Side(Vector3 v) => new Vector3(v.x * _side, v.y, v.z);
 
+        /// <summary>The way the forearm points, for a wrist, a shoulder and the side the elbow is held to.</summary>
+        public static Vector3 Bend(Vector3 wrist, Vector3 shoulder, Vector3 elbowWay)
+        {
+            Vector3 line = wrist - shoulder, way = line.normalized;
+            float far  = Mathf.Clamp(line.magnitude, UpperArm - ForeArm + 0.01f, (UpperArm + ForeArm) * Straightest);
+            float near = (UpperArm * UpperArm + far * far - ForeArm * ForeArm) / (2f * far);
+            float off  = Mathf.Sqrt(Mathf.Max(0f, UpperArm * UpperArm - near * near));
+            return (way * (far - near) - Vector3.ProjectOnPlane(elbowWay, way).normalized * off).normalized;
+        }
+
         /// <param name="shoulder">Where the arm hangs from, in the same space as the pose.</param>
         public void Show(in HandPose pose, Vector3 shoulder)
         {
             shoulder += pose.Shoulder;
-            Vector3 line = pose.At - shoulder;
-            float far   = Mathf.Clamp(line.magnitude, UpperArm - _foreArm + 0.01f, (UpperArm + _foreArm) * Straightest);
-            Vector3 way = line.normalized;
-            float near  = (UpperArm * UpperArm + far * far - _foreArm * _foreArm) / (2f * far);
-            float off   = Mathf.Sqrt(Mathf.Max(0f, UpperArm * UpperArm - near * near));
-            Vector3 elbow = shoulder + way * near + Vector3.ProjectOnPlane(pose.Elbow, way).normalized * off;
-            Vector3 along = (shoulder + way * far - elbow).normalized;
+            // The upper arm goes from there to wherever the shoulder is: only its lower end is ever in view.
+            Vector3 along = pose.Along.normalized, elbow = pose.At - along * _foreArm;
             ShoulderAt = shoulder;
             ElbowAngle = Vector3.Angle(shoulder - elbow, along);
             WristBend  = Vector3.Angle(along, pose.Turn * Vector3.up);
@@ -111,6 +123,7 @@ namespace Fenrir.Stage
             _bones[Fore].localPosition  = elbow;
             _bones[Fore].localRotation  = fore;
             _bones[Wrist].localRotation = Quaternion.Inverse(fore) * pose.Turn;
+            _upper.localRotation = Quaternion.Inverse(fore) * Quaternion.FromToRotation(along, (elbow - shoulder).normalized) * fore;
 
             for (int f = 0; f < Fingers; f++)
             {
@@ -121,7 +134,7 @@ namespace Fenrir.Stage
                 Vector3 flex  = thumb ? ThumbFlex : FingerFlex;
                 float fan     = thumb ? 0f : pose.Spread * (f - 1 - SpreadCentre) * SpreadShare * _side;
                 int first = FirstFinger + f * PartsPerFinger;
-                _bones[first].localRotation     = _rest[first] * Quaternion.Euler(0f, 0f, fan) * Quaternion.Euler(flex.x * knuckle, 0f, 0f);
+                _bones[first].localRotation     = _rest[first] * (thumb ? Quaternion.AngleAxis(pose.Tuck.x * _side, Vector3.up) * Quaternion.AngleAxis(pose.Tuck.y * _side, Vector3.forward) : Quaternion.Euler(0f, 0f, fan)) * Quaternion.Euler(flex.x * knuckle, 0f, 0f);
                 _bones[first + 1].localRotation = _rest[first + 1] * Quaternion.Euler(flex.y * middle, 0f, 0f);
                 _bones[first + 2].localRotation = _rest[first + 2] * Quaternion.Euler(flex.z * end, 0f, 0f);
             }

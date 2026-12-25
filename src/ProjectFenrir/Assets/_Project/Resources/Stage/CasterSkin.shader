@@ -69,7 +69,7 @@ Shader "Fenrir/Stage/CasterSkin"
                 half cloth = step(0.5, i.color.a);
                 half4 map = SAMPLE_TEXTURE2D(_Map, sampler_Map, i.uv);
                 half4 weave = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, i.uv * 7.0);
-                half2 slope = lerp(map.rg * 2.0 - 1.0, (weave.ba - 0.5) * 1.6, cloth) * _Bump;
+                half2 slope = lerp(map.rg * 2.0 - 1.0, (weave.ba - 0.5) * 0.7, cloth) * _Bump;
 
                 half3 n = normalize(i.normalWS) * (front ? 1.0 : -1.0);
                 half3 t = normalize(i.tangentWS.xyz);
@@ -80,16 +80,16 @@ Shader "Fenrir/Stage/CasterSkin"
                 half3 toEye = normalize(_WorldSpaceCameraPos - i.positionWS);
                 half facing = saturate(dot(n, toEye));
                 half sun = dot(n, _StageSunDir.xyz);
-                half open = i.color.r * lerp(map.b * 1.25, lerp(0.55, 1.15, weave.r), cloth);
+                half open = i.color.r * lerp(map.b * 1.25, lerp(0.75, 1.0, weave.r), cloth);
 
                 half sooty = saturate(i.color.g * 1.35 - 0.12);
-                half3 albedo = lerp(lerp(_Skin.rgb, _Soot.rgb, sooty), _Cloth.rgb * lerp(0.6, 1.25, weave.r), cloth);
+                half3 albedo = lerp(lerp(_Skin.rgb, _Soot.rgb, sooty), _Cloth.rgb * lerp(0.8, 1.05, weave.r), cloth);
 
                 half3 light = _StageSkyColor.rgb * (0.50 + 0.50 * n.y);
                 light += _StageKeyColor.rgb * saturate(dot(n, normalize(toEye + half3(-0.35, 0.85, 0))));
                 light += _StageSunColor.rgb * saturate(sun);
                 half3 held = SpellLight(i.positionWS, n);
-                light += held;
+                light += held * lerp(1.0, 0.45, cloth);     // or the sleeve outshines the hand
                 half3 color = albedo * light * open;
 
                 // Skin has a faint sheen; the light in the palm shines a little through thin flesh.
@@ -101,7 +101,7 @@ Shader "Fenrir/Stage/CasterSkin"
 
                 half edge = 1.0 - facing;
                 half rim = edge * edge * edge * saturate(sun * 0.7 + 0.72);
-                color += _StageSunColor.rgb * rim * _Rim * lerp(0.4, 1.0, open);
+                color += _StageSunColor.rgb * rim * _Rim * lerp(0.4, 1.0, open) * lerp(1.0, 0.35, cloth);
 
                 // The element runs along the cracks towards the fingertips, in pulses that never repeat evenly.
                 half flow = SAMPLE_TEXTURE2D(_SpellNoise, sampler_SpellNoise, float2(i.color.b * 0.9 - _StageTime * 0.23, i.uv.x * 0.7)).r;

@@ -1,3 +1,4 @@
+using Fenrir.Presentation;
 using Fenrir.Run;
 using UnityEngine;
 
@@ -19,8 +20,8 @@ namespace Fenrir.Stage
         private const float FreezeLight = 0.036f, FreezeGreat = 0.050f, FreezeWorn = 0.034f;
         private const float CatchUp = 0.6f;           // how much faster than the rules it runs until it is level
         private const float FreezeNeeds = 0.16f;      // seconds before a blow lands in which nothing may stop it
-        // The view goes with the strike and stops dead: degrees and metres for a full one.
-        private const float PushDegrees = 1.7f, PushMetres = 0.045f, PushIn = 0.075f, PushOnGuard = 0.6f;
+        // What the view feels as a strike meets something, beyond the body that went with it: degrees and metres for a full one.
+        private const float PushDegrees = 1.2f, PushMetres = 0.020f, PushIn = 0.025f, PushOnGuard = 0.6f;
 
         // ── The player's steps: metres off the line, degrees of lean ──────────
         private static readonly Vector3 SideStep = new Vector3(0.88f, -0.07f, 0.04f), SideLean = new Vector3(0.5f, 0f, 6.5f);
@@ -129,7 +130,7 @@ namespace Fenrir.Stage
             _hands.Stream(Hand.Both, false, Vector3.zero);
             _hands.Gather(Hand.Both, 0f);
             _hands.Channel(false, 0f);
-            _hands.MakeWay(false);
+            _hands.Brace(false);
             _pours[0] = _pours[1] = _draws = false;
             _deadFor  = -1f;
             StandUpright();
@@ -177,7 +178,8 @@ namespace Fenrir.Stage
             _enemy.Advance(played, transform.InverseTransformPoint(_eyes.Head.position), seconds);
             _eyes.Advance(played, _freeze > 0f ? 0f : seconds);
             for (int i = 0; i < _pours.Length; i++) if (_pours[i]) _hands.Stream((Hand)i, true, Target);   // the enemy moves under it
-            _hands.Advance(played);
+            _hands.ViewFollows = ComfortSettings.ViewShare;
+            _hands.Advance(played, rules);
             _enemyTrail.Advance(played, _enemy.Swinging);
             _sparks.Advance(played, _eyes.Head);
             _marks.Advance(played, _enemy.Body.Chest, _eyes.Head);
@@ -243,13 +245,13 @@ namespace Fenrir.Stage
         {
             _blow = blow;
             _throws = false;
-            _hands.MakeWay(true);
+            _hands.Brace(true);
             _enemy.Strike(blow, untilContact + _behind, canBeGuarded);      // it will have caught up by then
         }
 
         public void BlowEnded(BlowEnd end)
         {
-            _hands.MakeWay(false);
+            _hands.Brace(false);
             Vector3 way = WayOf(_blow);
             switch (end)
             {
@@ -295,7 +297,7 @@ namespace Fenrir.Stage
         public void EnemyThrows(float untilContact)
         {
             _blow = Blow.Thrust;
-            _hands.MakeWay(true);
+            _hands.Brace(true);
             untilContact += _behind;
             float leaves = Mathf.Max(0f, untilContact - ShardFlight);
             if (_throws = _enemy.Throw(leaves)) _shardIn = leaves;
@@ -304,13 +306,13 @@ namespace Fenrir.Stage
 
         public void BlowPulled()
         {
-            _hands.MakeWay(false);
+            _hands.Brace(false);
             _enemy.Pull();
         }
 
         public void KnockedAside(Blow blow)
         {
-            _hands.MakeWay(false);
+            _hands.Brace(false);
             Vector3 way = WayOf(blow);
             // A blow from the left is met by the left hand; one from above or below takes both.
             _hands.Deflect(blow == Blow.Left ? Hand.Left : blow == Blow.Right || blow == Blow.Thrust ? Hand.Right : Hand.Both, blow);
@@ -525,6 +527,7 @@ namespace Fenrir.Stage
             // Struck from the side the strike came from, or that of the hand that threw it straight.
             int from = along.x > 0f ? -1 : along.x < 0f ? 1 : _castFrom;
             Strikes(along, open ? weight : weight * PushOnGuard);
+            if (look != CastLook.Pour) _hands.Meets(_castFrom < 0 ? 0 : 1, weight);
 
             if (!open)
             {

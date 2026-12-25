@@ -15,6 +15,7 @@ Shader "Fenrir/Stage/SpellBody"
         _Fade ("How far it has come apart", Range(0, 1)) = 0
         _Power ("Power", Range(0, 2)) = 1
         _From ("Stream from, width there", Vector) = (0, 0, 0, 0.02)
+        _Point ("A stream that is a spear", Range(0, 1)) = 0
         _To ("Stream to, width there", Vector) = (0, 0, 1, 0.1)
         _Hit ("Struck at xy, age, weight", Vector) = (0, 0, 10, 0)
     }
@@ -39,6 +40,7 @@ Shader "Fenrir/Stage/SpellBody"
                 half4  _Crust;
                 float4 _From;
                 float4 _To;
+                half   _Point;
                 float4 _Hit;
                 half   _Shape;
                 float  _Seed;
@@ -83,8 +85,8 @@ Shader "Fenrir/Stage/SpellBody"
                     float3 side = normalize(cross(along, _WorldSpaceCameraPos - p));
                     half2 sway = NoiseAt(float2(x * 0.45 - _StageTime * 0.9, _Seed)) - 0.5;
                     float3 up = normalize(cross(side, along));
-                    p += (side * sway.x + up * sway.y) * 0.34 * x * (1.0 - x * 0.5);
-                    p += side * v.uv.y * lerp(_From.w, _To.w, pow(saturate(x), 0.75));
+                    p += (side * sway.x + up * sway.y) * (0.34 * x * (1.0 - x * 0.5) * (1.0 - 0.93 * _Point));
+                    p += side * v.uv.y * lerp(_From.w, _To.w, pow(saturate(x), 0.75)) * lerp(1.0, pow(saturate((1.0 - x) * 2.2), 0.7), _Point);
                 }
                 else if (_Shape > 4.5)
                 {
@@ -176,6 +178,7 @@ Shader "Fenrir/Stage/SpellBody"
                 half n = a.r * 0.5 + b.g * 0.5 - 0.5;
                 half body = 1.0 - abs(y + (a.g - 0.5) * 1.1 * x);
                 half v = body * 0.95 + n * 1.9 * (0.25 + x) - x * 0.30 - 0.12 - _Fade * 1.3;
+                v += _Point * (0.42 - 0.20 * abs(y) - smoothstep(0.70, 1.0, x) * (0.35 + 1.5 * abs(y)));
                 v = min(v, (_Grow - x) * 9.0);
                 half cut = smoothstep(0.0, 0.12, v) * saturate(x * 24.0);
                 half heat = saturate(v * 1.3) * lerp(1.15, 0.72, x);

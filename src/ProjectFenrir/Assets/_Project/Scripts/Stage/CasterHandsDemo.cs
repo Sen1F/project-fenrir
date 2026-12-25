@@ -18,7 +18,7 @@ namespace Fenrir.Stage
             public Beat(float at, float lasts, string label, Action<ICasterHands> act) { At = at; Lasts = lasts; Label = label; Do = act; }
         }
 
-        private const float Flight = 0.20f, LashFlight = 0.18f, GreatFlight = 0.32f;
+        private const float Flight = 0.15f, LashFlight = 0.16f, GreatFlight = 0.32f;
         private const float Lasting = 100f;
         private const float InTurn = 0.30f;      // between casts of a flowing string
 
@@ -44,6 +44,13 @@ namespace Fenrir.Stage
                     Alone($"flick_{hand}_{way}".ToLowerInvariant(), 0.75f, h => h.Shape(hand, way, T, LashFlight));
             In("flicks_in_turn", h => h.Shape(Hand.Right, Slash.Left, T, LashFlight), h => h.Shape(Hand.Left, Slash.Up, T, LashFlight),
                                  h => h.Shape(Hand.Right, Slash.Right, T, LashFlight), h => h.Shape(Hand.Left, Slash.Down, T, LashFlight));
+            _end += 0.4f;
+            // The jab, the straight and the wing, run together: each fist is loaded while the other is out.
+            _beats.Add(new Beat(_end + 0.23f, 0f, null, h => h.Bolt(Hand.Right, T, Flight)));
+            _beats.Add(new Beat(_end + 0.52f, 0f, null, h => h.Shape(Hand.Left, Slash.Left, T, LashFlight)));
+            Show("form", 1.3f, h => h.Bolt(Hand.Left, T, Flight));
+            _beats.Sort((a, b) => a.At.CompareTo(b.At));
+            _end += 1.2f;
             Show("guard", 0.7f, h => h.Ward(Hand.Both, true));
             Show("guard_struck", 0.6f, h => h.WardStruck(1f, false));
             Show("guard_perfect", 0.6f, h => h.WardStruck(1f, true));

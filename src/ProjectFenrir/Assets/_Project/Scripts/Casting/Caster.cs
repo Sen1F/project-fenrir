@@ -151,18 +151,20 @@ namespace Fenrir.Casting
 
         /// <summary>
         /// Changes what a hand holds, in the middle of the fight and without a pause: also while the
-        /// hand recovers or the caster reels. False while it is pressed, casts or holds the weapon.
+        /// hand recovers, waits to begin a press or the caster reels. False while it casts or holds the weapon.
         /// </summary>
         public bool Choose(Hand hand, int choice)
         {
             Unit unit = U(hand);
-            if (choice < 0 || choice >= Choices || unit.Armed || _great != null || unit.Cast != null || unit.Joined || unit.Streaming
-                || unit.Held) return false;
+            if (choice < 0 || choice >= Choices || unit.Armed || CastsWith(hand)) return false;
             if (unit.Choice == choice) return true;
             unit.Choice = choice;
             _host.HandsChanged();
             return true;
         }
+
+        /// <summary>A cast is in this hand or it takes part in one: gathering, being let go or pouring.</summary>
+        public bool CastsWith(Hand hand) => _great != null || U(hand).Cast != null || U(hand).Joined || U(hand).Streaming;
 
         /// <summary>The press on a hand went down. What it does depends on what the hand holds.</summary>
         public void Press(Hand hand)

@@ -20,6 +20,10 @@ namespace Fenrir.Duel
         private AgainstDefinition _against;                // the element's pair against the enemy in front
         private bool   _guardFresh;
         private readonly float[] _poured = new float[2];   // damage dealt by the pour under way, by hand
+        // A spell chosen while its hand still casts, by hand: kept like an input, beside the one other kept input.
+        private readonly int[]   _chosen   = { NotChosen, NotChosen };
+        private readonly float[] _chosenAt = new float[2];
+        private const int NotChosen = -1;
         private float  _drawn;                             // energy drawn by the channel under way
         private bool   _drawWanted;                        // drawing is held but could not begin yet
         private CastShape _rowShape;                       // light casts of one shape landed in a row on the guard
@@ -120,10 +124,21 @@ namespace Fenrir.Duel
         public bool Sweep(CastWay way, Hand hand = Hand.Right)
             => IsCaster && Outcome == DuelOutcome.Ongoing && way != CastWay.None && SweepOrKeep(hand, way);
 
-        /// <summary>Puts the spell of a slot into a hand, in the middle of the fight.</summary>
+        /// <summary>
+        /// Puts the spell of a slot into a hand, in the middle of the fight. True if it happened or is
+        /// kept for the moment the cast in that hand has left it.
+        /// </summary>
         public bool Choose(Hand hand, int slot)
         {
             if (!IsCaster || slot < 0 || slot >= Math.Min(SpellCount, Caster.Choices) || !IsSpellUnlocked(slot)) return false;
+            int h = hand == Hand.Left ? 0 : 1;
+            _chosen[h] = NotChosen;
+            if (_caster.CastsWith(hand) && !_caster.IsArmed(hand) && Outcome == DuelOutcome.Ongoing)
+            {
+                _chosen[h]   = slot;
+                _chosenAt[h] = Time;
+                return true;
+            }
             if (!_caster.Choose(hand, slot)) return false;
             Raise(new DuelEvent(DuelEventType.SpellChosen, FrontIndex, SideOf(hand), detail: slot));
             return true;
@@ -134,12 +149,24 @@ namespace Fenrir.Duel
         {
             if (!IsCaster) return false;
             int count = Math.Min(SpellCount, Caster.Choices);
+            int kept  = _chosen[hand == Hand.Left ? 0 : 1];
+            int from  = kept != NotChosen ? kept : _caster.ChoiceOf(hand);
             for (int step = 1; step < count; step++)
             {
-                int slot = (_caster.ChoiceOf(hand) + step) % count;
+                int slot = (from + step) % count;
                 if (IsSpellUnlocked(slot)) return Choose(hand, slot);
             }
             return false;
+        }
+
+        private void FlushChoices()
+        {
+            for (int h = 0; h < _chosen.Length; h++)
+            {
+                if (_chosen[h] == NotChosen) continue;
+                if (Time - _chosenAt[h] > GameConfig.InputBufferSeconds) _chosen[h] = NotChosen;
+                else if (!_caster.CastsWith((Hand)h)) Choose((Hand)h, _chosen[h]);
+            }
         }
 
         /// <summary>
@@ -227,6 +254,8 @@ namespace Fenrir.Duel
                 if (!enemy.IsDead) next = Math.Min(next, enemy.Statuses.NextChangeIn);
             if (KeptForHands && _caster.IsFree((Hand)(_bufferedArg >> HandShift))) next = 0f;
             if (WantedDrawCanBegin) next = 0f;
+            for (int h = 0; h < _chosen.Length; h++)
+                if (_chosen[h] != NotChosen && !_caster.CastsWith((Hand)h)) next = 0f;
             if (_drawWanted && IsDodging) next = Math.Min(next, _dodgeStart + GameConfig.DodgeDurationSeconds - Time);
             return next;
         }
@@ -235,6 +264,7 @@ namespace Fenrir.Duel
         {
             if (!IsCaster) return;
             _caster.Tick(dt);
+            FlushChoices();
             SyncCaster();
         }
 

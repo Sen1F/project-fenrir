@@ -27,7 +27,7 @@ traits change times, costs, drawing and marks).
 | `HandFlick(hand, way)` | The press moved: a sweep, and the parry of a blow it meets. Not read after 0.22 s |
 | `HandForget(hand)` | The press ends and means nothing, as for a pause: nothing is cast or paid |
 | `Bolt(hand)`, `Sweep(way, hand)` | The same in one call, for keys |
-| `Choose(hand, slot)`, `ChooseNext(hand)` | Puts a spell in a hand, mid-fight, also while it recovers |
+| `Choose(hand, slot)`, `ChooseNext(hand)` | Puts a spell in a hand, mid-fight, also while it recovers; while it casts, kept like a press |
 | `Conjure(hand)` | Conjures the weapon into a hand, or lets it go. With it, a tap or flick is a cut and a hold is the cut that shatters it. Kept like a press if the hand is busy |
 | `Channel(held)` | Draws energy while held. Asked for in the middle of a step or a cast it begins when that ends, if still held; never while the guard is held |
 | `Evade`, `SetBlock` | As before. A sidestep or duck carries one gathered spell; it drops a great cast and stops a pour or drawing. A cast lowers the guard for its length; the guard returns by itself but is perfect only from a fresh press with free hands |

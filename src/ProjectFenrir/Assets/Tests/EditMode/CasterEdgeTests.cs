@@ -130,6 +130,27 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(0, Count(DuelEventType.CastReleased));
         }
 
+        [TestCase(0, false)]   // it pours
+        [TestCase(1, false)]   // it gathers a spell
+        [TestCase(0, true)]    // both hands gather the great cast
+        public void AFlickThatCameTooLateNeverFiresAfterTheHold(int slot, bool bothHands)
+        {
+            foreach (Hand hand in new[] { Hand.Left, Hand.Right })
+            {
+                _events.Clear();
+                DuelEngine engine = Fight(Idler());
+                engine.Choose(hand, slot);
+                engine.HandPress(hand);
+                if (bothHands) engine.HandPress(hand == Hand.Left ? Hand.Right : Hand.Left);
+                Advance(engine, 0.24f, 0.004f);
+                Assert.IsFalse(engine.HandFlick(hand, CastWay.Left));
+                Advance(engine, 0.05f);
+                engine.HandRelease(hand);
+                Advance(engine, 0.8f);
+                Assert.AreEqual(0, Count(DuelEventType.CastReleased), hand.ToString());
+            }
+        }
+
         [Test]
         public void LettingATapGoDoesNotReplaceAKeptEvasion()
         {
@@ -277,6 +298,36 @@ namespace Fenrir.Tests.EditMode
             engine.Bolt(Hand.Right);
             Advance(engine, 0.2f);
             Assert.IsTrue(engine.Choose(Hand.Right, Kindle));
+        }
+
+        [Test]
+        public void ASpellChosenWhileTheHandCastsIsKept()
+        {
+            DuelEngine engine = Fight(Idler());
+            engine.Bolt(Hand.Right);
+            Advance(engine, 0.05f);
+            Assert.IsTrue(engine.ChooseNext(Hand.Right));
+            Assert.AreEqual(0, engine.Hands.ChoiceOf(Hand.Right));
+            engine.HandPress(Hand.Right);                       // the next press, already waiting, is for the new spell
+            Advance(engine, 0.2f);
+            Assert.AreEqual(Kindle, engine.Hands.ChoiceOf(Hand.Right));
+            Assert.AreEqual(1, Count(DuelEventType.SpellChosen));
+            Advance(engine, 0.5f);
+            Assert.IsFalse(engine.IsStreaming);
+            Assert.AreEqual(HandState.Gathering, engine.Hands.StateOf(Hand.Right));
+        }
+
+        [Test]
+        public void ASpellChosenDuringALongPourIsForgottenAfterTheUsualTime()
+        {
+            DuelEngine engine = Fight(Idler());
+            engine.HandPress(Hand.Right);
+            Advance(engine, 0.4f);
+            engine.ChooseNext(Hand.Right);
+            Advance(engine, GameConfig.InputBufferSeconds + 0.05f);
+            engine.HandRelease(Hand.Right);
+            Advance(engine, 0.5f);
+            Assert.AreEqual(0, engine.Hands.ChoiceOf(Hand.Right));
         }
 
         // ── Weapon ────────────────────────────────────────────────────────────

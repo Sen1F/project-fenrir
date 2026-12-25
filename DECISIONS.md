@@ -2,36 +2,56 @@
 
 Each item has a recommendation. Approve it, pick another option, or say what you want instead.
 
-**2026-12-25, owner:** development toward a playable V1 does not wait for these. Open items are
-built as recommended, provisionally, and he judges them by playing. All values stay configurable.
+Development toward a playable V1 does not wait for open items: they are built as recommended,
+provisionally, and the owner judges them by playing. All values stay configurable.
 
-| Item | Built for V1 as | State |
+## Decided by the owner
+
+| Date | Decision |
+| --- | --- |
+| 2026-12-11 | Combat is defend, then punish (item 1) |
+| 2026-12-25 | Real 3D places seen by fixed cameras; tap to move and to choose a way |
+| 2026-12-25 | Duels are in first person; the enemy moves between range and close |
+| 2026-12-25 | Very hard but fair: "Game should challenge one's ability and mastery of mechanics" |
+| 2026-12-25 | The player mostly casts, with two hands, any spell in either hand. No steel sword |
+| 2026-12-25 | Weapons are conjured for energy, have a limit, and are shattered for damage or dissipate |
+| 2026-12-25 | Energy does not come back in combat except by channelling while standing still; a dodge, an attack or a block ends it |
+| 2026-12-25 | One element, locked by the awakening, that evolves |
+| 2026-12-25 | "elements have diff advantages", felt in combat: "way more nuanced in elemental play" |
+| 2026-12-25 | Casting moves like elemental martial arts; "spell casting will have a deep logic n system and dedicated engine" |
+| 2026-12-25 | A new look: "3D, hyperrealistic, first-person elemental combat" |
+| 2026-12-25 | Blocking shows a "flame construct shield", and the "shield should only appear when blocking" |
+| 2026-12-25 | "there has to be a power progression that makes sense" |
+| 2026-12-25 | "skill trees should be absurd, unique style where u only see next three possible paths after each selection, n u can only go down selected path no redos" |
+| 2026-12-25 | The skill path belongs to the character for good (item 17) |
+| 2026-12-25 | A door on the path may take a move away for good: at most one in three, from the seventh choice on, clearly marked |
+| 2026-12-25 | Only first victories and proven feats open a door, never repetition |
+| 2026-12-25 | First goal: one place (the burning ravine) and one duel (Fire against the Ash Revenant), played on a Mac |
+
+Item 15 (drawn or rendered 2D creature art) is closed by the move to 3D: enemies are animated models.
+
+## Open
+
+| Item | Built as | State |
 | --- | --- | --- |
 | 2 Ash Armour | A: keep the rebuilt rule | Built provisionally |
 | 3 Trait signals | A: one judgement per fight for dodging and for the attack mix | Built provisionally |
-| 4 Thresholds | A: re-size from simulated runs, after items 3, 8 and 9 are in | Built provisionally |
+| 4 Thresholds | A: sized from simulated runs | Built provisionally |
 | 5 No matching form | A: finish the run unchanged | Built provisionally |
-| 6 Orientation | A: landscape only, now also in Player Settings | Built provisionally |
-| 7 Old 3D code | Kept until the slice has been played in the Editor, then deleted | Code still there |
-| 8 Shrine placement | A: first shrine after the Ashwood waystone, second before the boss, together with item 4 | Built provisionally |
+| 6 Orientation | A: landscape only | Built provisionally |
+| 7 Old 3D code | Kept | Open |
+| 8 Shrine placement | A: first shrine after the Ashwood waystone, second before the boss | Built provisionally |
 | 9 XP | A: the same XP for every stage | Built provisionally |
-| 10 Forms in combat | A: the table in `COMBAT_MODEL.md` section 9, three numbers lowered | Built provisionally |
-| 11 Feedback | A: the sheet in `COMBAT_MODEL.md` section 10, with sounds generated in code | Built provisionally; not heard or felt |
+| 10 Forms in combat | A: the table in `COMBAT_MODEL.md` section 9 | Built for the sword rules; to be fitted to casting |
+| 11 Feedback | A: the sheet in `COMBAT_MODEL.md` section 10 | Built provisionally |
 | 12 Boss matchup | Revised A: weakness +1 against a boss, strength stays at -2 | Built provisionally |
 | 13 Run length | A: wait for the first playtest | Waiting |
-| 14 Death | A: retry the same fight at the health it was entered with, floor 35% rising 15% | Built provisionally |
-| 15 Creature art | Blender wolf and stag go in; the other four keep the drawn art for V1 | Built provisionally |
+| 14 What dying costs | A: retry the same fight at the health it was entered with | Open |
 | 16 Rerolls | A: keep both rules | Built provisionally |
+| 18 Speed of boss phases | Only the gaps between chains speed up | Open |
+| 19 Full spell list | The twelve spells, four ultimates and twelve form variants | Open |
 
-The text under each item describes the game as it was when the question was asked. The table says
-what is built now.
-
-## 1. Fights are too easy to win by tapping (decided 2026-12-11)
-
-Decided by the owner: combat is defend-then-punish. Enemies guard; the player dodges, blocks or
-parries the enemy's chain to earn an opening, then slashes into it. Rules are in
-`SLICE_DESIGN.md`, "Duel rules". Still open within it: the feel numbers (opening length, combo
-bonus, deflect penalty), to be settled from play.
+The text under items 2 to 13 and 16 describes the game as it was when the question was asked.
 
 ## 2. Ash Armour on the Emberlord
 
@@ -83,10 +103,13 @@ before the code turns it. Setting Player Settings to landscape only is the follo
 
 ## 7. The old 3D code
 
-The scripts and scene of the dropped 3D game are still in the repository and still compile.
+Much of the code of the dropped open-world game is unused, but not all of it: the death screen
+takes its message from an old helper that keeps a chain of old scripts compiled. The list is in
+`V1_TRACKER.md`, "The first 3D code".
 
-- **A (recommended):** delete them once the slice has been played in the Editor.
-- B: delete now.
+- **A (recommended):** after the verdict on the Fire duel, move the death message off
+  `CombatContext`, then delete everything that no live code holds, in one change of its own.
+- B: delete now the files that nothing refers to at all, and leave the rest.
 - C: keep.
 
 ## 8. Evolving comes too late to matter in a fight
@@ -173,36 +196,16 @@ count, so the real figure is unknown until the game is played.
   fights or add stages.
 - B: lengthen fights now (more openings to kill at every rating).
 
-## 14. What happens when the player dies
+## 14. What dying costs
 
-Raised by the design review (`DESIGN_GAPS.md`, C11). `SLICE_DESIGN.md` says the player wakes at
-the last waystone with full health. The code instead retries the same fight at full health. Either
-way death costs only time, so a hard fight has no stakes, and dying refills health that limping on
-would not.
+Today death costs time and nothing else. A lost fight is retried at the health it was entered
+with, never below 35% of maximum, and the floor rises 15% with each further death in the same
+fight. Waystones are the only full heal. In the first duel a retry starts it fresh.
 
-- **A (recommended):** retry the same fight at the health the player entered it with, keep
-  death's trait signal, and leave waystones as the only full heal.
-- B: return to the last waystone at full health and replay the stages since, as the design text
-  says.
-- C: keep what the code does now (same fight, full health).
-
-Built as A with a floor, so that a player who limps into a fight cannot be held there for good: a
-retry never starts below 35% of maximum health, and the floor rises by 15% with each further death
-in the same fight.
-
-## 15. Blender for the creature art
-
-A scripted Blender pipeline now builds the Ash Wolf as a rigged 3D model and renders its ten
-fight frames in the game's mask format (`tools/art/blender/`, previews in
-`tools/art/preview/blender_wolf/`). After four passes (2026-12-22), version 4 beats the drawn wolf
-in colour at fight size: a low lunging bite with a fanged maw in three-quarter view, better
-anatomy, depth and seams. In pure silhouette the drawn strikes are still slightly cleaner. The
-game still uses the drawn wolf.
-
-- **A (recommended):** switch the game to the v4 wolf, then build the other five creatures the
-  same way, one at a time, each compared with its drawn version before it replaces it.
-- B: switch the wolf only.
-- C: keep the drawn art.
+- **A (recommended):** keep this until the owner has played the Fire duel. The duel is hard enough
+  that the cost of losing it can be judged only by hand.
+- B: return to the last waystone and replay the stages since.
+- C: something is lost for good, such as part of a skill on the path.
 
 ## 16. Rerolls at the edges
 
@@ -217,3 +220,20 @@ again and again.
   accepts for the first release.
 - B: let a quit before finishing the awakening keep the rerolled element instead. This needs the
   rolled element saved in the Keychain too.
+
+## 18. Speed of the boss phases
+
+Each phase of the Emberlord adds 15% speed, but only the gap between chains shortens, not the
+wind-ups.
+
+- **A (recommended):** leave it until the Emberlord gets strings of its own, then speed up the gaps
+  and links only, with no tell shorter than 0.35 s.
+- B: shorten the wind-ups as the text says, and calibrate the boss again.
+
+## 19. The full spell list
+
+The owner wants it discussed. A spell is data (`Spells.json`), so the list can grow without code.
+
+- **A (recommended):** keep today's list for the first duel and settle the full list after the
+  verdict on it, one element at a time.
+- B: write the full list now.

@@ -23,8 +23,8 @@ namespace Fenrir.Stage
         private const float OpenBlend     = 0.28f;
 
         // It leans out of a cut, is driven back by the great ones, and never stops facing the player.
-        private const float SlipSeconds   = 0.42f, SlipAside = 0.46f, SlipBack = 0.18f, SlipLean = 13f;
-        private const float DrivenStiffness = 1.15f, DrivenDamping = 0.95f, DrivenMetres = 0.85f;
+        private const float SlipSeconds   = 0.42f, SlipAside = 0.10f, SlipBack = 0.10f, SlipLean = 19f;
+        private const float DrivenStiffness = 1.15f, DrivenDamping = 0.95f, DrivenMetres = 0.55f;
         private const float FacingShare   = 0.85f, FacingRate = 5.5f;
 
         // Between strings it is never still: it draws off, circles, and stands a moment.
@@ -36,7 +36,7 @@ namespace Fenrir.Stage
         private const float HurryMost     = 1.7f, HurryOver = 1.2f;      // of its own pace, when it is this many metres off
         private const float LeastStride   = 0.35f;
         private const float ClosedBy      = 0.80f;    // of a blow's tell: the way is closed before it lands
-        private const float RushFrom      = 0.9f, RushLeast = 0.5f;      // metres, and seconds of warning, that a rush needs
+        private const float RushFrom      = 0.4f, RushLeast = 0.5f;      // metres, and seconds of warning, that a run needs
 
         // From here to contact it is committed: the blade goes where the player was.
         private const float CommitSeconds = 0.26f, CommittedAfter = 0.20f;
@@ -46,7 +46,7 @@ namespace Fenrir.Stage
         private const float HeatCooling   = 3.2f;     // per second
         private const float HeavyHeat     = 1.5f;
         private const float HurtSeconds   = 0.45f;
-        private const float DeathBurnsAfter   = 1.0f;
+        private const float DeathBurnsAfter   = 4.9f;
         private const float DeathBurnSeconds  = 2.4f;
 
         private static readonly Color BlowHeat  = new Color(1.00f, 0.42f, 0.10f);
@@ -67,6 +67,7 @@ namespace Fenrir.Stage
         private float _speed, _stride = 1f, _roamLeft;
         private int _circling;                        // -1 left, 1 right, 0 standing
         private Steps _rush;                          // null for a creature that has none
+        private Footing _feet;
         private Spring3 _driven = new Spring3(DrivenStiffness, DrivenDamping);
 
         private bool  _blowing;
@@ -95,6 +96,7 @@ namespace Fenrir.Stage
             actor.OffHand = Array.Find(actor._body.Joints, joint => joint.name.ToLowerInvariant().Replace('_', '.').Contains("hand.l")) ?? actor._body.Chest;
             if (actor._body.Has(ActorClips.Rush)) actor._rush = new Steps(actor._body, ActorClips.Rush, root.transform);
             foreach (Material m in actor._body.Skin.All) m.SetFloat(StageMaterials.Id.ShadowGround, at.y);
+            actor._feet = Footing.For(actor._body.Joints, root.transform.position.y);
             actor.Advance(0f);
             return actor;
         }
@@ -113,7 +115,7 @@ namespace Fenrir.Stage
         /// <summary>On its feet and whole, this far behind its mark, at ease or on guard.</summary>
         public void Wait(float metres, bool onGuard)
         {
-            _blowing = _pulled = _dead = _rushes = false;
+            _blowing = _pulled = _dead = false;
             _kindling = 1f;
             _bridge  = null;
             _stance  = onGuard ? ActorClips.Guard : ActorClips.Idle;
@@ -127,6 +129,7 @@ namespace Fenrir.Stage
                 m.SetFloat(StageMaterials.Id.ShadowAlpha, ShadowAlpha);
             }
             _blend = new PoseBlend(_body.Joints, _body.BladeTip);
+            _feet?.Forget();
             Play(_stance, 0f);
             Advance(0f);
         }
@@ -224,11 +227,8 @@ namespace Fenrir.Stage
         private string _lead, _main;                  // _lead is null when there is nothing to come out of
         private float  _leadFrom, _leadLasts, _mainFrom;
         private Blow   _blow;
-        private bool   _pulled, _closes, _rushes;
+        private bool   _pulled, _closes;
         private float  _kindling = 1f, _kindled = 1f;
-
-        /// <summary>Its next blow comes out of a run.</summary>
-        public void Rush() => _rushes = true;
 
         /// <summary>The ember in it burns this many times as high from now on.</summary>
         public void Kindle(float times) => _kindling = times;
@@ -265,13 +265,18 @@ namespace Fenrir.Stage
                 if (main != null && leadLasts > 0f) (lead, leadFrom) = (_clip, _time);
                 else (leadLasts, join) = (0f, QuickJoin);
             }
-            else if (_rushes && _rush != null && _back >= RushFrom && untilContact >= RushLeast)
+            else if (_rush != null && _back >= RushFrom && untilContact >= RushLeast)
             {
+                // As much of the run as there is ground to cover, so that every stride is a whole one.
                 main = Take(ActorClips.RushInto(blow));
-                if (main != null) (lead, leadLasts) = (ActorClips.Rush, _body.Timing(ActorClips.Rush).Chain);
+                if (main != null)
+                {
+                    lead      = ActorClips.Rush;
+                    leadFrom  = _rush.With(_back);
+                    leadLasts = _body.Timing(lead).Chain - leadFrom;
+                }
             }
             else if (_pulled) mainFrom = ReadyInClip;       // it is drawn back already
-            _rushes = false;
             Begin(lead, leadFrom, leadLasts, main ?? Take(ActorClips.For(blow)), mainFrom, join, untilContact);
             _blow     = blow;
             _heatMost = canBeGuarded ? 1f : HeavyHeat;
@@ -342,7 +347,7 @@ namespace Fenrir.Stage
         {
             // Made from the very pose the blow meets the player in, except for those that share another's.
             bool same = _blowing && (blow == Blow.Left || blow == Blow.Right || blow == Blow.Overhead);
-            React(ActorClips.Aside(blow), ActorClips.Guard, 0f, same ? 0f : ReactBlend);
+            React(Take(ActorClips.Aside(blow)), ActorClips.Guard, 0f, same ? 0f : ReactBlend);
         }
 
         /// <summary>Marked by a hit that does not stop it.</summary>
@@ -354,6 +359,16 @@ namespace Fenrir.Stage
             _stance = ActorClips.Guard;
             if (_clip == ActorClips.FinisherHit) _bridge = ActorClips.Recover;
             else React(ActorClips.Recover, ActorClips.Guard);
+        }
+
+        /// <summary>Hurt while it is open: another take of the same hit each time.</summary>
+        public void Reel(Slash way, string then, float hurt) => React(Take(ActorClips.For(way)), then, hurt);
+
+        /// <summary>Its guard is hit or broken from one side of the screen: -1 the left, 1 the right, 0 neither.</summary>
+        public void Jolt(string clip, int side, string then, float hurt = 0f)
+        {
+            string sided = ActorClips.From(clip, side);
+            React(_body.Has(sided) ? sided : clip, then, hurt);
         }
 
         /// <summary>Whatever it was doing is cut short by this.</summary>
@@ -402,6 +417,7 @@ namespace Fenrir.Stage
             _blend.Apply(seconds);
             Tense(seconds);
             Stand(seconds, player ?? _home + Vector3.back);
+            _feet?.Advance(seconds, _dead);
             Colour(seconds);
         }
 
@@ -422,7 +438,7 @@ namespace Fenrir.Stage
             if (_closes)
             {
                 float left = _lead == ActorClips.Rush
-                    ? _clip == _lead ? _rush.Left(_time) / _rush.Travel : 0f
+                    ? _clip == _lead ? Mathf.Clamp01(_rush.Left(_time) / Mathf.Max(0.01f, _rush.Left(_leadFrom))) : 0f
                     : 1f - Mathf.SmoothStep(0f, 1f, _blowElapsed / Mathf.Max(0.05f, _blowUntil * ClosedBy));
                 _back  = _closeBack * left;
                 _aside = _closeAside * left;
@@ -516,6 +532,16 @@ namespace Fenrir.Stage
                     body.Pose(clip, _length * s / Samples);
                     _left[s] = Mathf.Max(0f, Behind(Joint) - end[Joint]);
                 }
+            }
+
+            /// <summary>The second from which there is just this much ground left to cover.</summary>
+            public float With(float metres)
+            {
+                int s = Samples;
+                while (s > 0 && _left[s - 1] < metres) s--;
+                if (s == 0) return 0f;
+                float between = _left[s - 1] - _left[s];
+                return (s - (between > 0f ? Mathf.Clamp01((metres - _left[s]) / between) : 0f)) * _length / Samples;
             }
 
             public float Left(float time)

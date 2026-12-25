@@ -40,6 +40,7 @@ namespace Fenrir.Tests.PlayMode
         private const int    MostPictures   = 140;
 
         private const int    PlayerSeed     = 3;
+        private static readonly string[] Followed = { "hips", "chest", "head", "hand.R", "hand.L", "foot.L", "foot.R" };
 
         private string _folder, _saves;
         private readonly List<string> _errors = new();
@@ -164,7 +165,8 @@ namespace Fenrir.Tests.PlayMode
             _wanted.Clear();
             _pictured.Clear();
             _path.Clear();
-            _path.AppendLine("time,clip,clip time,x,y,z,distance,state,rules");
+            _path.AppendLine("time,clip,clip time,tip x,tip y,tip z,distance,state,rules," + string.Join(",", Array.ConvertAll(Followed, j => $"{j} x,{j} y,{j} z")));
+            Transform[] followed = Array.ConvertAll(Followed, n => Array.Find(_view.Duel.Enemy.Body.Joints, j => j.name == n));
             engine.OnEvent += Hear;
             foreach (float at in new[] { 0.1f, 0.6f }) _wanted.Add((at, $"entrance {at:F1}"));
 
@@ -186,8 +188,9 @@ namespace Fenrir.Tests.PlayMode
                 yield return null;
                 _clock += Frame;
                 Vector3 p = tip.position;
-                _path.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0:F3},{1},{2:F3},{3:F3},{4:F3},{5:F3},{6:F3},{7},{8:F4}",
-                    _clock, _view.Duel.Enemy.Clip, _view.Duel.Enemy.ClipTime, p.x, p.y, p.z, _view.Duel.Enemy.Distance, engine.Front?.State, engine.Time));
+                _path.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0:F3},{1},{2:F3},{3:F4},{4:F4},{5:F4},{6:F3},{7},{8:F4}{9}",
+                    _clock, _view.Duel.Enemy.Clip, _view.Duel.Enemy.ClipTime, p.x, p.y, p.z, _view.Duel.Enemy.Distance, engine.Front?.State, engine.Time,
+                    string.Concat(Array.ConvertAll(followed, j => string.Format(CultureInfo.InvariantCulture, ",{0:F4},{1:F4},{2:F4}", j.position.x, j.position.y, j.position.z)))));
                 for (int i = _wanted.Count - 1; i >= 0; i--)
                 {
                     if (_clock < _wanted[i].at) continue;

@@ -22,7 +22,7 @@ namespace Fenrir.Tests.EditMode
             public int Begun, Landed, Pulled, Lost, Slips, Thrown, Breaks, Openings, Closings;
             public bool Died, Fell;
             public readonly HashSet<Blow> Kinds = new();
-            public int Casts, Arrived, Pourings, Marked, Rushes, Changes;
+            public int Casts, Arrived, Pourings, Marked, Changes;
             public bool Drew;
             private readonly List<(CastLook look, float at)> _flying = new();
             private float _due = -1f;
@@ -76,7 +76,6 @@ namespace Fenrir.Tests.EditMode
             public void Pours(Stage.Hand hand, bool on) { if (on) Pourings++; }
             public void Draws(bool on) => Drew |= on;
             public void EnemyMarked(int marks) => Marked = Math.Max(Marked, marks);
-            public void EnemyRushes() => Rushes++;
             public void EnemyChanges() => Changes++;
             public void EnemyDies() => Died = true;
             public void PlayerDies() => Fell = true;

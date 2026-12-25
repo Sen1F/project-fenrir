@@ -32,7 +32,7 @@ namespace Fenrir.Stage
         public CastKind Kind;
         public ThrownLook Look;
         public float    Tilt;
-        public int      Arm, Body, Lamp;
+        public int      Arm, Body, Tail, Lamp;        // the tail joins a cut to the hand that made it
         public Slash    Way;
         public float    Age, Leaves, Lands, Power;    // seconds since the call
         public Vector3  From, Bend, Target, Last;

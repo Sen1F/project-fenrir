@@ -373,8 +373,7 @@ namespace Fenrir.Stage
             switch (shot.Look)
             {
                 case ThrownLook.Cinder:      // a needle, and the sparks come after it
-                    Wreath(shot.From, way, 10, 0.9f, 0.017f, 0.030f);
-                    Glow(shot.From + way * 0.05f, 0.10f, 0.07f, 1.0f);     // short and hard
+                    Flash(shot.From + way * 0.02f, way);
                     for (int n = swarm.Some(12); n > 0; n--)
                     {
                         float late = time + swarm.Range(0.03f, 0.14f);
@@ -394,7 +393,12 @@ namespace Fenrir.Stage
                     }
                     Glow(shot.From + way * 0.12f, 0.12f, 0.11f, 0.7f);
                     break;
-                case ThrownLook.Wing:        // nothing beside the cut itself
+                case ThrownLook.Wing:        // nothing beside the cut itself, and what still ties it to the edge of the hand
+                    shot.Tail = Fx.Bodies.Take(BodyShape.Jet);
+                    Fx.Bodies.Point(shot.Tail, 1f);
+                    Fx.Bodies.Grow(shot.Tail, 1.2f);
+                    Fx.Bodies.Power(shot.Tail, TailPower);
+                    Tail(shot, shot.From, Fan(shot).sweep, WingFrom);
                     break;
                 case ThrownLook.Hook:        // comes round the outside of a guard
                     shot.Bend = Fx.Eye.right * (arm.Side * HookRound) + Fx.Eye.up * 0.02f;
@@ -419,6 +423,19 @@ namespace Fenrir.Stage
                 Ember(shot.From, (way + swarm.Within() * 0.5f) * swarm.Range(1f, 4f), swarm.Range(0.25f, 0.6f), swarm.Range(0.0018f, 0.0034f), 1.4f, -1.2f);
         }
 
+        // Short, white and outwards, a star round the knuckles: straight ahead the fist itself would hide it.
+        private void Flash(Vector3 at, Vector3 way)
+        {
+            Glow(at, 0.17f, 0.055f, 2.2f);
+            Vector3 up = Vector3.ProjectOnPlane(Fx.Eye.up, way).normalized;
+            for (int i = 0; i < FlashRays; i++)
+            {
+                Vector3 off = Quaternion.AngleAxis(360f * (i + Fx.Swarm.Range(-0.25f, 0.25f)) / FlashRays, way) * up;
+                Flame(at + off * 0.030f, off * Fx.Swarm.Range(0.9f, 1.7f), Fx.Swarm.Range(0.055f, 0.080f), 0.036f, 0.030f, 2.4f, 2.0f, 0f, 0f, 4f);
+            }
+        }
+        private const int FlashRays = 9;
+
         // What the fist breaks through as it stops: a sleeve of fire that goes on where the fist stands.
         private void Wreath(Vector3 from, Vector3 way, int pieces, float outwards, float size, float grown)
         {
@@ -429,6 +446,14 @@ namespace Fenrir.Stage
             }
         }
 
+        private void Tail(in Shot shot, Vector3 cut, Vector3 sweep, float size)
+        {
+            CasterHandsRig rig = Arms[shot.Arm].Rig;
+            Vector3 edge = Vector3.Lerp(rig.Joint(4, 0), rig.Tip(4), 0.4f);
+            Fx.Bodies.Span(shot.Tail, edge, 0.020f, cut + sweep * (size * TailReach), 0.050f);
+        }
+        private const float TailPower = 1.2f, TailReach = 0.35f, TailLasts = 0.12f;
+
         // From the knuckles to the enemy in one line. Its root lets go of the fist once its point is well on its way.
         private void Spear(in Shot shot, Vector3 point, float share)
         {
@@ -437,9 +462,9 @@ namespace Fenrir.Stage
             Vector3 root = Vector3.Lerp(shot.From, shot.Target, Mathf.Clamp01((share - RootHolds) / (1f - RootHolds)) * RootFollows);
             // It is a shape from the moment it leaves, not a spot that grows into one.
             Vector3 tip  = point + way * Mathf.Lerp(FirstLength * Vector3.Distance(shot.From, shot.Target), 0.05f, share);
-            Fx.Bodies.Span(shot.Body, root, thick ? 0.036f : 0.027f, tip, thick ? 0.120f : 0.085f);
+            Fx.Bodies.Span(shot.Body, root, thick ? 0.036f : 0.034f, tip, thick ? 0.120f : 0.085f);
         }
-        private const float RootHolds = 0.60f, RootFollows = 0.12f, FirstLength = 0.30f, SpearPower = 1.35f, NeedlePower = 1.7f, SpearLasts = 0.13f;
+        private const float RootHolds = 0.60f, RootFollows = 0.12f, FirstLength = 0.30f, SpearPower = 1.35f, NeedlePower = 2.0f, SpearLasts = 0.13f;
 
         // A short tongue of fire from the hand itself.
         private void Breath(Vector3 from, Vector3 way, int pieces, float wide, float slowest, float fastest, float size)
@@ -466,8 +491,11 @@ namespace Fenrir.Stage
             {
                 (Vector3 sweep, Vector3 lick) = Fan(shot);
                 float size = Mathf.Lerp(shot.Look == ThrownLook.Wing ? WingFrom : LashFrom, shot.Look == ThrownLook.Hook ? HookTo : shot.Look == ThrownLook.Wing ? WingTo : LashTo, share) * (0.9f + 0.1f * shot.Power);
-                Fx.Bodies.Place(shot.Body, at, Quaternion.LookRotation(Vector3.Cross(sweep, lick), lick), Vector3.one * size);
+                // A cut bows towards the enemy whichever hand made it, and leans along its own line.
+                Quaternion lean = shot.Look == ThrownLook.Wing ? Quaternion.Euler(0f, 0f, Mathf.Atan(shot.Line.y / Mathf.Max(0.01f, Mathf.Abs(shot.Line.x))) * Mathf.Rad2Deg * Mathf.Sign(shot.Line.x)) : Quaternion.identity;
+                Fx.Bodies.Place(shot.Body, at, Quaternion.LookRotation(Vector3.Cross(shot.Look == ThrownLook.Wing ? Fx.Eye.right : sweep, lick), lick) * lean, Vector3.one * size);
                 Fx.Bodies.Grow(shot.Body, share * 2.6f + (shot.Look == ThrownLook.Wing ? 1f : 0.12f));
+                if (shot.Tail >= 0) Tail(shot, at, sweep, size);
                 every = shot.Look == ThrownLook.Wing ? WingFlameEvery : LashFlameEvery;
                 for (shot.Carry += far; shot.Carry > every; shot.Carry -= every)
                 {
@@ -541,6 +569,7 @@ namespace Fenrir.Stage
                         Flame(at + back * 0.06f + swarm.Within() * 0.06f + Vector3.down * 0.18f, Vector3.up * swarm.Range(1.0f, 3.4f), swarm.Range(0.18f, 0.36f), 0.022f, swarm.Range(0.026f, 0.044f), 1.2f, 3.0f, 1.2f, 0.2f, 3f);
                 Fx.Bodies.LetGo(shot.Body, 0.26f, sweep * 0.7f + way * 0.3f);
                 bool cut = shot.Look == ThrownLook.Wing;
+                if (shot.Tail >= 0) Fx.Bodies.LetGo(shot.Tail, TailLasts);
                 for (int n = swarm.Some((cut ? 9 : 18) * p); n > 0; n--)
                 {
                     float along = swarm.Range(-0.36f, 0.36f);

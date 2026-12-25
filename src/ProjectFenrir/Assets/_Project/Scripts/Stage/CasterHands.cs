@@ -17,7 +17,7 @@ namespace Fenrir.Stage
         private const float DriveSeconds = 4f / 60f, MostDriven = 0.80f;    // whatever time is left goes before it, in the chamber
         private const float LongChamber  = 0.075f, ChamberStands = 0.033f;  // with time to spare the loaded fist is seen to wait
         private const float ShortestFlight = 0.02f;  // of the fire itself
-        private const float CutBack = 0.22f, CutAhead = 0.25f;
+        private const float CutBack = 0.36f, CutAhead = 0.12f;
         private const float BodyBack    = 9f / 60f;
         private const float HomeAfter   = 1.5f, HomeSeconds = 0.26f;     // still this long, the caster steps back into the first stance
         private const float FiresUp     = 0.7f;      // how much brighter the hand burns as it is loaded
@@ -174,7 +174,7 @@ namespace Fenrir.Stage
                 // Two hands throw one great fire: the right one carries it.
                 if (hand == Hand.Both && i == 0) continue;
                 Vector3 cut = Sided(arm, take.Past).At / take.Past.At.z - Sided(arm, take.Wind).At / take.Wind.At.z;     // as it is seen
-                Launch(new Shot { On = true, Kind = kind, Look = take.Look, Tilt = take.Tilt, Arm = i, Way = way, Line = cut, Target = target, Leaves = Mathf.Max(arrives, Mathf.Min(arrives + FollowsAfter, flight - ShortestFlight)), Lands = flight, Power = power, Body = -1 });
+                Launch(new Shot { On = true, Kind = kind, Look = take.Look, Tilt = take.Tilt, Arm = i, Way = way, Line = cut, Target = target, Leaves = Mathf.Max(arrives, Mathf.Min(arrives + FollowsAfter, flight - ShortestFlight)), Lands = flight, Power = power, Body = -1, Tail = -1 });
             }
         }
 
@@ -243,6 +243,7 @@ namespace Fenrir.Stage
                 if (_shots[i].Age > _shots[free].Age) free = i;
             }
             if (_shots[free].On && _shots[free].Body >= 0) _fx.Bodies.Hide(_shots[free].Body);
+            if (_shots[free].On && _shots[free].Tail >= 0) _fx.Bodies.Hide(_shots[free].Tail);
             _shots[free] = shot;
         }
 

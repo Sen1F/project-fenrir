@@ -88,7 +88,7 @@ namespace Fenrir.Stage
         public static readonly FingerShape Fist    = new(new Vector4(1.08f, 1.08f, 1.08f, 1.08f), new Vector4(1.16f, 1.16f, 1.16f, 1.18f), new Vector3(0.41f, 1.55f, 0.97f), -3f, new Vector2(30.5f, 17f));
         public static readonly FingerShape Grip    = new(new Vector4(0.66f, 0.70f, 0.74f, 0.80f), new Vector4(0.78f, 0.80f, 0.82f, 0.84f), new Vector3(0.80f, 0.60f, 0.35f), -1f);
         public static readonly FingerShape Push    = new(new Vector4(-0.14f, -0.12f, -0.10f, -0.08f), new Vector4(0.10f, 0.09f, 0.09f, 0.11f), new Vector3(-0.20f, 0.05f, 0.00f), 11f);
-        public static readonly FingerShape Blade   = new(new Vector4(0.03f, 0.02f, 0.03f, 0.05f), new Vector4(0.06f, 0.05f, 0.06f, 0.09f), new Vector3(0.50f, 0.90f, 0.40f), -2.5f, new Vector2(25f, 15f));
+        public static readonly FingerShape Blade   = new(new Vector4(0.03f, 0.02f, 0.02f, 0.03f), new Vector4(0.05f, 0.05f, 0.05f, 0.05f), new Vector3(0.30f, 1.30f, 0.90f), -10f, new Vector2(45f, 8f));
         public static readonly FingerShape Cup     = new(new Vector4(0.12f, 0.16f, 0.20f, 0.24f), new Vector4(0.34f, 0.36f, 0.38f, 0.42f), new Vector3(-0.05f, 0.25f, 0.25f), 6f);
     }
 

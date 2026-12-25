@@ -127,18 +127,18 @@ namespace Fenrir.Stage
         private static readonly HandTake WingUp = new HandTake
         {
             Look = ThrownLook.Wing, Tilt = 0.35f, Whip = 1.7f, Slow = 1.13f,
-            Wind    = B(V(-0.090f, -0.120f, 0.370f), V(-0.90f, 0.30f, 0.05f), V(-0.93f, 0.30f, -0.05f), V(-0.10f, -0.90f, -0.35f), FingerShape.Blade, V(-0.050f, 0.030f, -0.020f)),
-            Through = B(V(0.060f, -0.100f, 0.550f), V(-0.45f, 0.22f, 0.86f), V(-0.50f, 0.22f, 0.84f), V(0.05f, -0.98f, 0.10f), FingerShape.Blade, V(-0.005f, 0.050f, 0.030f)),
-            Past    = B(V(0.280f, -0.070f, 0.560f), V(0.60f, 0.21f, 0.77f), V(0.71f, 0.16f, 0.69f), V(0.12f, -0.97f, 0.05f), FingerShape.Blade, V(0.045f, 0.065f, 0.060f)),
+            Wind    = B(V(-0.120f, -0.085f, 0.375f), V(-0.52f, 0.82f, 0.22f), V(-0.55f, 0.82f, 0.05f), V(-0.35f, -0.20f, -0.90f), FingerShape.Blade, V(-0.050f, 0.030f, -0.020f)),
+            Through = B(V(0.040f, -0.085f, 0.545f), V(-0.36f, 0.34f, 0.87f), V(-0.42f, 0.36f, 0.83f), V(-0.20f, -0.95f, 0.10f), FingerShape.Blade, V(-0.005f, 0.050f, 0.030f)),
+            Past    = B(V(0.215f, -0.070f, 0.620f), V(0.16f, 0.23f, 0.96f), V(0.28f, 0.27f, 0.92f), V(-0.50f, -0.80f, 0.35f), FingerShape.Blade, V(0.045f, 0.065f, 0.060f)),
             Hips = V(-0.6f, 4.0f, -1.2f), Weight = V(0.025f, -0.004f, 0.060f),
         };
         // The other wing: from above the far shoulder and down across.
         private static readonly HandTake WingDown = new HandTake
         {
             Look = ThrownLook.Wing, Tilt = -0.40f, Whip = 1.7f, Slow = 1.13f,
-            Wind    = B(V(-0.090f, -0.050f, 0.380f), V(-0.88f, 0.42f, 0.05f), V(-0.88f, 0.46f, -0.05f), V(-0.10f, -0.80f, -0.55f), FingerShape.Blade, V(-0.050f, 0.040f, -0.020f)),
-            Through = B(V(0.060f, -0.085f, 0.560f), V(-0.45f, 0.20f, 0.87f), V(-0.50f, 0.16f, 0.85f), V(0.05f, -0.98f, 0.10f), FingerShape.Blade, V(-0.005f, 0.050f, 0.030f)),
-            Past    = B(V(0.290f, -0.125f, 0.545f), V(0.62f, 0.12f, 0.78f), V(0.71f, 0.05f, 0.70f), V(0.06f, -0.99f, 0f), FingerShape.Blade, V(0.045f, 0.060f, 0.065f)),
+            Wind    = B(V(-0.115f, -0.045f, 0.385f), V(-0.50f, 0.84f, 0.20f), V(-0.52f, 0.85f, 0.04f), V(-0.35f, -0.15f, -0.92f), FingerShape.Blade, V(-0.050f, 0.040f, -0.020f)),
+            Through = B(V(0.045f, -0.080f, 0.550f), V(-0.36f, 0.32f, 0.88f), V(-0.42f, 0.30f, 0.86f), V(-0.15f, -0.97f, 0.10f), FingerShape.Blade, V(-0.005f, 0.050f, 0.030f)),
+            Past    = B(V(0.225f, -0.110f, 0.610f), V(0.17f, 0.17f, 0.97f), V(0.29f, 0.16f, 0.94f), V(-0.40f, -0.90f, 0.20f), FingerShape.Blade, V(0.045f, 0.060f, 0.065f)),
             Hips = V(0.8f, 3.8f, -1.2f), Weight = V(0.025f, -0.022f, 0.060f),
         };
 

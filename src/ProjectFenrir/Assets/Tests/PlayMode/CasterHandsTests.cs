@@ -136,7 +136,7 @@ namespace Fenrir.Tests.PlayMode
         {
             public readonly string Name;
             public readonly Hand Hand;
-            public readonly char What;          // t a tap, w a sweep outwards, c a jab and a straight
+            public readonly char What;          // t a tap, w a sweep outwards, c a jab and a straight, p the palm that follows a straight
             public readonly bool Far, Leads;    // leads: the right hand is brought to the front first
             public Blows(string name, Hand hand, char what, bool far, bool leads) { Name = name; Hand = hand; What = what; Far = far; Leads = leads; }
         }
@@ -144,7 +144,7 @@ namespace Fenrir.Tests.PlayMode
         private const int   FilmWidth = 1280, FilmHeight = 800, HitStopFrames = 2;
         private const int   TapFrames = 8, SweepFrames = 10, FarFrames = 22, StringFrames = 18;      // from the call until it lands; between two in a string
         private const int   Before = 6, NearShown = 42, FarShown = 60, StringShown = 72;
-        private const int   Settles = 150, LeadsFor = 78;
+        private const int   Settles = 150, LeadsFor = 78, AfterStraight = 40;
         private const float HitStopPace = 0.05f, FarAway = 2.2f;
 
         private static IEnumerable<Blows> AllBlows()
@@ -158,6 +158,8 @@ namespace Fenrir.Tests.PlayMode
                 yield return new Blows("straight_left" + end, Hand.Left, 't', far, true);
                 yield return new Blows("wing_right" + end, Hand.Right, 'w', far, false);
                 yield return new Blows("wing_left" + end, Hand.Left, 'w', far, false);
+                yield return new Blows("palm_left" + end, Hand.Left, 'p', far, false);
+                yield return new Blows("palm_right" + end, Hand.Right, 'p', far, true);
             }
             yield return new Blows("jab_straight_left_first", Hand.Left, 'c', false, false);
             yield return new Blows("jab_straight_right_first", Hand.Right, 'c', false, true);
@@ -185,7 +187,8 @@ namespace Fenrir.Tests.PlayMode
             Vector3 Target() => chest.position + (head.position - chest.position).normalized * 0.24f;
             var table = new System.Text.StringBuilder("strike,frame,hand,left_part,left_wrist_x,left_wrist_y,left_wrist_z,left_shoulder_x,left_shoulder_y,left_shoulder_z,left_elbow_deg,left_wrist_bend_deg,"
                 + "right_part,right_wrist_x,right_wrist_y,right_wrist_z,right_shoulder_x,right_shoulder_y,right_shoulder_z,right_elbow_deg,right_wrist_bend_deg,"
-                + "camera_yaw,camera_pitch,camera_roll,fire_leaves,lands,fire_off_fist_deg,fire_way_x,fire_way_y,fire_way_z,target_x,target_y,target_z\n");
+                + "camera_yaw,camera_pitch,camera_roll,fire_leaves,lands,fire_off_fist_deg,fire_way_x,fire_way_y,fire_way_z,target_x,target_y,target_z,"
+                + "knuckles_x,knuckles_y,knuckles_z,knuckles_way_x,knuckles_way_y,knuckles_way_z,palm_x,palm_y,palm_z,palm_way_x,palm_way_y,palm_way_z,edge_x,edge_y,edge_z,edge_way_x,edge_way_y,edge_way_z\n");
             yield return null;
 
             foreach (Blows blow in AllBlows())
@@ -208,10 +211,15 @@ namespace Fenrir.Tests.PlayMode
                     _hands.Bolt(Hand.Right, Target(), TapFrames * Frame);
                     for (int i = 0; i < LeadsFor; i++) Go(1f);
                 }
+                if (blow.What == 'p')
+                {
+                    _hands.Bolt(blow.Hand == Hand.Left ? Hand.Right : Hand.Left, Target(), TapFrames * Frame);
+                    for (int i = 0; i < AfterStraight - Before; i++) Go(1f);
+                }
                 string frames = Path.Combine(root, blow.Name);
                 Directory.CreateDirectory(frames);
                 Quaternion looked = head.localRotation;
-                int landed = _hands.Landed, loosed = _hands.Loosed, stopped = 0, still = -1, shown = blow.What == 'c' ? StringShown : blow.Far ? FarShown : NearShown;
+                int landed = _hands.Landed, loosed = _hands.Loosed, stopped = 0, still = -1, stood = 0, shown = blow.What == 'c' ? StringShown : blow.Far ? FarShown : NearShown;
                 float flight = (blow.Far ? FarFrames : blow.What == 'w' ? SweepFrames : TapFrames) * Frame;
                 Hand striking = blow.Hand;
                 for (int i = -Before; i < shown; i++)
@@ -237,7 +245,7 @@ namespace Fenrir.Tests.PlayMode
                     Vector3 turned = (Quaternion.Inverse(looked) * head.localRotation).eulerAngles, at = head.InverseTransformPoint(Target());
                     Vector3 way = leaves ? head.InverseTransformDirection(_hands.LooseWay) : Vector3.zero;
                     float off = leaves ? Vector3.Angle(way, by.FistWay) : 0f;
-                    table.Append(FormattableString.Invariant($"{blow.Name},{i + 1},{striking},{Row(left)},{Row(right)},{Signed(turned.y):F2},{Signed(turned.x):F2},{Signed(turned.z):F2},{(leaves ? 1 : 0)},{(lands ? 1 : 0)},{(leaves ? off.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) : "")},{way.x:F3},{way.y:F3},{way.z:F3},{at.x:F3},{at.y:F3},{at.z:F3}\n"));
+                    table.Append(FormattableString.Invariant($"{blow.Name},{i + 1},{striking},{Row(left)},{Row(right)},{Signed(turned.y):F2},{Signed(turned.x):F2},{Signed(turned.z):F2},{(leaves ? 1 : 0)},{(lands ? 1 : 0)},{(leaves ? off.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) : "")},{way.x:F3},{way.y:F3},{way.z:F3},{at.x:F3},{at.y:F3},{at.z:F3},{Three(by.Knuckles)},{Three(by.FistWay)},{Three(by.Palm)},{Three(by.PalmWay)},{Three(by.Edge)},{Three(by.EdgeWay)}\n"));
 
                     yield return null;
                     Take(film, Path.Combine(frames, $"{i + Before:000}.jpg"));
@@ -249,8 +257,9 @@ namespace Fenrir.Tests.PlayMode
                         _sheet.ReadPixels(new Rect(0, 0, small, low), box % across * small, (down - 1 - box / across) * low, false);
                         RenderTexture.active = null;
                     }
-                    if (still < 0 && i > 0 && leaves) still = i + 1;
-                    if (i != still) continue;
+                    // Two frames after full reach: the blow stands and its fire is out.
+                    if (still >= 0 || i < 1 || by.Part != "stop" || ++stood < 3) continue;
+                    still = i;
                     Take(film, Path.Combine(root, "stills", blow.Name + "_fire.jpg"));
                     Dim(fire, true);
                     Take(film, Path.Combine(root, "stills", blow.Name + "_bare.jpg"));
@@ -274,6 +283,7 @@ namespace Fenrir.Tests.PlayMode
             File.WriteAllBytes(path, film.EncodeToJPG(90));
         }
 
+        private static string Three(Vector3 v) => FormattableString.Invariant($"{v.x:F4},{v.y:F4},{v.z:F4}");
         private static float Signed(float degrees) => degrees > 180f ? degrees - 360f : degrees;
 
         private static string Row(in CasterHands.Reading r)

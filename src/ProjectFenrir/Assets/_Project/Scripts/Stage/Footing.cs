@@ -49,6 +49,9 @@ namespace Fenrir.Stage
             return new Footing(legs, ground);
         }
 
+        /// <summary>Metres this foot is above where it stands in the movement itself, before it is held to the ground: 0 the left, 1 the right.</summary>
+        public float Height(int leg) => _legs[leg].Wanted.y - _ground - _legs[leg].Rest;
+
         /// <summary>The body was put somewhere else: its feet are wherever its movement has them.</summary>
         public void Forget()
         {

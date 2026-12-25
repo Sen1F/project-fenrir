@@ -28,6 +28,8 @@ namespace Fenrir.Save
         public int    StageIndex = 0;
         /// <summary>Node committed to but not yet resolved; lets a resumed run re-enter it without choosing again.</summary>
         public string PendingNodeId = "";
+        /// <summary>The pending node's fight has begun, so resuming goes back to it rather than to the choice before it.</summary>
+        public bool   InDuel     = false;
         public float  PlayerHp   = GameConfig.PlayerMaxHp;
         /// <summary>Level and XP within this run (COMBAT_MODEL.md §6); both reset with the run.</summary>
         public int    Level      = GameConfig.PlayerStartLevel;

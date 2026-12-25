@@ -14,6 +14,7 @@ Shader "Fenrir/Stage/Actor"
         _Bump ("Relief", Float) = 0.6
         _Gloss ("Gloss", Range(0, 1)) = 0.4
         _Rim ("Rim light", Float) = 1
+        _Sheet ("Thin cloth, lit as an edge only where it really is one", Range(0, 1)) = 0
         _Ember ("Ember share", Range(0, 1)) = 0
         _Veins ("Glow of the cracks in its own surface, 0 for the stage's embers", Range(0, 4)) = 0
         _Glow ("Glows all over", Range(0, 1)) = 0
@@ -48,6 +49,7 @@ Shader "Fenrir/Stage/Actor"
             half  _Bump;
             half  _Gloss;
             half  _Rim;
+            half  _Sheet;
             half  _Ember;
             half  _Veins;
             half  _Glow;
@@ -96,6 +98,16 @@ Shader "Fenrir/Stage/Actor"
                 return _StageEmberColor.rgb * half3(1.0, 0.60, 0.45) * (core * core + halo * halo * 0.08) * alight * breath * flicker;
             }
 
+            // Where cloth folds over, the joints bend its normals until they point away from the eye that sees
+            // it, and all of the piece would count as an edge. It is turned to the eye at least as far as its
+            // real surface is, less what the facets of a round shape are off.
+            #define SHEET_SLACK 0.15
+            half SheetFacing(half facing, float3 where, half3 toEye)
+            {
+                float3 real = normalize(cross(ddx(where), ddy(where)) + float3(0, 1e-9, 0));
+                return max(facing, saturate(abs(dot(real, toEye)) - SHEET_SLACK) * _Sheet);
+            }
+
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
@@ -130,7 +142,7 @@ Shader "Fenrir/Stage/Actor"
 
                 half shade = i.color.r * lerp(0.6, 1.15, surface.r);
                 half sun = dot(n, _StageSunDir.xyz);
-                half facing = saturate(dot(n, toEye));
+                half facing = SheetFacing(saturate(dot(n, toEye)), i.positionWS, toEye);
                 half flicker = StageFlickerAt(i.positionWS);
 
                 half3 light = _StageSkyColor.rgb * (0.55 + 0.45 * n.y);

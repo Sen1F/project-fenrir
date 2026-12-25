@@ -34,6 +34,7 @@ namespace Fenrir.Stage
             Set(cloth, new Color(0.085f, 0.072f, 0.075f), scale: 2.2f, bump: 0.5f, gloss: 0.04f, rim: 0.95f);
             cloth.SetFloat(StageMaterials.Id.Ember, 0.6f);
             cloth.SetFloat(StageMaterials.Id.Sway, 1f);
+            cloth.SetFloat(StageMaterials.Id.Sheet, 1f);
             cloth.SetFloat(StageMaterials.Id.Cull, (float)UnityEngine.Rendering.CullMode.Off);
 
             Material metal = materials.Make("StageActor");

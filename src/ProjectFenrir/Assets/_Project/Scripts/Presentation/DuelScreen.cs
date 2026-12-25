@@ -313,7 +313,6 @@ namespace Fenrir.Presentation
         private RectTransform _controlsLayer;
         private readonly DuelCasterInput _casterInput = new();
         private CasterHud _casterHud;
-        private CasterVoice _casterVoice;
         private float _entrance;          // seconds until the two are face to face and it begins
 
         private Color Accent => _onStage != null ? _stageAccent : App.Accent;
@@ -361,7 +360,6 @@ namespace Fenrir.Presentation
             _pad.gameObject.SetActive(false);
             _level.gameObject.SetActive(false);
             _casterHud ??= new CasterHud(Root);
-            _casterVoice ??= new CasterVoice(ServiceLocator.Get<SoundPlayer>());
             ResetFight();
             foreach (Image mark in _costMarks) mark.gameObject.SetActive(false);
             _coach.Begin(_engine, lesson, false);
@@ -391,7 +389,7 @@ namespace Fenrir.Presentation
         protected override void Build()
         {
             _onEvent = HandleEvent;
-            _feedback = new DuelFeedback(ServiceLocator.Get<SoundPlayer>());
+            _feedback = new DuelFeedback(ServiceLocator.Get<SoundPlayer>(), ServiceLocator.Get<SoundPlayer>().Stage);
 
             _stage      = Ui.Rect(Root, "Stage");
             _enemyLayer = Ui.Rect(_stage, "Enemies");
@@ -879,7 +877,6 @@ namespace Fenrir.Presentation
             _coach.On(e);
             if (_onStage != null)
             {
-                _casterVoice.Handle(e);
                 _onStage.Handle(e);
                 ShowOnBars(e);
                 return;

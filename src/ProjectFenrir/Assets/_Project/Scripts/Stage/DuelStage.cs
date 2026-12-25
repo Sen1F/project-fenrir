@@ -10,9 +10,9 @@ namespace Fenrir.Stage
     public sealed class DuelStage : MonoBehaviour, IDuelStage
     {
         // ── Hit-stop, in seconds ──────────────────────────────────────────────
-        private const float StopGuarded = 0.045f, StopHit = 0.075f, StopParry = 0.10f, StopCut = 0.040f, StopHeavyCut = 0.085f, StopPerfect = 0.08f, StopThrown = 0.07f, StopSpell = 0.07f;
-        private const float StopCast = 0.030f, StopPour = 0.020f, StopGreat = 0.11f;
-        private const float StopWorn = 0.035f, StopBroken = 0.13f, StopFinisher = 0.15f, StopKill = 0.26f;
+        private const float StopGuarded = 0.045f, StopHit = 0.065f, StopParry = 0.066f, StopCut = 0.040f, StopHeavyCut = 0.066f, StopPerfect = 0.066f, StopThrown = 0.066f, StopSpell = 0.066f;
+        private const float StopCast = 0.030f, StopPour = 0.020f, StopGreat = 0.09f;
+        private const float StopWorn = 0.035f, StopBroken = 0.10f, StopFinisher = 0.10f, StopKill = 0.18f;
         private const float CreepInStop = 0.05f;      // the picture never freezes outright
 
         // ── The player's steps: metres off the line, degrees of lean ──────────

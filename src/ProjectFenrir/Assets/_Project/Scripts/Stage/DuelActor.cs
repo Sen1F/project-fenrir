@@ -104,6 +104,9 @@ namespace Fenrir.Stage
         /// <summary>Metres behind its mark: 0 is where its blows reach the player.</summary>
         public float Distance => _back;
 
+        /// <summary>A clip it stands or walks in went on from one of its seconds to another.</summary>
+        public System.Action<string, float, float> Walked { private get; set; }
+
         /// <summary>Where it waits before the two have met.</summary>
         public float Furthest => Standoff;
 
@@ -437,8 +440,9 @@ namespace Fenrir.Stage
         private void AdvanceClip(float seconds)
         {
             Swinging = 0f;
+            float from = _time, length = _body.Timing(_clip).Length;
             _time += seconds;
-            float length = _body.Timing(_clip).Length;
+            Walked?.Invoke(_clip, from, _time < length ? _time : ActorClips.Loops(_clip) ? _time % length : length);
             if (_time < length) return;
             if (ActorClips.Loops(_clip) && _clip == _stance) _time %= length;
             else if (_dead) _time = length;

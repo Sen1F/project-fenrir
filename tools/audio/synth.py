@@ -92,6 +92,45 @@ def unit(x):
     return x / (np.max(np.abs(x)) + 1e-12)
 
 
+def vary(rng, amount):
+    """A factor a little either side of 1, so two takes of a sound are never the same."""
+    return rng.uniform(1 - amount, 1 + amount)
+
+
+def swell(seconds, peak):
+    """0 at both ends and 1 at the given share of the clip."""
+    u = ramp(seconds)
+    return np.where(u < peak, np.sin(0.5 * np.pi * u / peak) ** 2, np.cos(0.5 * np.pi * (u - peak) / (1 - peak)) ** 2)
+
+
+def turbulence(rng, seconds, slow, fast, depth, wrap=False):
+    """The uneven flicker of flame, cloth and breath: a level that wanders between 1 - depth and 1."""
+    drift = unit(band(rng.standard_normal(count(seconds)), slow, fast, wrap=wrap))
+    return 1 - depth * (0.5 + 0.5 * drift)
+
+
+def looped_pulse(seconds, beats, depth):
+    """A level that dips a whole number of times, so a loop closes on it."""
+    t = np.arange(count(seconds)) / count(seconds)
+    return 1 - depth * (0.5 + 0.5 * np.cos(2 * np.pi * beats * t))
+
+
+def resample(x, rate_from, rate_to, wrap=False):
+    """Exact change of rate through the spectrum. With wrap the clip is a loop and stays one."""
+    if rate_from == rate_to:
+        return x
+    n = len(x)
+    pad = 0 if wrap else int(0.05 * rate_from) // 100 * 100 + (-n) % 441
+    padded = np.concatenate([x, np.zeros(pad)])
+    size = int(round(len(padded) * rate_to / rate_from))
+    spectrum = np.fft.rfft(padded)
+    kept = np.zeros(size // 2 + 1, complex)
+    m = min(len(kept), len(spectrum))
+    kept[:m] = spectrum[:m]
+    out = np.fft.irfft(kept, size) * size / len(padded)
+    return out if wrap else out[:int(round(n * rate_to / rate_from))]
+
+
 def place(out, x, at, wrap=False):
     """Adds x into out at a time in seconds; wrap carries the tail round to the start."""
     start = count(at)
@@ -128,14 +167,17 @@ def room(x, rng, seconds, mix, high=4000):
 
 # ── Levels ────────────────────────────────────────────────────────────────────
 
+def a_weight(f):
+    f2 = np.maximum(f, 1e-3) ** 2
+    return (12194 ** 2 * f2 ** 2) / ((f2 + 20.6 ** 2) * np.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2))
+                                     * (f2 + 12194 ** 2)) * 10 ** (2.0 / 20)
+
+
 def loudness(x, wrap=False):
     """Loudest 125 ms of the clip in dBFS, A-weighted, since phones and ears both lose the lows."""
     pad = 0 if wrap else count(0.125)
     padded = np.concatenate([x, np.zeros(pad)])
-    f = np.fft.rfftfreq(len(padded), 1 / SR)
-    f2 = np.maximum(f, 1e-3) ** 2
-    weight = (12194 ** 2 * f2 ** 2) / ((f2 + 20.6 ** 2) * np.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2))
-                                       * (f2 + 12194 ** 2)) * 10 ** (2.0 / 20)
+    weight = a_weight(np.fft.rfftfreq(len(padded), 1 / SR))
     heard = np.fft.irfft(np.fft.rfft(padded) * weight, len(padded))
     window = min(count(0.125), len(heard))
     total = np.concatenate([[0.0], np.cumsum(heard ** 2)])

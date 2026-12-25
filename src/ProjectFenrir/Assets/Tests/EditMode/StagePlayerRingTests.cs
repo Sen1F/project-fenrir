@@ -113,6 +113,30 @@ namespace Fenrir.Tests.EditMode
             }
         }
 
+        // The game measures a flick only while the button is down: one that came and went within a frame
+        // would be a tap to it, and the player's fault.
+        [TestCase(1f / 30f, 0.07f)]
+        [TestCase(1f / 30f, 0.15f)]
+        [TestCase(1f / 60f, 0.1f)]
+        public void AFlick_IsStillAFlick_WhenAFrameTakesLong(float usual, float slow)
+        {
+            for (int seed = 1; seed <= 3; seed++)
+            {
+                DuelEngine engine = Fire(seed);
+                var bench = new StagePlayerBench(engine, PlayStyle.Good, seed);
+                for (int i = 0; engine.Outcome == DuelOutcome.Ongoing && bench.Clock < 60f; i++)
+                {
+                    float frame = i % 7 == 0 ? slow : usual;
+                    bench.Give(frame);
+                    engine.Tick(frame);
+                    bench.Look(frame);
+                }
+                bench.Dispose();
+                Assert.AreEqual(0, bench.Ledger.CountOf(input => input.Fate == PlayFate.Lost && StagePlayerMoves.IsFlick(input.Move)), $"lost, seed {seed}");
+                Assert.IsFalse(bench.Ledger.Unasked.Exists(what => what.StartsWith("Tap")), $"a tap nobody asked for, seed {seed}");
+            }
+        }
+
         [Test]
         public void TheSameSeed_PlaysTheSameFight()
         {

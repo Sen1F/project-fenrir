@@ -271,6 +271,8 @@ namespace Fenrir.Stage
         public readonly PlaySpread Gaps = new();
         /// <summary>Blows that landed in the rules while the picture showed none.</summary>
         public int Unseen { get; private set; }
+        /// <summary>The blow that was furthest off, and what was on screen then; empty if there was none.</summary>
+        public string Furthest { get; private set; } = "";
 
         /// <param name="contact">Where in the clip the blade arrives; 0 if this clip is not a blow.</param>
         /// <param name="fight">The rules' clock.</param>
@@ -292,7 +294,10 @@ namespace Fenrir.Stage
             if (_contact <= 0f) { Unseen++; return; }
             if (_rate <= 0f) return;         // seen for less than two frames
             float shown = _time + _rate * (fight - _fight);
-            Gaps.Add(Math.Abs(_contact - shown) / _rate * 1000.0);
+            double gap = Math.Abs(_contact - shown) / _rate * 1000.0;
+            if (gap > Gaps.Longest)
+                Furthest = FormattableString.Invariant($"at {fight:F2} s of its fight, {_clip} stood at {shown:F3} s with its contact at {_contact:F3}, playing at {_rate:F2} of the fight's speed");
+            Gaps.Add(gap);
         }
     }
 }

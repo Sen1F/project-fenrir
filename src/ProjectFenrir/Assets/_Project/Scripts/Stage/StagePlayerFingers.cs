@@ -37,6 +37,8 @@ namespace Fenrir.Stage
             public string[] Touches;
             public PlayTiming Timing;
             public float Start, End, FromX, FromY;
+            public int   Frames;         // how many it has been down for
+            public bool  Seen;           // the game had a frame with the button down and the pointer moved
         }
 
         private readonly PlayRig _rig;
@@ -129,12 +131,18 @@ namespace Fenrir.Stage
 
         public void LetGo(PlayMove move, float now)
         {
-            foreach (Doing doing in _doing) if (doing.Move == move) doing.End = Math.Min(doing.End, now);
+            foreach (Doing doing in _doing) if (doing.Move == move) Stop(doing, now);
         }
 
         public void LetGoAll(float now)
         {
-            foreach (Doing doing in _doing) doing.End = Math.Min(doing.End, now);
+            foreach (Doing doing in _doing) Stop(doing, now);
+        }
+
+        private static void Stop(Doing doing, float now)
+        {
+            doing.End  = Math.Min(doing.End, now);
+            doing.Seen = true;
         }
 
         // ── Each frame ────────────────────────────────────────────────────────
@@ -147,9 +155,14 @@ namespace Fenrir.Stage
             {
                 Doing doing = _doing[i];
                 float gone = now - doing.Start;
-                if (doing.Way.UsesMouse) Move(doing, gone);
-                CountIt(doing, now, now - seconds * 0.5f, gone);
-                if (now >= doing.End) _doing.RemoveAt(i);
+                // The game reads a flick from where the pointer was when the button went down, and only while
+                // it is down. When a frame takes long, both have to be left standing for one.
+                if (doing.Way.UsesMouse && !(doing.Way.IsFlick && doing.Frames == 0)) Move(doing, gone);
+                bool over = now >= doing.End && (!doing.Way.IsFlick || doing.Seen);
+                CountIt(doing, over, now - seconds * 0.5f, gone);
+                doing.Frames++;
+                doing.Seen |= Travelled(doing);
+                if (over) _doing.RemoveAt(i);
             }
 
             Down.Clear();
@@ -179,14 +192,16 @@ namespace Fenrir.Stage
         }
 
         /// <summary>The instant the game has all it needs to know which move this is.</summary>
-        private void CountIt(Doing doing, float nearly, float now, float gone)
+        private void CountIt(Doing doing, bool over, float now, float gone)
         {
             if (doing.Input == null) return;
-            bool known = doing.Way.IsFlick ? Math.Abs(X - doing.FromX) + Math.Abs(Y - doing.FromY) >= GameConfig.FlickScreenFraction
+            bool known = doing.Way.IsFlick ? Travelled(doing)
                        : doing.Move == PlayMove.Hold || doing.Move == PlayMove.Great ? gone >= GameConfig.StreamAfterSeconds + doing.Timing.Apart
                        : false;
-            if (known || nearly >= doing.End) _ledger.Count(doing.Input, now, _gathers(doing.Move));
+            if (known || over) _ledger.Count(doing.Input, now, _gathers(doing.Move));
         }
+
+        private bool Travelled(Doing doing) => Math.Abs(X - doing.FromX) + Math.Abs(Y - doing.FromY) >= GameConfig.FlickScreenFraction;
 
         private void GoBack(float most)
         {

@@ -36,7 +36,7 @@ namespace Fenrir.Stage
         private const float  AfterAFight = 3.2f;
 
         // The side camera: far enough for a whole body and its blade, past whatever rock is in the way.
-        private const float  SideAway = 7.5f, SideHeight = 1.25f, SideLens = 24f, SideNear = 4.2f, SideAhead = 0.45f;
+        private const float  SideAway = 7.5f, SideHeight = 1.45f, SideLens = 28f, SideNear = 4.2f, SideAhead = -0.2f;
 
         // The night leaves a body seen from the side nearly black. It is judged by its movement, so it is lifted.
         private const float  SideLift = 0.5f;

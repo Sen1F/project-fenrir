@@ -252,7 +252,7 @@ namespace Fenrir.Tests.EditMode
 
         private static StagePlayerReport Clean(PlayStyle style)
         {
-            var report = new StagePlayerReport { Request = new PlayRequest { Style = style }, MemoryStart = 500, MemoryFight = 600, MemoryMost = 640, MemoryEnd = 620 };
+            var report = new StagePlayerReport { Request = new PlayRequest { Style = style, Power = "mains" }, MemoryStart = 500, MemoryFight = 600, MemoryMost = 640, MemoryEnd = 620 };
             for (int i = 0; i < 300; i++) report.FightFrames.Add(16.7);
             report.Contacts.Watch("cut", 0.40f, 0.5f, 0.40f);
             report.Contacts.Watch("cut", 0.48f, 0.5f, 0.48f);
@@ -299,6 +299,19 @@ namespace Fenrir.Tests.EditMode
                 Assert.IsFalse(report.Passed, fault.Key);
                 Assert.IsTrue(report.Text().StartsWith("RESULT  FAIL"), fault.Key);
             }
+        }
+
+        [TestCase("battery")]
+        [TestCase("mains, low power mode")]
+        [TestCase("")]
+        public void SlowFrames_AreShownButNotJudged_UnlessOnMainsPower(string power)
+        {
+            StagePlayerReport report = Clean(PlayStyle.Good);
+            for (int i = 0; i < 300; i++) report.FightFrames.Add(33.3);
+            Assert.IsFalse(report.Passed);
+            report.Request.Power = power;
+            Assert.IsTrue(report.Passed);
+            Assert.IsTrue(report.Text().Contains("NOT judged"));
         }
 
         [Test]

@@ -7,6 +7,7 @@
 #                       [--hands mouse|trackpad] [--seed 1] [--seconds 260] [--out folder] [--to-the-end]
 #
 # --to-the-end plays one fight until somebody falls, however long that takes (ten minutes at most).
+# While the game runs it holds the lock that Unity runs under too, and waits for it first: see game-lock.sh.
 # "all" plays good with the mouse, good with a trackpad, then poor, frantic, idle and edges.
 # Leaves with 0 if every run passed, 1 if one failed, 2 if the app could not be played at all.
 setopt no_unset pipe_fail
@@ -45,6 +46,7 @@ grep -qa StagePlayerDuelist "$DATA/Managed/Fenrir.Runtime.dll" "$DATA/il2cpp_dat
 [[ -n "$OUT" ]] || OUT="$ROOT/build/stage-play/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT" && OUT="$(cd "$OUT" && pwd)" || sorry "The folder for the report could not be made."
 
+source "$ROOT/tools/game-lock.sh"
 PID=""
 stop() {
   [[ -n "$PID" ]] && kill -0 "$PID" 2>/dev/null || return 0
@@ -53,12 +55,7 @@ stop() {
   kill -9 "$PID" 2>/dev/null
 }
 trap 'stop; exit 130' INT TERM HUP
-trap stop EXIT
-
-# It halves the frame rate, whatever the game does.
-if pmset -g 2>/dev/null | grep -qE '^ *lowpowermode +1'; then
-  print "NOTE  Low Power Mode is on: the frame times below say little about the game, and a slower frame makes its inputs later."
-fi
+trap "stop; end_turn" EXIT
 
 owners() { stat -f '%m %z' "$OWNER_SAVE" 2>/dev/null || print none; }
 
@@ -66,10 +63,12 @@ play() {
   local style="$1" hands="$2" dir="$OUT/$1-$2-$SEED" before code verdict
   [[ ! -e "$dir" ]] || sorry "$dir is already there. Choose another --out."
   mkdir -p "$dir"
+  take_turn || return 2
   before="$(owners)"
+  local power="$(power_state)"
   print -r -- "== $style, $hands, seed $SEED"
   "$APP/Contents/MacOS/$NAME" -logFile "$dir/player.log" -stagePlayer "$dir" -stagePlayerStyle "$style" \
-    -stagePlayerHands "$hands" -stagePlayerSeed "$SEED" -stagePlayerSeconds "$SECONDS_MOST" $ENDLESS >/dev/null 2>&1 &
+    -stagePlayerHands "$hands" -stagePlayerSeed "$SEED" -stagePlayerSeconds "$SECONDS_MOST" -stagePlayerPower "$power" $ENDLESS >/dev/null 2>&1 &
   PID=$!
   # The app has its own limits; this one is for when they do not work either.
   local most=$(( SECONDS + SECONDS_MOST + 45 )) late=""
@@ -79,6 +78,7 @@ play() {
   done
   wait "$PID" 2>/dev/null; code=$?
   PID=""
+  end_turn
 
   if [[ -f "$dir/report.txt" ]]; then cat "$dir/report.txt"
   else
@@ -88,6 +88,7 @@ play() {
   fi
   [[ -z "$late" ]] || print "  - It had to be stopped after $(( SECONDS_MOST + 45 )) s."
   if (( code > 128 )) && [[ -z "$late" ]]; then print "  - It crashed (signal $(( code - 128 ))). See $dir/player.log"; fi
+  [[ "$(power_state)" == "$power" ]] || print -r -- "  ? the power changed during the run, from '$power' to '$(power_state)': the frame times are of both"
   if [[ "$(owners)" != "$before" ]]; then
     print "  - The owner's save changed during the run. The app may have been open elsewhere; if not, this is serious."
     (( code )) || code=1

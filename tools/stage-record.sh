@@ -14,6 +14,7 @@
 #                 recording in real time and hides every stutter. Those are in stage-play.sh's report
 #   play/         the scripted player's own report and story for each run (its frame times mean nothing)
 #
+# While the game runs it holds the lock that Unity runs under too, and waits for it first: see game-lock.sh.
 # It plays the good player with the first seed and the poor one, then further seeds only while moments are
 # missing. Leaves with 0 if everything was found, 1 if something is missing, 2 if it could not record.
 setopt no_unset pipe_fail
@@ -63,6 +64,7 @@ fi
 # Only what this script makes.
 rm -rf "$OUT"/{raw,moments,blind,play} "$OUT"/{index.txt,blind-key.csv,jobs.json} "$OUT"/film-made-from-fixed-steps-*(N)
 
+source "$ROOT/tools/game-lock.sh"
 PID=""
 stop() {
   [[ -n "$PID" ]] && kill -0 "$PID" 2>/dev/null || return 0
@@ -71,18 +73,19 @@ stop() {
   kill -9 "$PID" 2>/dev/null
 }
 trap 'stop; exit 130' INT TERM HUP
-trap stop EXIT
+trap "stop; end_turn" EXIT
 owners() { stat -f '%m %z' "$OWNER_SAVE" 2>/dev/null || print none; }
 
 runs=()
 record() {      # style seed
   local room=$(( MOST_MB - $(du -sm "$OUT/raw" | cut -f1) ))
   (( room >= LEAST_MB )) || { print "No room for another run."; return 1; }
+  take_turn || return 1
   local raw="$OUT/raw/$1-$2" play="$OUT/play/$1-$2" before="$(owners)" began=$SECONDS
   mkdir -p "$raw" "$play"
   print -r -- "== recording the $1 player, seed $2"
   "$APP/Contents/MacOS/$NAME" -logFile "$play/player.log" -stageRecord "$raw" -stageRecordMost "$room" -stagePlayer "$play" -stagePlayerStyle "$1" \
-    -stagePlayerHands "$HANDS" -stagePlayerSeed "$2" -stagePlayerSeconds "$FIGHT_SECONDS" >/dev/null 2>&1 &
+    -stagePlayerHands "$HANDS" -stagePlayerSeed "$2" -stagePlayerSeconds "$FIGHT_SECONDS" -stagePlayerPower "fixed steps" >/dev/null 2>&1 &
   PID=$!
   while kill -0 "$PID" 2>/dev/null; do
     (( SECONDS - began < REAL_SECONDS )) || { stop; print "   stopped after $REAL_SECONDS s"; break; }
@@ -90,6 +93,7 @@ record() {      # style seed
   done
   wait "$PID" 2>/dev/null
   PID=""
+  end_turn
   rm -f "$play"/*.png(N)       # its own pictures, all of which are among the frames
   [[ "$(owners)" == "$before" ]] || print "   The owner's save changed meanwhile. The app may have been open elsewhere; if not, this is serious."
   if [[ ! -f "$raw/recorded.txt" ]]; then

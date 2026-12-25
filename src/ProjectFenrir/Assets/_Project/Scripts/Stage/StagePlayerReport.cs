@@ -104,12 +104,17 @@ namespace Fenrir.Stage
             Over(reasons, "Inputs are answered late: on average", Inputs.Lateness().Average, PlayLimits.InputAverage, "ms");
             Over(reasons, "The picture's contact is off the rules' by up to", Contacts.Gaps.Longest, PlayLimits.Contact, "ms");
             Fail(Contacts.Unseen > 0, $"{Contacts.Unseen} blows landed that the picture did not show.");
-            Over(reasons, "The average frame of the fight takes", FightFrames.Average, PlayLimits.FrameAverage, "ms");
-            Over(reasons, "The worst one percent of its frames take", FightFrames.Worst, PlayLimits.FrameWorst, "ms");
-            Over(reasons, "Its longest frame took", FightFrames.Longest, PlayLimits.FrameLongest, "ms");
+            if (Request.FramesCount)
+            {
+                Over(reasons, "The average frame of the fight takes", FightFrames.Average, PlayLimits.FrameAverage, "ms");
+                Over(reasons, "The worst one percent of its frames take", FightFrames.Worst, PlayLimits.FrameWorst, "ms");
+                Over(reasons, "Its longest frame took", FightFrames.Longest, PlayLimits.FrameLongest, "ms");
+            }
             Over(reasons, "Memory grew over the fights by", Growth, PlayLimits.GrowthMb, "MB");
             return reasons;
         }
+
+        private string Power => Request.Power.Length > 0 ? Request.Power : "not known";
 
         private double Growth => MemoryFight > 0 ? MemoryEnd - MemoryFight : 0;
 
@@ -128,10 +133,12 @@ namespace Fenrir.Stage
 
             Line($"RESULT  {(reasons.Count == 0 ? "pass" : "FAIL")}");
             foreach (string reason in reasons) Line($"  - {reason}");
+            if (!Request.FramesCount) Line($"  ? frame times were NOT judged: that takes mains power without low power mode, and this was {Power}");
             Line();
             Line($"player  {Request.Style.Name}, by {Request.Rig.ToString().ToLowerInvariant()}, seed {Request.Seed}, {N(Seconds)} s");
             Line($"build   {Build}, {Started}");
             Line($"on      {Machine}, {Screen}, {Quality}");
+            Line($"power   {Power}");
             Line($"hands   {(Brief.InHands.Count > 0 ? string.Join(", ", Brief.InHands) : "nothing seen in them")}");
             Line();
 
@@ -191,6 +198,7 @@ namespace Fenrir.Stage
 
             Line("BLOWS, PICTURE AGAINST RULES");
             Line($"  {Contacts.Gaps.Count} compared: {N(Contacts.Gaps.Average)} ms apart on average, {N(Contacts.Gaps.Longest)} ms at most; {Contacts.Unseen} not shown");
+            if (Contacts.Furthest.Length > 0) Line($"  furthest off: {Contacts.Furthest}");
             Line();
 
             Line("FRAMES, in milliseconds");
@@ -348,11 +356,14 @@ namespace Fenrir.Stage
             }
             json.Close();
 
+            json.Put("power", Power);
+            json.Put("framesJudged", Request.FramesCount);
             json.Open("contacts");
             json.Put("compared", Contacts.Gaps.Count);
             json.Put("averageMs", Contacts.Gaps.Average);
             json.Put("mostMs", Contacts.Gaps.Longest);
             json.Put("notShown", Contacts.Unseen);
+            json.Put("furthest", Contacts.Furthest);
             json.Close();
 
             Put(json, "walkFrames", WalkFrames);

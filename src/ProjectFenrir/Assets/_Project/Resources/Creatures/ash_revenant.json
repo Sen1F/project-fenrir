@@ -399,11 +399,25 @@
       "from": "met_left",
       "to": "open"
     },
+    "aside_left_b": {
+      "length": 1.0667,
+      "loop": false,
+      "from": "met_left",
+      "to": "open",
+      "take_of": "aside_left"
+    },
     "aside_right": {
       "length": 1.0667,
       "loop": false,
       "from": "met_right",
       "to": "open"
+    },
+    "aside_right_b": {
+      "length": 1.0667,
+      "loop": false,
+      "from": "met_right",
+      "to": "open",
+      "take_of": "aside_right"
     },
     "aside_up": {
       "length": 1.1333,
@@ -411,11 +425,34 @@
       "from": "met_overhead",
       "to": "open"
     },
+    "aside_up_b": {
+      "length": 1.1333,
+      "loop": false,
+      "from": "met_overhead",
+      "to": "open",
+      "take_of": "aside_up"
+    },
     "guard_hit": {
       "length": 0.6667,
       "loop": false,
       "from": "guard",
       "to": "guard"
+    },
+    "guard_hit_left": {
+      "length": 0.6667,
+      "loop": false,
+      "from": "guard",
+      "to": "guard",
+      "take_of": "guard_hit",
+      "side": "left"
+    },
+    "guard_hit_right": {
+      "length": 0.6667,
+      "loop": false,
+      "from": "guard",
+      "to": "guard",
+      "take_of": "guard_hit",
+      "side": "right"
     },
     "guard_break": {
       "length": 1.0,
@@ -423,11 +460,34 @@
       "from": "guard",
       "to": "open"
     },
+    "guard_break_left": {
+      "length": 1.0,
+      "loop": false,
+      "from": "guard",
+      "to": "open",
+      "take_of": "guard_break",
+      "side": "left"
+    },
+    "guard_break_right": {
+      "length": 1.0,
+      "loop": false,
+      "from": "guard",
+      "to": "open",
+      "take_of": "guard_break",
+      "side": "right"
+    },
     "reel_left": {
       "length": 0.8,
       "loop": false,
       "from": "open",
       "to": "open"
+    },
+    "reel_left_b": {
+      "length": 0.8,
+      "loop": false,
+      "from": "open",
+      "to": "open",
+      "take_of": "reel_left"
     },
     "reel_right": {
       "length": 0.8,
@@ -435,17 +495,38 @@
       "from": "open",
       "to": "open"
     },
+    "reel_right_b": {
+      "length": 0.8,
+      "loop": false,
+      "from": "open",
+      "to": "open",
+      "take_of": "reel_right"
+    },
     "reel_up": {
       "length": 0.8,
       "loop": false,
       "from": "open",
       "to": "open"
     },
+    "reel_up_b": {
+      "length": 0.8,
+      "loop": false,
+      "from": "open",
+      "to": "open",
+      "take_of": "reel_up"
+    },
     "reel_down": {
       "length": 0.8667,
       "loop": false,
       "from": "open",
       "to": "open"
+    },
+    "reel_down_b": {
+      "length": 0.8667,
+      "loop": false,
+      "from": "open",
+      "to": "open",
+      "take_of": "reel_down"
     },
     "finisher_hit": {
       "length": 1.9333,
@@ -473,7 +554,7 @@
       "to": "ready"
     },
     "death": {
-      "length": 3.6,
+      "length": 4.8,
       "loop": false,
       "from": "open",
       "to": "down"

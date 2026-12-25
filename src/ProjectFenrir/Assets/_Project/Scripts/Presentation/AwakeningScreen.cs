@@ -73,16 +73,16 @@ namespace Fenrir.Presentation
         private const float RejectShakeSeconds = 0.35f;
 
         // ── Layout, fractions of the screen ───────────────────────────────────
-        private const float PromptBottom = 0.74f, PromptTop = 0.82f;
-        private const float FieldLeft = 0.32f, FieldRight = 0.68f, FieldBottom = 0.60f, FieldTop = 0.70f;
+        private const float PromptBottom = 0.86f, PromptTop = 0.94f;
+        private const float FieldLeft = 0.32f, FieldRight = 0.68f, FieldBottom = 0.72f, FieldTop = 0.85f;
         private const float RuleHeight = 0.003f;
-        private const float SpeakLeft = 0.42f, SpeakRight = 0.58f, SpeakBottom = 0.50f, SpeakTop = 0.57f;
+        private const float SpeakLeft = 0.42f, SpeakRight = 0.58f, SpeakBottom = 0.57f, SpeakTop = SpeakBottom + Ui.TouchHeight;
         private const float WhisperBottom = 0.46f, WhisperTop = 0.54f;
         private const float GlowLeft = 0.18f, GlowRight = 0.82f, GlowBottom = 0.02f, GlowTop = 0.98f;
         private const float TitleBottom = 0.50f, TitleTop = 0.66f;
         private const float SubtitleBottom = 0.40f, SubtitleTop = 0.48f;
         private const float WarningBottom = 0.25f, WarningTop = 0.34f;
-        private const float ChoiceBottom = 0.12f, ChoiceTop = 0.20f;
+        private const float ChoiceBottom = 0.08f, ChoiceTop = ChoiceBottom + Ui.TouchHeight;
         private const float PairLeftMin = 0.30f, PairLeftMax = 0.48f, PairRightMin = 0.52f, PairRightMax = 0.70f;
         private const float SoloMin = 0.41f, SoloMax = 0.59f;
         private const float TextMarginMin = 0.10f, TextMarginMax = 0.90f;

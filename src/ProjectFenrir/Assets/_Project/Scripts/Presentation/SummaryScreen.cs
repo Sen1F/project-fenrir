@@ -79,7 +79,7 @@ namespace Fenrir.Presentation
             Ui.Anchor(_closing.rectTransform, 0.15f, 0.21f, 0.85f, 0.28f);
 
             _return = Ui.TextButton(Root, "Return", ReturnLabel, OnReturn);
-            Ui.Anchor((RectTransform)_return.transform, 0.40f, 0.07f, 0.60f, 0.15f);
+            Ui.Anchor((RectTransform)_return.transform, 0.40f, 0.05f, 0.60f, 0.05f + Ui.TouchHeight);
             _returnGroup = Ui.Group(_return.gameObject);
         }
 

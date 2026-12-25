@@ -42,8 +42,8 @@ namespace Fenrir.Presentation
         private const float RevealBottom       = 0.11f;
         private const float RevealTop          = 0.28f;
         private const float ChoicesLeft        = 0.25f;
-        private const float ChoicesBottom      = 0.07f;
-        private const float ChoicesTop         = 0.155f;
+        private const float ChoicesBottom      = 0.045f;
+        private const float ChoicesTop         = ChoicesBottom + Ui.TouchHeight;
         private const float ChoiceSplit        = 0.46f;
         private const float SingleChoiceInset  = 0.27f;
         private const float AffordLeft         = 0.35f;

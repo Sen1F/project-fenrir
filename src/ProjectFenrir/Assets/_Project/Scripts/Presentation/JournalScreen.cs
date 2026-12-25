@@ -39,10 +39,6 @@ namespace Fenrir.Presentation
         private const float ScrollSensitivity = 30f;
         private const float DecelerationRate = 0.12f;
 
-        private const float BackXMin         = 0.06f;
-        private const float BackXMax         = 0.20f;
-        private const float BackYMin         = 0.07f;
-        private const float BackYMax         = 0.15f;
 
         private const float NewestAlpha      = 1f;
         private const float OlderAlpha       = 0.72f;
@@ -120,7 +116,7 @@ namespace Fenrir.Presentation
             _empty.fontStyle = FontStyle.Italic;
 
             Button back = Ui.TextButton(Root, "Back", BackCaption, OnBack);
-            Ui.Anchor((RectTransform)back.transform, BackXMin, BackYMin, BackXMax, BackYMax);
+            Ui.PlaceBack(back);
             _backGroup = Ui.Group(back.gameObject);
         }
 

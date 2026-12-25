@@ -14,9 +14,9 @@ namespace Fenrir.Presentation
 {
     /// <summary>
     /// The slice's shell: builds the canvas and every screen in code, then walks the player
-    /// through title, awakening, the run's stages and the summary. All rules live in
-    /// <see cref="RunController"/> and <see cref="DuelEngine"/>; this class only decides which
-    /// screen is up and passes results between the two.
+    /// through title, awakening, the run's stages and the summary, or into the ravine
+    /// and back. All rules live in <see cref="RunController"/> and <see cref="DuelEngine"/>; this
+    /// class only decides which screen is up and passes results between the two.
     /// </summary>
     public sealed class SliceApp : MonoBehaviour
     {
@@ -99,7 +99,7 @@ namespace Fenrir.Presentation
 
             BuildCanvas();
             ShowTitle();
-            if (_stage != null && StageTour.Asked != null)
+            if (Debug.isDebugBuild && StageTour.Asked != null)
             {
                 _stage.Show(ShowTitle);
                 StageTour.Begin(_stage, StageTour.Asked);
@@ -134,7 +134,7 @@ namespace Fenrir.Presentation
             _shrine    = AddScreen<ShrineScreen>();
             _death     = AddScreen<DeathScreen>();
             _summary   = AddScreen<SummaryScreen>();
-            if (Debug.isDebugBuild) _stage = AddScreen<StageScreen>();
+            _stage     = AddScreen<StageScreen>();
         }
 
         private T AddScreen<T>() where T : SliceScreen
@@ -163,7 +163,8 @@ namespace Fenrir.Presentation
 
         private void OnApplicationPause(bool paused)
         {
-            if (!paused || _save == null) return;
+            // The ravine has nothing of the run in it, so the run's file is left alone there.
+            if (!paused || _save == null || _current == _stage) return;
             // Waited for: iOS may never run this process again once the callback returns.
             _save.MarkDirty();
             _save.SaveAsync().Wait(GameConfig.SaveFlushTimeoutMs);
@@ -217,7 +218,7 @@ namespace Fenrir.Presentation
                         onCodex:    () => _codex.Show(_save.Current.Codex, known, ShowTitle),
                         onJournal:  () => _journal.Show(Character.JournalEntries, ShowTitle),
                         onSettings: () => _settings.Show(ShowTitle),
-                        onStage:    _stage != null ? () => _stage.Show(ShowTitle) : (Action)null);
+                        onStage:    () => _stage.Show(ShowTitle));
             _notice = null;
         }
 

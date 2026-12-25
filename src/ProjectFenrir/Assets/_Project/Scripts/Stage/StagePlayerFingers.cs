@@ -6,6 +6,8 @@ using Fenrir.Config;
 
 namespace Fenrir.Stage
 {
+    using CastingHand = Fenrir.Casting.Hand;
+
     /// <summary>The exact timing of a gesture, where it matters. Seconds from the first touch; 0 is as a person does it.</summary>
     public struct PlayTiming
     {
@@ -39,7 +41,7 @@ namespace Fenrir.Stage
 
         private readonly PlayRig _rig;
         private readonly StagePlayerLedger _ledger;
-        private readonly Func<PlayMove, Hand, bool, bool> _free;
+        private readonly Func<PlayMove, CastingHand, bool, bool> _free;
         private readonly Func<PlayMove, float> _gathers;
         private readonly List<Doing> _doing = new();
         private readonly int[] _turn = new int[Enum.GetValues(typeof(PlayMove)).Length];
@@ -52,7 +54,7 @@ namespace Fenrir.Stage
         /// <summary>Where it goes back to between gestures.</summary>
         public float RestX, RestY;
 
-        public StagePlayerFingers(PlayRig rig, StagePlayerLedger ledger, Func<PlayMove, Hand, bool, bool> free, Func<PlayMove, float> gathers)
+        public StagePlayerFingers(PlayRig rig, StagePlayerLedger ledger, Func<PlayMove, CastingHand, bool, bool> free, Func<PlayMove, float> gathers)
         {
             _rig     = rig;
             _ledger  = ledger;
@@ -77,7 +79,7 @@ namespace Fenrir.Stage
         public PlayInput Do(in PlayOrder order, float now)
         {
             PlayRow row = StagePlayerMoves.Of(order.Move);
-            Hand hand = order.Move == PlayMove.Great ? Hand.Both : order.Hand;
+            CastingHand hand = order.Move == PlayMove.Great ? CastingHand.Both : order.Hand;
             List<PlayGesture> ways = WaysOf(row, hand, needsPointer: order.Timing.FlickAt > 0f || order.Timing.Drift > 0f);
             for (int i = 0; i < ways.Count; i++)
             {
@@ -93,7 +95,7 @@ namespace Fenrir.Stage
             return null;
         }
 
-        private List<PlayGesture> WaysOf(PlayRow row, Hand hand, bool needsPointer)
+        private List<PlayGesture> WaysOf(PlayRow row, CastingHand hand, bool needsPointer)
         {
             var fit = new List<PlayGesture>();
             foreach (PlayGesture way in row.Ways)
@@ -103,7 +105,7 @@ namespace Fenrir.Stage
             return fit;
         }
 
-        private Doing Press(PlayMove move, PlayGesture way, Hand hand, PlayTiming timing, float now)
+        private Doing Press(PlayMove move, PlayGesture way, CastingHand hand, PlayTiming timing, float now)
         {
             string[] touches = way.Touches(hand);
             foreach (Doing other in _doing)
@@ -123,7 +125,7 @@ namespace Fenrir.Stage
 
         /// <summary>A key or button that is no move of the fight: a menu, a step on the walk.</summary>
         public bool Press(string touch, float now)
-            => Press(PlayMove.Pause, new PlayGesture { Left = touch, Right = touch }, Hand.Right, default, now) != null;
+            => Press(PlayMove.Pause, new PlayGesture { Left = touch, Right = touch }, CastingHand.Right, default, now) != null;
 
         public void LetGo(PlayMove move, float now)
         {

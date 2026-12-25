@@ -20,6 +20,9 @@ namespace Fenrir.Stage
 
     public enum Fighter { Player, Enemy }
 
+    /// <summary>What the player throws, as far as it looks different.</summary>
+    public enum CastLook { Bolt, Lash, Great, Spell, Cut, Shatter, Pour }
+
     /// <summary>
     /// How the rules of a duel are shown. The rules call this as things happen and never ask it
     /// anything, except how much of a frame to play: a hit-stop holds both sides for the same time,
@@ -40,6 +43,15 @@ namespace Fenrir.Stage
 
         /// <summary>The blow is due: call at the instant given to <see cref="BlowStarted"/>.</summary>
         void BlowEnded(BlowEnd end);
+
+        /// <summary>It throws something from where it stands, which meets the player this many seconds from now.</summary>
+        void EnemyThrows(float untilContact) => BlowStarted(Blow.Thrust, untilContact, true);
+
+        /// <summary>The string about to begin comes from far off, at a run.</summary>
+        void EnemyRushes() { }
+
+        /// <summary>It is badly hurt, once in a fight, and burns higher for the rest of it.</summary>
+        void EnemyChanges() { }
 
         /// <summary>The blow will not come after all: it was a fake, or something stopped it.</summary>
         void BlowPulled() { }
@@ -89,6 +101,42 @@ namespace Fenrir.Stage
 
         /// <summary>A cut that meets nothing, or a guard that holds.</summary>
         void SlashMissed(Slash slash);
+
+        // ── Casting ───────────────────────────────────────────────────────────
+
+        /// <summary>The spell a hand would cast when held.</summary>
+        void HandHolds(Hand hand, string spell) { }
+
+        /// <summary>A hand gathers for a cast, 0..1; 0 when it no longer does. May be called every frame.</summary>
+        void HandGathers(Hand hand, float charge) { }
+
+        /// <summary>A cast is let go and lands exactly <paramref name="untilItLands"/> seconds of fight from now.</summary>
+        /// <param name="spell">The spell it is, or null for a light or great cast.</param>
+        void CastThrown(Hand hand, CastLook look, Slash way, float untilItLands, string spell) { }
+
+        /// <summary>It is there.</summary>
+        /// <param name="open">The enemy had no guard to put in its way.</param>
+        /// <param name="staggers">False when it takes the hit and goes on with what it was doing.</param>
+        void CastLanded(CastLook look, Slash way, bool open, bool staggers) { }
+
+        /// <summary>It came to nothing.</summary>
+        void CastFailed(Hand hand) { }
+
+        void Pours(Hand hand, bool on) { }
+
+        /// <summary>The player stands still and draws energy in.</summary>
+        void Draws(bool on) { }
+
+        void Conjures(Hand hand, bool held) { }
+
+        /// <summary>The weapon bursts on the enemy.</summary>
+        void Shatters(Hand hand) { }
+
+        /// <summary>What can be seen of the caster at any moment, each 0..1: energy, the element's temper, what is left of the weapon.</summary>
+        void CasterIs(float energy, float temper, float weapon) { }
+
+        /// <summary>How many of the player's marks burn on the enemy.</summary>
+        void EnemyMarked(int marks) { }
 
         // ── Endings ───────────────────────────────────────────────────────────
 

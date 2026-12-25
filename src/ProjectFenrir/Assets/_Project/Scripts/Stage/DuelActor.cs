@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace Fenrir.Stage
 {
@@ -14,6 +16,8 @@ namespace Fenrir.Stage
         private const float BlowBlendShare = 0.45f, BlowBlendLeast = 0.16f, BlowBlendMost = 0.36f;
         private const float BlowJoinShare = 0.65f;    // of the tell: by then the old movement is gone, however far off it was
         private const float LongestJoin   = 0.55f;
+        private const float QuickJoin     = 0.14f;    // out of one blow into another that no link was made for
+        private const float ReadyInClip   = 0.24f;    // a blow's own clip stands ready this long before it draws back
         private const float ReactBlend    = 0.11f;
         private const float StanceBlend   = 0.38f;
         private const float OpenBlend     = 0.28f;
@@ -22,14 +26,21 @@ namespace Fenrir.Stage
         private const float SlipSeconds   = 0.42f, SlipAside = 0.46f, SlipBack = 0.18f, SlipLean = 13f;
         private const float DrivenStiffness = 1.15f, DrivenDamping = 0.95f, DrivenMetres = 0.85f;
         private const float FacingShare   = 0.85f, FacingRate = 5.5f;
-        private const float WalkRate      = 1.15f;    // of the clip's own speed
-        private const float WalkEase      = 0.35f, WalkLeast = 0.25f;     // seconds of clip over which it slows to a stop
-        private const float LeastWalk     = 0.15f;    // metres
-        private const float ProwlFrom     = 0.6f;
-        private const float SlideSpeed    = 1.6f, LongestStep = 2.4f;    // for a body whose steps are not known
+
+        // Between strings it is never still: it draws off, circles, and stands a moment.
+        private const float Standoff      = 2.4f;     // metres: the furthest it keeps away
+        private const float RangeSlack    = 0.15f;
+        private const float ProwlFrom     = 0.5f;
+        private const float CircleWidest  = 0.75f, CircleLeast = 0.9f, CircleMost = 2.0f, PauseLeast = 0.5f, PauseMost = 1.3f;
+        private const float PlainSpeed    = 0.65f, SpeedUp = 3.2f;       // metres per second, and per second again
+        private const float HurryMost     = 1.7f, HurryOver = 1.2f;      // of its own pace, when it is this many metres off
+        private const float LeastStride   = 0.35f;
         private const float ClosedBy      = 0.80f;    // of a blow's tell: the way is closed before it lands
+        private const float RushFrom      = 0.9f, RushLeast = 0.5f;      // metres, and seconds of warning, that a rush needs
+
         // From here to contact it is committed: the blade goes where the player was.
         private const float CommitSeconds = 0.26f, CommittedAfter = 0.20f;
+        private const float TenseDegrees  = 1.6f, TenseRate = 1.3f, TenseEase = 6f;    // the life in a body that hangs gathered
 
         private const float HeatSeconds   = 0.55f;    // the blade reaches full heat over this long before contact
         private const float HeatCooling   = 3.2f;     // per second
@@ -37,62 +48,6 @@ namespace Fenrir.Stage
         private const float HurtSeconds   = 0.45f;
         private const float DeathBurnsAfter   = 1.0f;
         private const float DeathBurnSeconds  = 2.4f;
-
-        /// <summary>How far from its mark each moment of a walking clip has the body, read off the body itself.</summary>
-        private struct StepsOfClip
-        {
-            private const int   Samples = 96;
-            private const float Whole   = 0.8f;    // the joint that covers this share of the way is the one that carries the rest
-
-            public int Joint { get; private set; }
-            public bool Known => _left != null;
-            private float[] _left;
-            private float _length;
-
-            public static StepsOfClip Of(IActorBody body, string clip, Transform root)
-            {
-                var steps = new StepsOfClip { Joint = -1 };
-                ClipTiming timing = body.Timing(clip);
-                if (timing.Travel <= 0f) return steps;
-                Transform[] joints = body.Joints;
-                float Behind(int i) => root.InverseTransformPoint(joints[i].position).z;
-
-                body.Pose(clip, timing.Length);
-                var end = new float[joints.Length];
-                for (int i = 0; i < end.Length; i++) end[i] = Behind(i);
-                body.Pose(clip, 0f);
-                for (int i = 0; i < end.Length && steps.Joint < 0; i++)
-                    if (Behind(i) - end[i] > timing.Travel * Whole) steps.Joint = i;
-                if (steps.Joint < 0) return steps;
-
-                steps._length = timing.Length;
-                steps._left   = new float[Samples + 1];
-                float least = float.MaxValue;
-                for (int s = 0; s <= Samples; s++)
-                {
-                    body.Pose(clip, timing.Length * s / Samples);
-                    least = Mathf.Min(least, Mathf.Max(0f, Behind(steps.Joint) - end[steps.Joint]));
-                    steps._left[s] = least;
-                }
-                return steps;
-            }
-
-            public float Left(float time)
-            {
-                float at = Mathf.Clamp01(time / _length) * Samples;
-                int s = Mathf.Min((int)at, Samples - 1);
-                return Mathf.Lerp(_left[s], _left[s + 1], at - s);
-            }
-
-            /// <summary>The first moment it is this near.</summary>
-            public float TimeAt(float metres)
-            {
-                for (int s = 0; s < Samples; s++)
-                    if (_left[s + 1] <= metres + 0.001f)
-                        return _length * (s + (_left[s] > metres ? Mathf.InverseLerp(_left[s], _left[s + 1], metres) : 0f)) / Samples;
-                return _length;
-            }
-        }
 
         private static readonly Color BlowHeat  = new Color(1.00f, 0.42f, 0.10f);
         // Cannot be guarded: a colour nothing else on the stage has.
@@ -108,17 +63,20 @@ namespace Fenrir.Stage
         private string _bridge;       // played once, between what it is doing and its stance
 
         private Vector3 _home;
-        private float _back, _range, _closeFrom, _slipSide, _slipLeft, _facing;
-        private bool _walking;
-        private StepsOfClip _steps;
+        private float _back, _aside, _range, _closeBack, _closeAside, _slipSide, _slipLeft, _facing;
+        private float _speed, _stride = 1f, _roamLeft;
+        private int _circling;                        // -1 left, 1 right, 0 standing
+        private Steps _rush;                          // null for a creature that has none
         private Spring3 _driven = new Spring3(DrivenStiffness, DrivenDamping);
 
         private bool  _blowing;
         private BlowPacing _pacing;
-        private float _blowElapsed, _blowUntil, _heatMost;
+        private float _blowElapsed, _blowUntil, _heatMost, _tense;
         private float _heat, _hurt;
 
         public IActorBody Body => _body;
+        /// <summary>The hand without the sword, for what it throws.</summary>
+        public Transform OffHand { get; private set; }
         public bool UsesModel => _body is ModelBody;
         public string Clip => _clip;
         public float ClipTime => _time;
@@ -134,7 +92,8 @@ namespace Fenrir.Stage
             actor._home = at;
             actor._body = (IActorBody)ModelBody.TryCreate(creature, root.transform, materials) ?? new StandInBody(root.transform, materials);
             actor._blend = new PoseBlend(actor._body.Joints, actor._body.BladeTip);
-            actor._steps = StepsOfClip.Of(actor._body, ActorClips.Approach, root.transform);
+            actor.OffHand = Array.Find(actor._body.Joints, joint => joint.name.ToLowerInvariant().Replace('_', '.').Contains("hand.l")) ?? actor._body.Chest;
+            if (actor._body.Has(ActorClips.Rush)) actor._rush = new Steps(actor._body, ActorClips.Rush, root.transform);
             foreach (Material m in actor._body.Skin.All) m.SetFloat(StageMaterials.Id.ShadowGround, at.y);
             actor.Advance(0f);
             return actor;
@@ -143,18 +102,20 @@ namespace Fenrir.Stage
         // ── Where it stands ───────────────────────────────────────────────────
 
         /// <summary>Metres behind its mark: 0 is where its blows reach the player.</summary>
-        public float Distance => _walking ? _steps.Left(_time) : _back;
+        public float Distance => _back;
 
-        /// <summary>The furthest it can stand and still walk up to its mark step by step.</summary>
-        public float Furthest => _body.Timing(ActorClips.Approach).Travel;
+        /// <summary>Where it waits before the two have met.</summary>
+        public float Furthest => Standoff;
 
         /// <summary>On its feet and whole, this far behind its mark, at ease or on guard.</summary>
         public void Wait(float metres, bool onGuard)
         {
-            _blowing = _dead = _walking = false;
-            _held = _bridge = null;
+            _blowing = _pulled = _dead = _rushes = false;
+            _kindling = 1f;
+            _bridge  = null;
             _stance  = onGuard ? ActorClips.Guard : ActorClips.Idle;
-            _slipLeft = _hurt = _heat = _deadFor = _facing = 0f;
+            _slipLeft = _hurt = _heat = _deadFor = _facing = _aside = _speed = _tense = _roamLeft = 0f;
+            _circling = 0;
             _driven  = new Spring3(DrivenStiffness, DrivenDamping);
             _back    = _range = metres;
             foreach (Material m in _body.Skin.All)
@@ -171,41 +132,52 @@ namespace Fenrir.Stage
         /// How far behind its mark it should be. It walks there when nothing else is going on; a blow
         /// closes whatever is left of the way by itself.
         /// </summary>
-        public void Range(float metres) => _range = Mathf.Clamp(metres, 0f, Mathf.Max(Furthest, LongestStep));
+        public void Range(float metres) => _range = Mathf.Clamp(metres, 0f, Standoff);
 
         /// <summary>Seconds it needs to walk from where it is to where it should be.</summary>
-        public float SecondsToRange => _steps.Known ? Mathf.Abs(_steps.TimeAt(_range) - _steps.TimeAt(Distance)) / WalkRate : Mathf.Abs(_range - _back) / SlideSpeed;
+        public float SecondsToRange => Mathf.Abs(_range - _back) / SpeedOf(_range < _back ? ActorClips.StalkForward : ActorClips.StalkBack);
 
-        // Every step of the approach is planted where it falls, so any stretch of the way is a stretch
-        // of that clip, and the way back is the same steps taken backwards.
-        private void Walk(float seconds)
+        private float SpeedOf(string clip) => _body.Has(clip) && _body.Timing(clip).Speed > 0f ? _body.Timing(clip).Speed : PlainSpeed;
+
+        private bool Roams => !_dead && _bridge == null && ActorClips.Loops(_clip) && _stance != ActorClips.Open && _stance != ActorClips.Idle;
+
+        // The clip steps on the spot at a known speed; it is played as much faster or slower as the body moves.
+        private void Roam(float seconds)
         {
-            if (!_steps.Known) { _back = Mathf.MoveTowards(_back, _range, SlideSpeed * seconds); return; }
-            if (!_walking)
+            float off = _range - _back;
+            bool walks = _clip == ActorClips.StalkBack || _clip == ActorClips.StalkForward;
+            string clip;
+            if (Mathf.Abs(off) > (walks ? RangeSlack * 0.3f : RangeSlack))
             {
-                if (Mathf.Abs(_range - _back) < LeastWalk) return;
-                float from = _steps.TimeAt(_back);
-                _back    = 0f;
-                _walking = true;
-                Play(ActorClips.Approach, StanceBlend, from, ground: true);
+                clip = off < 0f ? ActorClips.StalkForward : ActorClips.StalkBack;
+                _circling = 0;
+                _roamLeft = 0f;
             }
-            float to = _steps.TimeAt(_range);
-            float rate = WalkRate * Mathf.Clamp01(Mathf.Abs(to - _time) / WalkEase + WalkLeast);
-            _time = Mathf.MoveTowards(_time, to, rate * seconds);
-            if (Mathf.Abs(_time - to) > 0.001f) return;
-            _stance = Resting;
-            StopWalking();
-            Play(_stance, StanceBlend, 0f, ground: true);
-        }
+            else if (_range < ProwlFrom) clip = ActorClips.Guard;
+            else
+            {
+                _roamLeft -= seconds;
+                if (_circling != 0 && Mathf.Abs(_aside) > CircleWidest && (int)Mathf.Sign(_aside) == _circling) _roamLeft = 0f;
+                if (_roamLeft <= 0f)
+                {
+                    // Stands and goes in turn, back towards the middle when it has gone far.
+                    _circling = _circling != 0 ? 0 : Mathf.Abs(_aside) > CircleWidest * 0.4f ? -(int)Mathf.Sign(_aside) : Random.value < 0.5f ? -1 : 1;
+                    _roamLeft = _circling == 0 ? Random.Range(PauseLeast, PauseMost) : Random.Range(CircleLeast, CircleMost);
+                }
+                clip = _circling < 0 ? ActorClips.StalkLeft : _circling > 0 ? ActorClips.StalkRight : ActorClips.Prowl;
+            }
 
-        private void StopWalking()
-        {
-            if (!_walking) return;
-            _back    = _steps.Left(_time);
-            _walking = false;
-        }
+            bool moves = clip != ActorClips.Guard && clip != ActorClips.Prowl;
+            float pace = SpeedOf(clip) * (_circling == 0 ? Mathf.Lerp(1f, HurryMost, Mathf.Abs(off) / HurryOver) : 1f);
+            _speed  = Mathf.MoveTowards(_clip == clip ? _speed : 0f, moves ? pace : 0f, SpeedUp * seconds);
+            _stride = moves ? Mathf.Max(LeastStride, _speed / SpeedOf(clip)) : 1f;
+            if (_circling != 0) _aside += _circling * _speed * seconds;
+            else if (moves)     _back = Mathf.MoveTowards(_back, _range, _speed * seconds);
 
-        private string Resting => _back > ProwlFrom && _body.Has(ActorClips.Prowl) ? ActorClips.Prowl : ActorClips.Guard;
+            if (!_body.Has(clip)) clip = ActorClips.Guard;
+            _stance = clip;
+            if (_clip != clip) Play(clip, StanceBlend);
+        }
 
         /// <summary>Leans out of a cut: 1 to the right of the screen, -1 to the left.</summary>
         public void Slip(float side)
@@ -222,9 +194,9 @@ namespace Fenrir.Stage
             _driven.Advance(seconds);
             _slipLeft = Mathf.Max(0f, _slipLeft - seconds);
             float lean = Mathf.Sin(_slipLeft / SlipSeconds * Mathf.PI) * _slipSide;
-            Vector3 at = _home + new Vector3(lean * SlipAside, 0f, _back + Mathf.Abs(lean) * SlipBack + Mathf.Max(0f, _driven.Value.z));
+            Vector3 at = _home + new Vector3(_aside + lean * SlipAside, 0f, _back + Rushed + Mathf.Abs(lean) * SlipBack + Mathf.Max(0f, _driven.Value.z));
 
-            bool committed = _blowing && _held == null && _blowElapsed > _blowUntil - CommitSeconds && _blowElapsed < _blowUntil + CommittedAfter;
+            bool committed = _blowing && _blowElapsed > _blowUntil - CommitSeconds && _blowElapsed < _blowUntil + CommittedAfter;
             if (!committed && !_dead)
             {
                 Vector3 to = player - at;
@@ -244,44 +216,130 @@ namespace Fenrir.Stage
             if (!_blowing && ActorClips.Loops(_clip) && _clip != stance) Play(stance, blend);
         }
 
+        // A blow is shown as one stretch of time made of two clips: what is left of the movement it comes
+        // out of, and its own. Its pacing knows only the stretch.
+        private string _lead, _main;                  // _lead is null when there is nothing to come out of
+        private float  _leadFrom, _leadLasts, _mainFrom;
+        private Blow   _blow;
+        private bool   _pulled, _closes, _rushes;
+        private float  _kindling = 1f, _kindled = 1f;
+
+        /// <summary>Its next blow comes out of a run.</summary>
+        public void Rush() => _rushes = true;
+
+        /// <summary>The ember in it burns this many times as high from now on.</summary>
+        public void Kindle(float times) => _kindling = times;
+        private readonly Dictionary<string, List<string>> _takes = new();
+
+        /// <summary>A take of this clip, never the same twice running; null when the creature has none.</summary>
+        private string Take(string clip)
+        {
+            if (!_takes.TryGetValue(clip, out List<string> takes))
+            {
+                takes = new List<string>();
+                foreach (string take in ActorClips.Takes(clip)) if (_body.Has(take)) takes.Add(take);
+                _takes[clip] = takes;
+            }
+            if (takes.Count == 0) return null;
+            // The last one shown stands at the end and is left out of the draw.
+            int pick = Random.Range(0, Mathf.Max(1, takes.Count - 1));
+            string chosen = takes[pick];
+            takes.RemoveAt(pick);
+            takes.Add(chosen);
+            return chosen;
+        }
+
         public void Strike(Blow blow, float untilContact, bool canBeGuarded)
         {
-            string clip = ActorClips.For(blow);
-            // Out of the swing of the last blow, if the creature knows how.
-            if (_blowing && _held == null && _blowElapsed >= _blowUntil)
+            string lead = null, main = null;
+            float leadFrom = 0f, leadLasts = 0f, mainFrom = 0f, join = 0f;
+            if (_blowing && _clip == _main && _blowElapsed >= _blowUntil)
             {
-                string link = ActorClips.Link(_blow, blow);
-                if (_body.Has(link)) clip = link;
+                // Out of the swing of the last blow, which is played until it is spent.
+                main      = Take(ActorClips.Link(_blow, blow));
+                leadLasts = _body.Timing(_clip).Chain - _time;
+                if (main == null) mainFrom = ReadyInClip;
+                if (main != null && leadLasts > 0f) (lead, leadFrom) = (_clip, _time);
+                else (leadLasts, join) = (0f, QuickJoin);
             }
-            _blow        = blow;
-            _pacing      = BlowPacing.Fit(_body.Timing(clip).Contact, untilContact);
+            else if (_rushes && _rush != null && _back >= RushFrom && untilContact >= RushLeast)
+            {
+                main = Take(ActorClips.RushInto(blow));
+                if (main != null) (lead, leadLasts) = (ActorClips.Rush, _body.Timing(ActorClips.Rush).Chain);
+            }
+            else if (_pulled) mainFrom = ReadyInClip;       // it is drawn back already
+            _rushes = false;
+            Begin(lead, leadFrom, leadLasts, main ?? Take(ActorClips.For(blow)), mainFrom, join, untilContact);
+            _blow     = blow;
+            _heatMost = canBeGuarded ? 1f : HeavyHeat;
+            _body.Skin.Blade.SetColor(StageMaterials.Id.HeatColor, canBeGuarded ? BlowHeat : HeavyHeatColour);
+        }
+
+        /// <summary>Throws something from where it stands: it leaves the hand after this many seconds. False when it cannot.</summary>
+        public bool Throw(float untilItLeaves)
+        {
+            string clip = Take(ActorClips.Thrown);
+            if (clip == null) return false;
+            Begin(null, 0f, 0f, clip, 0f, 0f, untilItLeaves);
+            _heatMost = 0f;
+            _closes   = false;
+            return true;
+        }
+
+        private void Begin(string lead, float leadFrom, float leadLasts, string main, float mainFrom, float join, float untilContact)
+        {
+            bool goesOn  = lead != null && lead == _clip;
+            (_lead, _leadFrom, _leadLasts, _main, _mainFrom) = (lead, leadFrom, leadLasts, main, mainFrom);
+            _pacing      = BlowPacing.Fit(leadLasts + _body.Timing(main).Contact - mainFrom, untilContact);
             _blowElapsed = 0f;
             _blowUntil   = Mathf.Max(untilContact, 0f);
             _blowing     = true;
+            _pulled      = false;
             _bridge      = null;
             _stance      = ActorClips.Guard;
-            _heatMost    = canBeGuarded ? 1f : HeavyHeat;
-            _blowBlend   = Mathf.Clamp(untilContact * BlowBlendShare, BlowBlendLeast, BlowBlendMost);
-            _body.Skin.Blade.SetColor(StageMaterials.Id.HeatColor, canBeGuarded ? BlowHeat : HeavyHeatColour);
-            _held        = null;
-            bool walked  = _walking;
-            StopWalking();
-            _closeFrom   = _back;
-            if (walked && _pacing.Hold > 0f) Play(_stance, StanceBlend, 0f, ground: true);
-            if (_pacing.Hold <= 0f) Play(clip, _blowBlend, _pacing.Start, ground: walked, most: _blowUntil * BlowJoinShare);
-            else _held = clip;
+            _closes      = true;
+            _closeBack   = _back;
+            _closeAside  = _aside;
+            _speed       = 0f;
+            float start  = _pacing.Start;
+            int ground   = Ground(_clip, lead ?? main);
+            Find(start);
+            if (goesOn && start <= 0f) return;      // the same movement, still under way
+            float blend  = join > 0f ? join : Mathf.Clamp(untilContact * BlowBlendShare, BlowBlendLeast, BlowBlendMost);
+            _blend.Change(ahead => PoseAt(start + ahead), blend, Mathf.Max(blend, untilContact * BlowJoinShare), ground);
         }
-        private string _held;
-        private Blow   _blow;
-        private float  _blowBlend;
+
+        /// <summary>The joint that carries a run over the ground, when one of these two movements is a run; otherwise -1.</summary>
+        private int Ground(string from, string to) => _rush != null && (from == ActorClips.Rush || to == ActorClips.Rush) ? _rush.Joint : -1;
+
+        // Which clip this moment of the stretch falls in. A link begins in the very pose its lead ends in.
+        private void Find(float at)
+            => (_clip, _time) = _lead != null && at < _leadLasts ? (_lead, _leadFrom + at) : (_main, _mainFrom + at - _leadLasts);
+
+        private void PoseAt(float at)
+        {
+            if (_lead != null && at < _leadLasts) _body.Pose(_lead, _leadFrom + at);
+            else _body.Pose(_main, _mainFrom + at - _leadLasts);
+        }
+
+        /// <summary>A run carries the body over the ground itself; taking that away leaves it to cover just what there is to cover.</summary>
+        private float Rushed => _clip == ActorClips.Rush && _rush != null ? -_rush.Left(_time) : 0f;
 
         /// <summary>Breaks off a blow and stands ready for the next.</summary>
         public void Pull()
         {
             _blowing = false;
-            _held    = null;
+            _pulled  = true;
             _stance  = ActorClips.Guard;
             Play(_stance, StanceBlend);
+        }
+
+        /// <summary>Its blow is met as it lands, and the blade goes back the way it came.</summary>
+        public void Aside(Blow blow)
+        {
+            // Made from the very pose the blow meets the player in, except for those that share another's.
+            bool same = _blowing && (blow == Blow.Left || blow == Blow.Right || blow == Blow.Overhead);
+            React(ActorClips.Aside(blow), ActorClips.Guard, 0f, same ? 0f : ReactBlend);
         }
 
         /// <summary>Marked by a hit that does not stop it.</summary>
@@ -296,20 +354,18 @@ namespace Fenrir.Stage
         }
 
         /// <summary>Whatever it was doing is cut short by this.</summary>
-        public void React(string clip, string then, float hurt = 0f)
+        public void React(string clip, string then, float hurt = 0f, float blend = ReactBlend)
         {
-            _blowing = false;
-            _held    = _bridge = null;
+            _blowing = _pulled = false;
+            _bridge  = null;
             _stance  = then;
             _hurt    = Mathf.Max(_hurt, hurt);
-            bool walked = _walking;
-            StopWalking();
-            Play(clip, ReactBlend, 0f, ground: walked);
+            Play(clip, blend);
         }
 
         public void Gesture(string clip)
         {
-            if (_blowing || _walking) return;
+            if (_blowing) return;
             Play(clip, StanceBlend);
         }
 
@@ -319,12 +375,13 @@ namespace Fenrir.Stage
             _dead = true;
         }
 
-        /// <param name="ground">The ground is counted from another spot from here on.</param>
-        private void Play(string clip, float blend, float from = 0f, bool ground = false, float most = LongestJoin)
+        private void Play(string clip, float blend)
         {
-            _clip = clip;
-            _time = from;
-            if (blend > 0f) _blend.Change(ahead => _body.Pose(clip, from + ahead), blend, most, ground ? _steps.Joint : -1);
+            int ground = Ground(_clip, clip);
+            _clip   = clip;
+            _time   = 0f;
+            _stride = 1f;
+            if (blend > 0f) _blend.Change(ahead => _body.Pose(clip, ahead), blend, LongestJoin, ground);
         }
 
         // ── Time ──────────────────────────────────────────────────────────────
@@ -333,37 +390,44 @@ namespace Fenrir.Stage
         public void Advance(float seconds, Vector3? player = null)
         {
             if (_blowing) AdvanceBlow(seconds);
-            else if (_walking || MayWalk) Walk(seconds);
-            if (!_blowing && !_walking) AdvanceClip(seconds);
+            else
+            {
+                if (Roams) Roam(seconds);
+                AdvanceClip(seconds * _stride);
+            }
             _body.Pose(_clip, _time);
             _blend.Apply(seconds);
+            Tense(seconds);
             Stand(seconds, player ?? _home + Vector3.back);
             Colour(seconds);
         }
 
-        private bool MayWalk => !_dead && ActorClips.Loops(_clip) && _stance != ActorClips.Open && _stance != ActorClips.Idle;
+        // Muscles about to let go are never quite still.
+        private void Tense(float seconds)
+        {
+            bool gathered = _blowing && _pacing.Gathered(_blowElapsed);
+            _tense = Mathf.MoveTowards(_tense, gathered ? 1f : 0f, TenseEase * seconds);
+            if (_tense <= 0f) return;
+            float t = _blowElapsed * TenseRate, most = TenseDegrees * 2f * _tense;
+            _body.Chest.localRotation *= Quaternion.Euler((StageNoise.Value(t, 2f, 0f) - 0.5f) * most, (StageNoise.Value(t, 7f, 0f) - 0.5f) * most, 0f);
+        }
 
         private void AdvanceBlow(float seconds)
         {
-            float was = _blowElapsed;
             _blowElapsed += seconds;
-            if (_closeFrom > 0f)
+            Find(_pacing.At(_blowElapsed));
+            if (_closes)
             {
-                float gone = Mathf.SmoothStep(0f, 1f, _blowElapsed / Mathf.Max(0.05f, _blowUntil * ClosedBy));
-                _back = _closeFrom * (1f - gone);
-            }
-            if (_held != null)
-            {
-                if (_blowElapsed < _pacing.Hold) { AdvanceClip(seconds); return; }
-                string clip = _held;
-                _held = null;
-                Play(clip, _blowBlend, _pacing.Start, most: (_blowUntil - _blowElapsed) * BlowJoinShare);
+                float left = _lead == ActorClips.Rush
+                    ? _clip == _lead ? _rush.Left(_time) / _rush.Travel : 0f
+                    : 1f - Mathf.SmoothStep(0f, 1f, _blowElapsed / Mathf.Max(0.05f, _blowUntil * ClosedBy));
+                _back  = _closeBack * left;
+                _aside = _closeAside * left;
             }
 
-            float contact = _body.Timing(_clip).Contact, length = _body.Timing(_clip).Length;
-            _time = _pacing.At(_blowElapsed);
-            Swinging = Mathf.Clamp01(1f - Mathf.Abs(_time - contact - SwingCentre) / SwingHalf);
-            if (_time < length || was >= _blowElapsed) return;
+            ClipTiming timing = _body.Timing(_clip);
+            Swinging = _clip == _main ? Mathf.Clamp01(1f - Mathf.Abs(_time - timing.Contact - SwingCentre) / SwingHalf) : 0f;
+            if (_clip != _main || _time < timing.Length) return;
             _blowing = false;
             Swinging = 0f;
             Play(_stance, StanceBlend);
@@ -376,7 +440,6 @@ namespace Fenrir.Stage
             _time += seconds;
             float length = _body.Timing(_clip).Length;
             if (_time < length) return;
-            if (_stance == ActorClips.Guard || _stance == ActorClips.Prowl) _stance = Resting;
             if (ActorClips.Loops(_clip) && _clip == _stance) _time %= length;
             else if (_dead) _time = length;
             else if (_bridge != null)
@@ -392,13 +455,19 @@ namespace Fenrir.Stage
 
         private void Colour(float seconds)
         {
-            bool near = _blowing && _held == null && _blowElapsed < _blowUntil + 0.12f;
+            bool near = _blowing && _blowElapsed < _blowUntil + 0.12f;
             float target = near ? _heatMost * Mathf.Clamp01(1f - (_blowUntil - _blowElapsed) / HeatSeconds) : 0f;
             _heat = target > _heat ? target : Mathf.Max(target, _heat - HeatCooling * seconds);
             _hurt = Mathf.Max(0f, _hurt - seconds / HurtSeconds);
             _body.Skin.Blade.SetFloat(StageMaterials.Id.Heat, _heat);
             _body.Skin.Body.SetFloat(StageMaterials.Id.Hurt, _hurt);
             _body.Skin.Cloth.SetFloat(StageMaterials.Id.Hurt, _hurt);
+
+            if (!Mathf.Approximately(_kindled, _kindling))
+            {
+                _kindled = Mathf.MoveTowards(_kindled, _kindling, seconds / KindleSeconds);
+                _body.Skin.Ember.SetFloat(StageMaterials.Id.Glow, _kindled);
+            }
 
             if (!_dead) return;
             _deadFor += seconds;
@@ -409,8 +478,48 @@ namespace Fenrir.Stage
                 m.SetFloat(StageMaterials.Id.ShadowAlpha, ShadowAlpha * (1f - burn));
             }
         }
-        private const float ShadowAlpha = 0.7f;
+        private const float ShadowAlpha = 0.7f, KindleSeconds = 0.8f;
 
         private void OnDestroy() => (_body as IDisposable)?.Dispose();
+
+        /// <summary>How much of its way a clip that covers ground has still to go, read off the body itself.</summary>
+        private sealed class Steps
+        {
+            private const int   Samples = 48;
+            private const float Whole   = 0.8f;    // the joint that covers this share of the way is the one that carries the rest
+
+            private readonly float[] _left = new float[Samples + 1];
+            private readonly float _length;
+
+            public int Joint { get; } = -1;
+            public float Travel { get; }
+
+            public Steps(IActorBody body, string clip, Transform root)
+            {
+                ClipTiming timing = body.Timing(clip);
+                (_length, Travel) = (timing.Length, Mathf.Max(0.01f, timing.Travel));
+                Transform[] joints = body.Joints;
+                float Behind(int i) => root.InverseTransformPoint(joints[i].position).z;
+
+                body.Pose(clip, _length);
+                var end = new float[joints.Length];
+                for (int i = 0; i < end.Length; i++) end[i] = Behind(i);
+                body.Pose(clip, 0f);
+                for (int i = 0; i < end.Length && Joint < 0; i++)
+                    if (Behind(i) - end[i] > Travel * Whole) Joint = i;
+                for (int s = 0; s <= Samples && Joint >= 0; s++)
+                {
+                    body.Pose(clip, _length * s / Samples);
+                    _left[s] = Mathf.Max(0f, Behind(Joint) - end[Joint]);
+                }
+            }
+
+            public float Left(float time)
+            {
+                float at = Mathf.Clamp01(time / _length) * Samples;
+                int s = Mathf.Min((int)at, Samples - 1);
+                return Mathf.Lerp(_left[s], _left[s + 1], at - s);
+            }
+        }
     }
 }

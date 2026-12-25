@@ -7,6 +7,8 @@ using Fenrir.Duel;
 
 namespace Fenrir.Stage
 {
+    using CastingHand = Fenrir.Casting.Hand;
+
     /// <summary>Everything a player can ask for in the duel. The first ones also say with which hand.</summary>
     public enum PlayMove
     {
@@ -43,14 +45,14 @@ namespace Fenrir.Stage
         public static bool IsMouse(string touch) => touch == MouseLeft || touch == MouseRight;
 
         /// <summary>What goes down, first to last.</summary>
-        public string[] Touches(Hand hand) => hand switch
+        public string[] Touches(CastingHand hand) => hand switch
         {
-            Hand.Left  => new[] { Left },
-            Hand.Right => new[] { Right },
+            CastingHand.Left  => new[] { Left },
+            CastingHand.Right => new[] { Right },
             _          => Left == Right ? new[] { Left } : new[] { Left, Right },
         };
 
-        public bool Fits(PlayRig rig, Hand hand) => rig == PlayRig.Mouse || Array.IndexOf(Touches(hand), MouseRight) < 0;
+        public bool Fits(PlayRig rig, CastingHand hand) => rig == PlayRig.Mouse || Array.IndexOf(Touches(hand), MouseRight) < 0;
     }
 
     public sealed class PlayRow
@@ -164,17 +166,17 @@ namespace Fenrir.Stage
         // ── What the rules would do now ───────────────────────────────────────
 
         /// <summary>Whether the rules would begin this move at once.</summary>
-        public static bool Free(DuelEngine engine, PlayMove move, Hand hand, bool anyHand)
+        public static bool Free(DuelEngine engine, PlayMove move, CastingHand hand, bool anyHand)
         {
             if (engine == null || !engine.IsCaster || engine.Outcome != DuelOutcome.Ongoing) return false;
             Caster hands = engine.Hands;
             if (IsStep(move)) return engine.CanDodge;
             return move switch
             {
-                PlayMove.Great   => hands.BothFree && !hands.Armed && hands.ChoiceOf(Hand.Left) == hands.ChoiceOf(Hand.Right),
+                PlayMove.Great   => hands.BothFree && !hands.Armed && hands.ChoiceOf(CastingHand.Left) == hands.ChoiceOf(CastingHand.Right),
                 PlayMove.Guard   => !hands.Casting && !engine.IsReeling && !engine.IsDodging,
                 PlayMove.Draw    => hands.BothFree && !engine.IsBlocking && !engine.IsReeling && !engine.IsDodging,
-                PlayMove.Conjure => !engine.IsReeling && hands.IsFree(Hand.Right) && (hands.Armed || engine.Energy >= hands.Kit.Weapon.Cost),
+                PlayMove.Conjure => !engine.IsReeling && hands.IsFree(CastingHand.Right) && (hands.Armed || engine.Energy >= hands.Kit.Weapon.Cost),
                 PlayMove.Change  => hands.IsFree(hand) && !hands.IsArmed(hand) && KnownSpells(engine) > 1,
                 PlayMove.Pause   => true,
                 _                => anyHand ? hands.AnyFree : hands.IsFree(hand),

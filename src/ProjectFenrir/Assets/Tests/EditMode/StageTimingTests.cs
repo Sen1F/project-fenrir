@@ -62,11 +62,33 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void ASlowBlow_WaitsBeforeItMoves()
+        public void ASlowBlow_IsDrawnAtItsOwnSpeedAndHangsGathered()
         {
-            BlowPacing pacing = BlowPacing.Fit(Contact, 3f);
-            Assert.Greater(pacing.Hold, 0f);
-            Assert.AreEqual(0f, pacing.At(pacing.Hold * 0.5f), 0.0001f);
+            BlowPacing pacing = BlowPacing.Fit(Contact, 2f);
+            Assert.Greater(pacing.Hold, 0.8f);
+            Assert.IsFalse(pacing.Gathered(0.3f));
+            Assert.IsTrue(pacing.Gathered(1.2f));
+            Assert.Less(pacing.At(1.5f) - pacing.At(1.0f), 0.05f, "it should hang there");
+            Assert.Greater(pacing.At(1.0f), Contact * 0.5f, "drawn back, not standing at ease");
+        }
+
+        [Test]
+        public void ABlow_CanBeLeftForTheNextOnceItsSwingIsSpent()
+        {
+            Dictionary<string, ClipTiming> timings = ClipTiming.Parse(
+                @"{ ""blow_left"": { ""length"": 2, ""contact"": 0.8, ""chain"": 1.1 }, ""blow_low"": { ""length"": 2, ""contact"": 0.8 }, ""stalk_left"": { ""length"": 1.4, ""speed"": 0.55 } }");
+            Assert.AreEqual(1.1f, timings["blow_left"].Chain, 0.0001f);
+            Assert.Greater(timings["blow_low"].Chain, 0.8f);
+            Assert.AreEqual(0.55f, timings["stalk_left"].Speed, 0.0001f);
+            Assert.Throws<FormatException>(() => ClipTiming.Parse(@"{ ""blow_left"": { ""length"": 2, ""contact"": 0.8, ""chain"": 0.5 } }"));
+        }
+
+        [Test]
+        public void OtherTakes_AreNamedByALetter()
+        {
+            List<string> takes = ActorClips.Takes("blow_left").ToList();
+            Assert.AreEqual("blow_left", takes[0]);
+            Assert.AreEqual("blow_left_b", takes[1]);
         }
 
         [Test]

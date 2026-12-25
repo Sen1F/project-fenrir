@@ -133,8 +133,6 @@ namespace Fenrir.Presentation
         // HUD anchors (fractions of the screen). Player top left, enemy top centre, opening bar under the enemy.
         private static readonly Rect HealthAnchors  = new Rect(0.03f, 0.935f, 0.24f, 0.016f);
         private static readonly Rect EnergyAnchors  = new Rect(0.03f, 0.912f, 0.24f, 0.012f);
-        // On the stage energy does not come back by itself, so it lies where the eyes already are: low, wide, between the hands.
-        private static readonly Rect StageEnergyAnchors = new Rect(0.36f, 0.105f, 0.28f, 0.016f);
         private static readonly Rect LevelAnchors   = new Rect(0.03f, 0.955f, 0.2f, 0.04f);
         private static readonly Rect StatusAnchors  = new Rect(0.03f, 0.855f, 0.3f, 0.05f);
         private static readonly Rect OpeningAnchors = new Rect(0.34f, 0.262f, 0.32f, 0.014f);
@@ -312,6 +310,10 @@ namespace Fenrir.Presentation
         private Action<bool> _onDecided;
         private bool _still;
         private Color _stageAccent;
+        private RectTransform _controlsLayer;
+        private readonly DuelCasterInput _casterInput = new();
+        private CasterHud _casterHud;
+        private CasterVoice _casterVoice;
         private float _entrance;          // seconds until the two are face to face and it begins
 
         private Color Accent => _onStage != null ? _stageAccent : App.Accent;
@@ -353,8 +355,15 @@ namespace Fenrir.Presentation
             _entrance    = entrance;
             _onDecided   = onDecided;
             _stage.gameObject.SetActive(false);
-            Place((RectTransform)_energy.transform.parent, StageEnergyAnchors);
+            Place((RectTransform)_energy.transform.parent, CasterHud.Energy);
+            // The touch controls speak of the sword; the caster has the hands, the keys and very few words.
+            _controlsLayer.gameObject.SetActive(false);
+            _pad.gameObject.SetActive(false);
+            _level.gameObject.SetActive(false);
+            _casterHud ??= new CasterHud(Root);
+            _casterVoice ??= new CasterVoice(ServiceLocator.Get<SoundPlayer>());
             ResetFight();
+            foreach (Image mark in _costMarks) mark.gameObject.SetActive(false);
             _coach.Begin(_engine, lesson, false);
             _pause.Remove();
             gameObject.SetActive(true);
@@ -435,7 +444,8 @@ namespace Fenrir.Presentation
             _pad.Swiped   += OnPadSwiped;
             _pad.Released += OnPadReleased;
 
-            _controls = new DuelControls(Root);
+            _controlsLayer = Ui.Rect(Root, "Controls");
+            _controls = new DuelControls(_controlsLayer);
             _controls.DodgeLeft  += () => { if (InputLive) _engine.Evade(Evasion.Left); };
             _controls.DodgeRight += () => { if (InputLive) _engine.Evade(Evasion.Right); };
             _controls.Duck       += () => { if (InputLive) _engine.Evade(Evasion.Duck); };
@@ -577,7 +587,8 @@ namespace Fenrir.Presentation
         /// <summary>Drops every held input so nothing carries into the next fight or screen.</summary>
         private void ReleaseInput()
         {
-            if (_engine != null)
+            if (_onStage != null) _casterInput.ReleaseAll(_engine);
+            else if (_engine != null)
             {
                 _engine.SetBlock(false);
                 _engine.AttackCancel();
@@ -709,14 +720,8 @@ namespace Fenrir.Presentation
             if (_entrance > 0f) _entrance -= _seen.Advance(step);
             else
             {
-                if (!HandsOff)
-                {
-                    WatchDevices();
-                    ReadKeys();
-                    ReadHold();
-                }
-                float speed  = _coach.TimeScale();
-                float played = _seen.Advance(step * speed);
+                if (InputLive) _casterInput.Update(_engine);
+                float played = _seen.Advance(step);
                 _engine.Tick(played);
                 _onStage.AfterTick();
                 _feedback.Frame(step > 0f ? played / step : 0f);
@@ -773,10 +778,7 @@ namespace Fenrir.Presentation
             _onFinished?.Invoke(_engine.Result);
         }
 
-        /// <summary>The fight is being played by a script; what the hands do is not read.</summary>
-        internal bool HandsOff { private get; set; }
-
-        private bool InputLive => !HandsOff && _engine != null && _entrance <= 0f && !_deciding && _engine.Outcome == DuelOutcome.Ongoing;
+        private bool InputLive => _engine != null && _entrance <= 0f && !_deciding && _engine.Outcome == DuelOutcome.Ongoing;
 
         private void ReadKeys()
         {
@@ -877,6 +879,7 @@ namespace Fenrir.Presentation
             _coach.On(e);
             if (_onStage != null)
             {
+                _casterVoice.Handle(e);
                 _onStage.Handle(e);
                 ShowOnBars(e);
                 return;
@@ -1225,6 +1228,9 @@ namespace Fenrir.Presentation
                 case DuelEventType.PlayerSpellHit:
                 case DuelEventType.CounterHit:
                 case DuelEventType.StrikeReflected:
+                case DuelEventType.CastLanded:
+                case DuelEventType.SpellLanded:
+                case DuelEventType.StatusHurt:
                     _enemyGhostHold = GhostDelaySeconds;
                     break;
 
@@ -1408,7 +1414,8 @@ namespace Fenrir.Presentation
             DrawOpening(frame);
             DrawTell();
             DrawHud(frame);
-            _controls.Draw(_engine, _clock, frame, Accent, UnblockableWindup(), _coach.Teaching);
+            if (_onStage != null) _casterHud.Draw(_engine, frame);
+            else _controls.Draw(_engine, _clock, frame, Accent, UnblockableWindup(), _coach.Teaching);
         }
 
         private bool UnblockableWindup()

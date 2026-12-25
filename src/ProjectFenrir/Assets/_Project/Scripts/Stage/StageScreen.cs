@@ -10,8 +10,8 @@ using UnityEngine.UI;
 namespace Fenrir.Stage
 {
     /// <summary>
-    /// The Char Ravine and its duel as a screen of the game: an element answers, the player walks to
-    /// the enemy by tap, click or key, and fights it as often as they like without walking again.
+    /// The Char Ravine and its duel as a screen of the game: the player walks to the enemy by tap,
+    /// click or key, and fights it as often as they like without walking again.
     /// What may happen when is decided by <see cref="StageDuelFlow"/>; this class shows it.
     /// Reads nothing of the run and saves nothing to it.
     /// </summary>
@@ -27,11 +27,9 @@ namespace Fenrir.Stage
         private const string LostTitle    = "You fall";
         private const string WonTitle     = "It falls to ash";
         private const string AgainCaption = "Again";
-        private const string OtherCaption = "Another element";
 
         // ── Layout ────────────────────────────────────────────────────────────
         // Kept to the top corners: the thumbs rest on the lower ones.
-        private const float ButtonWidth    = 0.12f, ButtonTop = 0.965f, ButtonEdge = 0.02f;
         private const float NameWidth      = 0.4f, NameTop = 0.96f, NameBottom = 0.89f;
         private const float BackHalfWidth  = 0.09f, BackBottom = 0.03f;
         private const float LabelWidth     = 520f, LabelHeight = 60f, LabelRise = 0.085f;
@@ -54,17 +52,15 @@ namespace Fenrir.Stage
         private StageDuelFlow _flow;
         private PlaceView     _view;
         private StageFight    _fight;
-        private Element       _builtFor;
         private bool          _fought;       // the place has seen a fight and must be put right for the next
         private float         _dark, _shown;
 
         private Action    _onLeave;
         private TouchPad  _pad;
-        private Button    _leave, _back, _pause;
+        private Button    _back, _pause;
         private Text      _name;
         private Image     _veil;
         private RectTransform _fightLayer;
-        private StageDuelFlowChoice _choice;
         private StageDuelFlowMenu   _paused, _lost, _won;
         private const int MostWays = 4;
         private readonly Text[] _labels = new Text[MostWays];
@@ -77,12 +73,8 @@ namespace Fenrir.Stage
         public IStageFight   Fight  => _fight;
         public bool Finished => _flow.Phase == StageDuelPhase.Lost || _flow.Phase == StageDuelPhase.Won;
 
-        /// <summary>Takes the first element, then whichever way on is most nearly straight ahead.</summary>
-        public void GoOn()
-        {
-            if (_flow.Phase == StageDuelPhase.Choosing) Choose(StageDuelFlow.Elements[0]);
-            else Walk(_view.Walker.Towards(0, back: false));
-        }
+        /// <summary>Takes whichever way on is most nearly straight ahead.</summary>
+        public void GoOn() => Walk(_view.Walker.Towards(0, back: false));
 
         private bool MayWalk => _flow.Phase == StageDuelPhase.Walking && !_flow.Paused && !Stale && !_view.Walker.Walking;
 
@@ -117,10 +109,6 @@ namespace Fenrir.Stage
             _veil = Ui.Solid(Root, "Veil", Ui.Clear);
             Ui.Anchor(_veil.rectTransform, -VeilOverhang, -VeilOverhang, 1f + VeilOverhang, 1f + VeilOverhang);
 
-            _choice = new StageDuelFlowChoice(Root, Choose);
-            _leave = Ui.TextButton(Root, "Leave", LeaveCaption, Leave);
-            Ui.Anchor((RectTransform)_leave.transform, ButtonEdge, ButtonTop - Ui.TouchHeight, ButtonEdge + ButtonWidth, ButtonTop);
-
             _lost   = AfterAFight("Lost", LostTitle, LostVeil).Anywhere();
             _won    = AfterAFight("Won", WonTitle, WonVeil);
             _paused = new StageDuelFlowMenu(Root, "Paused", PausedTitle, PausedVeil)
@@ -129,7 +117,7 @@ namespace Fenrir.Stage
 
         private StageDuelFlowMenu AfterAFight(string name, string title, float veil)
             => new StageDuelFlowMenu(Root, name, title, veil)
-                .With(AgainCaption, () => _flow.Again()).With(OtherCaption, () => _flow.ChooseAnother()).With(LeaveCaption, Leave);
+                .With(AgainCaption, () => _flow.Again()).With(LeaveCaption, Leave);
 
         private Button BuildPause()
         {
@@ -177,7 +165,6 @@ namespace Fenrir.Stage
             DropFight();
             if (_view != null) Destroy(_view.gameObject);
             _view  = null;
-            _choice.Clear();
             _paused.Clear();
             _lost.Clear();
             _won.Clear();
@@ -203,12 +190,11 @@ namespace Fenrir.Stage
 
         // ── The place ─────────────────────────────────────────────────────────
 
-        /// <summary>What stands there does not fit what comes next: the enemy is dead, or the hands hold another element.</summary>
+        /// <summary>What stands there does not fit what comes next: the enemy is dead, or bears the marks of a fight.</summary>
         private bool Stale => _flow.Phase switch
         {
-            StageDuelPhase.Choosing => _fought,
-            StageDuelPhase.Walking  => _fought || _builtFor != _flow.Element,
-            StageDuelPhase.Facing   => _fought || _builtFor != _flow.Element,
+            StageDuelPhase.Walking  => _fought,
+            StageDuelPhase.Facing   => _fought,
             StageDuelPhase.Lost     => _fought && _flow.AnswersOpen,   // while the words are read, so that "again" need not wait
             _                       => false,
         };
@@ -216,8 +202,7 @@ namespace Fenrir.Stage
         private void Rebuild()
         {
             DropFight();
-            _builtFor = _flow.Element;
-            Color accent = ElementPalette.ColourOf(_builtFor);
+            Color accent = ElementPalette.ColourOf(_flow.Element);
             if (_view == null)
             {
                 _view = PlaceView.Create(null, PlaceId, StageQuality.ForThisMachine(), accent);
@@ -229,18 +214,6 @@ namespace Fenrir.Stage
             if (_flow.AtEnemy) _view.Walker.Stand(_view.Scene.Place.Points.Find(point => point.HasEnemy).Id);
             if (_flow.Phase == StageDuelPhase.Walking) _shown = 0f;
             else _view.Walker.CloseWays();
-        }
-
-        private bool Choose(Element element)
-        {
-            if (!_flow.Choose(element)) return false;
-            Feedback.Play(SoundCue.UiConfirm, HapticCue.Light);
-            if (_flow.Phase == StageDuelPhase.Walking && !Stale)
-            {
-                _shown = 0f;
-                _view.Walker.Stand(_view.Walker.At.Id);     // marks the ways on, closed while choosing
-            }
-            return true;
         }
 
         // ── Walking ───────────────────────────────────────────────────────────
@@ -319,9 +292,6 @@ namespace Fenrir.Stage
 
             switch (_flow.Phase)
             {
-                case StageDuelPhase.Choosing:
-                    if (escape) Leave(); else _choice.Read();
-                    break;
                 case StageDuelPhase.Lost:
                 case StageDuelPhase.Won:
                     if (!_flow.AnswersOpen) break;
@@ -358,17 +328,14 @@ namespace Fenrir.Stage
         {
             StageDuelPhase phase = _flow.Phase;
             bool answering = _flow.AnswersOpen;
-            _choice.Show(phase == StageDuelPhase.Choosing && !Stale, _flow.Element);
-            _lost.Show(phase == StageDuelPhase.Lost && answering, _flow.LostLine);
-            _won.Show(phase == StageDuelPhase.Won && answering, _flow.WonLine);
+            _lost.Show(phase == StageDuelPhase.Lost && answering, _flow.LostLine(_fight != null ? _fight.Lesson : ""));
+            _won.Show(phase == StageDuelPhase.Won && answering, _flow.WonLine(_fight != null ? _fight.Tally : ""));
             _paused.Show(_flow.Paused && !_flow.Resuming, PausedLine);
-            _choice.Advance(seconds);
             _lost.Advance(seconds);
             _won.Advance(seconds);
             _paused.Advance(seconds);
 
             bool fight = phase == StageDuelPhase.Fighting;
-            _leave.gameObject.SetActive(phase == StageDuelPhase.Choosing);
             _fightLayer.gameObject.SetActive(fight);
             _pause.gameObject.SetActive(fight || phase == StageDuelPhase.Walking || phase == StageDuelPhase.Facing);
             _back.gameObject.SetActive(MayWalk && _view.Walker.Towards(0, back: true) != null);

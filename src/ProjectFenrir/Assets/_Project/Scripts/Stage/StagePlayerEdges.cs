@@ -7,6 +7,8 @@ using Fenrir.Duel;
 
 namespace Fenrir.Stage
 {
+    using CastingHand = Fenrir.Casting.Hand;
+
     /// <summary>What the game took a gesture for.</summary>
     [Flags]
     public enum PlayReading { Nothing = 0, Tap = 1, Flick = 2, Hold = 4, Great = 8, TwoTaps = 16 }
@@ -16,7 +18,7 @@ namespace Fenrir.Stage
     {
         public string Name;
         public PlayMove Move;
-        public Hand Hand = Hand.Left;     // the one button every pointer has
+        public CastingHand Hand = CastingHand.Left;     // the one button every pointer has
         public PlayTiming Timing;
         public PlayReading Means;
         /// <summary>The time that decides, as it was asked for; 0 when nothing in it is close.</summary>
@@ -66,15 +68,15 @@ namespace Fenrir.Stage
                 new() { Name = "flick at 0.20 s",                     Move = PlayMove.FlickLeft,  Timing = T(flickAt: 0.20f), Means = PlayReading.Flick, Deciding = 0.20f },
                 new() { Name = "pointer thrown at 0.24 s",            Move = PlayMove.FlickRight, Timing = T(flickAt: 0.24f), Means = PlayReading.Hold, Deciding = 0.24f },
                 new() { Name = "drift while holding",                 Move = PlayMove.Hold, Timing = T(0.60f, drift: 0.13f), Means = PlayReading.Hold },
-                new() { Name = "both hands 0.03 s apart, held",       Move = PlayMove.Great, Hand = Hand.Both, Timing = T(0.50f, apart: 0.03f), Means = PlayReading.Great },
-                new() { Name = "both hands 0.08 s apart, held",       Move = PlayMove.Great, Hand = Hand.Both, Timing = T(0.55f, apart: 0.08f), Means = PlayReading.Great },
-                new() { Name = "both hands 0.03 s apart, tapped",     Move = PlayMove.Great, Hand = Hand.Both, Timing = T(0.10f, apart: 0.03f), Means = PlayReading.TwoTaps },
-                new() { Name = "both hands 0.08 s apart, tapped",     Move = PlayMove.Great, Hand = Hand.Both, Timing = T(0.16f, apart: 0.08f), Means = PlayReading.TwoTaps },
+                new() { Name = "both hands 0.03 s apart, held",       Move = PlayMove.Great, Hand = CastingHand.Both, Timing = T(0.50f, apart: 0.03f), Means = PlayReading.Great },
+                new() { Name = "both hands 0.08 s apart, held",       Move = PlayMove.Great, Hand = CastingHand.Both, Timing = T(0.55f, apart: 0.08f), Means = PlayReading.Great },
+                new() { Name = "both hands 0.03 s apart, tapped",     Move = PlayMove.Great, Hand = CastingHand.Both, Timing = T(0.10f, apart: 0.03f), Means = PlayReading.TwoTaps },
+                new() { Name = "both hands 0.08 s apart, tapped",     Move = PlayMove.Great, Hand = CastingHand.Both, Timing = T(0.16f, apart: 0.08f), Means = PlayReading.TwoTaps },
             };
             if (rig == PlayRig.Mouse)
             {
-                edges.Add(new PlayEdge { Name = "right button let go after 0.19 s", Move = PlayMove.Tap,  Hand = Hand.Right, Timing = T(0.19f), Means = PlayReading.Tap, Deciding = 0.19f });
-                edges.Add(new PlayEdge { Name = "right button flick at 0.20 s", Move = PlayMove.FlickUp, Hand = Hand.Right, Timing = T(flickAt: 0.20f), Means = PlayReading.Flick, Deciding = 0.20f });
+                edges.Add(new PlayEdge { Name = "right button let go after 0.19 s", Move = PlayMove.Tap,  Hand = CastingHand.Right, Timing = T(0.19f), Means = PlayReading.Tap, Deciding = 0.19f });
+                edges.Add(new PlayEdge { Name = "right button flick at 0.20 s", Move = PlayMove.FlickUp, Hand = CastingHand.Right, Timing = T(flickAt: 0.20f), Means = PlayReading.Flick, Deciding = 0.20f });
             }
             return edges;
         }

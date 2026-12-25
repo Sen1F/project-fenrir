@@ -59,18 +59,16 @@ namespace Fenrir.Tests.EditMode
             for (float t = 0f; t < seconds + Frame; t += Frame) _flow.Advance(Frame, ready);
         }
 
-        private void WalkIn(Element element = Element.Fire)
+        private void WalkIn()
         {
             _flow.Enter();
-            Pass(StageDuelFlow.ChoiceDeafSeconds);
-            Assert.IsTrue(_flow.Choose(element));
             Assert.AreEqual(StageDuelPhase.Walking, _flow.Phase);
             _flow.Arrive();
         }
 
-        private void Fight(Element element = Element.Fire)
+        private void Fight()
         {
-            WalkIn(element);
+            WalkIn();
             Pass(StageDuelFlow.FacingSeconds);
             Assert.AreEqual(StageDuelPhase.Fighting, _flow.Phase);
         }
@@ -90,37 +88,17 @@ namespace Fenrir.Tests.EditMode
         // ── The way in ────────────────────────────────────────────────────────
 
         [Test]
-        public void Fire_IsOfferedFirst()
+        public void Entering_LeadsStraightToTheWalk()
         {
             _flow.Enter();
-            Assert.AreEqual(Element.Fire, StageDuelFlow.Elements[0]);
-            Assert.AreEqual(Element.Fire, _flow.Element);
-        }
-
-        [TestCase(Element.Fire)]
-        [TestCase(Element.Water)]
-        [TestCase(Element.Earth)]
-        [TestCase(Element.Air)]
-        public void TheElementChosen_IsTheOneFoughtWith(Element element)
-        {
-            Fight(element);
-            Assert.AreEqual(element, _fight.Begun[0].Element);
+            Assert.AreEqual(StageDuelPhase.Walking, _flow.Phase);
         }
 
         [Test]
-        public void AnElementNotOffered_IsNotTaken()
+        public void TheElement_IsLocked()
         {
-            _flow.Enter();
-            Pass(StageDuelFlow.ChoiceDeafSeconds);
-            Assert.IsFalse(_flow.Choose(Element.Shadow));
-            Assert.AreEqual(StageDuelPhase.Choosing, _flow.Phase);
-        }
-
-        [Test]
-        public void TheKeyThatOpenedTheRavine_DoesNotAlsoChoose()
-        {
-            _flow.Enter();
-            Assert.IsFalse(_flow.Choose(Element.Fire));
+            Fight();
+            Assert.AreEqual(StageDuelFlow.Locked, _fight.Begun[0].Element);
         }
 
         [Test]
@@ -203,20 +181,6 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(2, _flow.Tries);
         }
 
-        [Test]
-        public void AnotherElement_KeepsTheTriesAndSkipsTheWalk()
-        {
-            Fight();
-            Lose();
-            Assert.IsTrue(_flow.ChooseAnother());
-            Pass(StageDuelFlow.ChoiceDeafSeconds);
-            _flow.Choose(Element.Air);
-            Assert.AreEqual(StageDuelPhase.Facing, _flow.Phase);
-            Pass(StageDuelFlow.FacingSeconds);
-            Assert.AreEqual(Element.Air, _fight.Begun[1].Element);
-            Assert.AreEqual(2, _flow.Tries);
-        }
-
         // ── The lesson ────────────────────────────────────────────────────────
 
         [Test]
@@ -229,7 +193,7 @@ namespace Fenrir.Tests.EditMode
             Win();
             _flow.Leave();
             Reopen();
-            Fight(Element.Water);
+            Fight();
             Assert.IsFalse(_fight.Begun[0].Lesson);
         }
 
@@ -307,7 +271,7 @@ namespace Fenrir.Tests.EditMode
             _flow.Pause();
             _flow.Leave();
             _flow.Enter();
-            Assert.AreEqual(StageDuelPhase.Choosing, _flow.Phase);
+            Assert.AreEqual(StageDuelPhase.Walking, _flow.Phase);
             Assert.IsFalse(_flow.AtEnemy);
             Assert.IsFalse(_flow.Paused);
         }
@@ -378,8 +342,8 @@ namespace Fenrir.Tests.EditMode
             Pass(StageDuelFlow.FacingSeconds);
             Pass(65f);
             Win();
-            Assert.IsTrue(_flow.WonLine.Contains("2 tries"), _flow.WonLine);
-            Assert.IsTrue(_flow.WonLine.Contains("1:05"), _flow.WonLine);
+            Assert.IsTrue(_flow.WonLine("").Contains("2 tries"), _flow.WonLine(""));
+            Assert.IsTrue(_flow.WonLine("").Contains("1:05"), _flow.WonLine(""));
         }
     }
 }

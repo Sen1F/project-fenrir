@@ -6,7 +6,6 @@ namespace Fenrir.Run
     public enum StageDuelPhase
     {
         Away,
-        Choosing,   // which element answers
         Walking,
         Facing,     // before the enemy, a breath before the fight
         Fighting,
@@ -23,21 +22,21 @@ namespace Fenrir.Run
     }
 
     /// <summary>
-    /// Everything around the duel in the ravine: choosing an element, the walk, the fight, and what
+    /// Everything around the duel in the ravine: the walk, the fight, and what
     /// follows a win or a defeat. Decides only what may happen and when; the screen shows it and
     /// supplies the fight.
     /// </summary>
     public sealed class StageDuelFlow
     {
         // Each moment is deaf at first: keys meant for the last one are still being pressed.
-        public const float ChoiceDeafSeconds = 0.35f;
         public const float LostSeconds       = 1.0f;    // the fall is seen before anything is asked
         public const float WonSeconds        = 2.6f;
         public const float FacingSeconds     = 0.5f;
         // A blow frozen a moment before it lands must not land the instant the pause closes.
         public const float ResumeSeconds     = 0.6f;
 
-        public static readonly Element[] Elements = { Element.Fire, Element.Water, Element.Earth, Element.Air };
+        /// <summary>The element that answers. Fixed here until the awakening gives the player theirs; there is never a choice.</summary>
+        public const Element Locked = Element.Fire;
 
         private readonly IStageDuelRecord _record;
         private readonly Action<Element, bool, Action<bool>> _begin;
@@ -46,7 +45,7 @@ namespace Fenrir.Run
         private int _fight;     // tells a late or second call from an old fight apart from this one's
 
         public StageDuelPhase Phase { get; private set; } = StageDuelPhase.Away;
-        public Element Element      { get; private set; } = Element.Fire;
+        public Element Element      => Locked;
         /// <summary>The number of the fight under way or just ended, counted since the last win.</summary>
         public int     Tries        { get; private set; }
         /// <summary>How long that fight has lasted, pauses left out.</summary>
@@ -60,7 +59,6 @@ namespace Fenrir.Run
         /// <summary>The question on screen may be answered.</summary>
         public bool AnswersOpen => Phase switch
         {
-            StageDuelPhase.Choosing => _inPhase >= ChoiceDeafSeconds,
             StageDuelPhase.Lost     => _inPhase >= LostSeconds,
             StageDuelPhase.Won      => _inPhase >= WonSeconds,
             _                       => false,
@@ -81,16 +79,7 @@ namespace Fenrir.Run
         {
             Leave();
             AtEnemy = false;
-            Element = Elements[0];
-            Go(StageDuelPhase.Choosing);
-        }
-
-        public bool Choose(Element element)
-        {
-            if (Phase != StageDuelPhase.Choosing || !AnswersOpen || Array.IndexOf(Elements, element) < 0) return false;
-            Element = element;
-            Go(AtEnemy ? StageDuelPhase.Facing : StageDuelPhase.Walking);
-            return true;
+            Go(StageDuelPhase.Walking);
         }
 
         public void Arrive()
@@ -100,14 +89,10 @@ namespace Fenrir.Run
             Go(StageDuelPhase.Facing);
         }
 
-        public bool Again() => AfterAFight(StageDuelPhase.Facing);
-
-        public bool ChooseAnother() => AfterAFight(StageDuelPhase.Choosing);
-
-        private bool AfterAFight(StageDuelPhase next)
+        public bool Again()
         {
             if (Phase != StageDuelPhase.Lost && Phase != StageDuelPhase.Won || !AnswersOpen) return false;
-            Go(next);
+            Go(StageDuelPhase.Facing);
             return true;
         }
 
@@ -141,7 +126,7 @@ namespace Fenrir.Run
 
         // ── Time ──────────────────────────────────────────────────────────────
 
-        /// <param name="ready">The enemy stands there afresh, in the light of the chosen element.</param>
+        /// <param name="ready">The enemy stands there afresh, ready to be fought.</param>
         public void Advance(float seconds, bool ready)
         {
             if (Paused)
@@ -192,9 +177,16 @@ namespace Fenrir.Run
 
         // ── What is said of it ────────────────────────────────────────────────
 
-        public string LostLine => Tries == 1 ? "The first try. It is waiting." : $"Try {Tries}. It is waiting.";
+        /// <param name="lesson">What the defeat teaches; may be empty.</param>
+        public string LostLine(string lesson)
+            => !string.IsNullOrEmpty(lesson) ? lesson : Tries == 1 ? "The first try. It is waiting." : $"Try {Tries}. It is waiting.";
 
-        public string WonLine => (Tries == 1 ? "At the first try" : $"In {Tries} tries") + ", the last blow after " + Clock(FightSeconds) + ".";
+        /// <param name="tally">How it was fought; may be empty.</param>
+        public string WonLine(string tally)
+        {
+            string how = (Tries == 1 ? "At the first try" : $"In {Tries} tries") + ", the last blow after " + Clock(FightSeconds) + ".";
+            return string.IsNullOrEmpty(tally) ? how : how + "  " + tally;
+        }
 
         private static string Clock(float seconds)
         {

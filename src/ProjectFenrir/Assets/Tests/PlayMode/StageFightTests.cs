@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using Fenrir.Casting;
 using Fenrir.Config;
 using Fenrir.Core;
 using Fenrir.Duel;
@@ -21,7 +22,7 @@ using Object = UnityEngine.Object;
 namespace Fenrir.Tests.PlayMode
 {
     /// <summary>
-    /// The ravine as a player meets it: an element, the walk, the real duel lost, tried again and won.
+    /// The ravine as a player meets it: the walk, the real duel lost, tried again and won.
     /// The rules are asked directly for what a player would do; the controls have tests of their own.
     /// Pictures, a report and the path of the enemy's sword go to stage-fight/ in the verify folder.
     /// </summary>
@@ -86,7 +87,7 @@ namespace Fenrir.Tests.PlayMode
             ServiceLocator.Clear();
             BehaviorEventBus.Clear();
             foreach (string key in OnboardingProgress.Keys) PlayerPrefs.DeleteKey(KeyPrefix + key);
-            foreach (string key in new[] { "fenrir_ravine_tries", "fenrir_ravine_lesson" }) PlayerPrefs.DeleteKey(KeyPrefix + key);
+            foreach (string key in StageDuelFlowRecord.Keys) PlayerPrefs.DeleteKey(KeyPrefix + key);
             SaveManager.FolderOverride = null;
             DevicePrefs.Prefix = "";
         }
@@ -110,11 +111,11 @@ namespace Fenrir.Tests.PlayMode
             // The lesson slows the fight down until each thing is done; it has tests of its own.
             PlayerPrefs.SetInt(KeyPrefix + "fenrir_ravine_lesson", 1);
             _screen.Show(() => { });
-            yield return Until(() => _screen.Flow.AnswersOpen, "the elements should be offered");
+            yield return Until(() => _screen.Flow.Phase == StageDuelPhase.Walking, "entering should lead straight to the walk");
             _view = Object.FindAnyObjectByType<PlaceView>();
             LookThrough(_view.Eyes.Camera, app.GetComponentInChildren<Canvas>());
             Assert.IsTrue(_view.Duel.Enemy.UsesModel, "the enemy should be the model, not the stand-in");
-            Shoot("choosing");
+            Shoot("the way in");
 
             while (_screen.Flow.Phase != StageDuelPhase.Facing)
             {
@@ -216,11 +217,24 @@ namespace Fenrir.Tests.PlayMode
                     foreach (float before in new[] { 0.30f, 0.12f, 0.02f }) Want(e.Amount - before, $"{blow} {before * 100f:00} before");
                     Want(e.Amount + 0.12f, $"{blow} past");
                     break;
+                case DuelEventType.CastReleased:
+                    string cast = $"cast {(CastShape)e.Detail} {(CastWay)e.Count}";
+                    if (!_pictured.Add(cast)) break;
+                    Want(e.Amount * 0.5f, $"{cast} flying");
+                    Want(e.Amount + 0.04f, $"{cast} there");
+                    break;
+                case DuelEventType.StreamStarted:
+                case DuelEventType.StreamEnded:
+                case DuelEventType.ChannelStarted:
+                case DuelEventType.ChannelEnded:
+                case DuelEventType.StrikePerfectBlocked:
+                case DuelEventType.StatusSpent:
+                case DuelEventType.EnemyChanged:
+                case DuelEventType.PunishAnswered:
                 case DuelEventType.StrikeParried:
                 case DuelEventType.StrikeBlocked:
                 case DuelEventType.StrikeHitPlayer:
                 case DuelEventType.BlowFeinted:
-                case DuelEventType.AttackDeflected:
                 case DuelEventType.AttackSlipped:
                 case DuelEventType.AttackParried:
                 case DuelEventType.GuardBroken:

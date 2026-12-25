@@ -52,14 +52,14 @@ namespace Fenrir.Stage
         private Quaternion _startAim;
 
         /// <summary>What the player carries, which sways with the walk.</summary>
-        public PlayerHands Hands { private get; set; }
+        public CasterHands Hands { private get; set; }
         public PlacePoint At { get; private set; }
         public bool Walking { get; private set; }
         public Way Hovered { get; set; }
         public IReadOnlyList<Way> Ways => _ways;
         public event Action<PlacePoint> Arrived;
 
-        public static PlaceWalker Create(PlaceStage place, StageCamera eyes, PlayerHands hands)
+        public static PlaceWalker Create(PlaceStage place, StageCamera eyes, CasterHands hands)
         {
             var root = new GameObject("Walker");
             root.transform.SetParent(place.transform, false);

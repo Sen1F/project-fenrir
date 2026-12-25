@@ -13,10 +13,10 @@ namespace Fenrir.Editor
         private const string Folder = "Assets/_Project/Resources/Creatures/";
         private const string Shader = "Fenrir/Stage/Actor";
         private const float  TurnError = 0.05f, MoveError = 0.05f;   // tighter than Unity's own: a sword two metres long shows every degree
-        private static readonly string[] Loops = { "idle", "guard", "open", "prowl" };
+        private static readonly string[] Loops = { "idle", "guard", "open", "prowl", "stalk_left", "stalk_right", "stalk_forward", "stalk_back" };
 
         // Raise when the settings below change: it makes Unity reimport what it already has.
-        public override uint GetVersion() => 1;
+        public override uint GetVersion() => 2;
 
         private bool Ours => assetPath.StartsWith(Folder);
 

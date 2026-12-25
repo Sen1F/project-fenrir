@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using Fenrir.Casting;
 using Fenrir.Config;
 using Fenrir.Core;
 using Fenrir.Duel;
@@ -17,15 +19,24 @@ namespace Fenrir.Stage
     {
         // Until the owner decides how the first duel is entered: an even fight for the build it was made for.
         private const int PlayerLevel = 4;
+        private const string CastingFile = "Config/Casting.json";
 
         private PlaceView _view;
         private DuelScreen _screen;
         private Action<bool> _onEnded;
+        private readonly StageDuelFlowRecord _record = new();
+        private DuelTally _tally;
+        private static int _begun;
+
+        /// <summary>Set by a run that wants the same rules every time. Each further fight is still another one.</summary>
+        internal static int? Seed;
+
+        /// <summary>After a defeat: the blow that hurt most and what beats it.</summary>
+        public string Lesson => _tally?.Lesson ?? "";
+        /// <summary>After a win: how it was fought.</summary>
+        public string Tally  => _tally?.Summary ?? "";
 
         public DuelEngine Engine { get; private set; }
-
-        /// <summary>Someone else plays: keys, mouse and touch do nothing in the fight.</summary>
-        internal bool HandsOff { set => _screen.HandsOff = value; }
 
         /// <param name="over">Where the duel's bars and controls go.</param>
         public static StageFight Create(SliceApp app, RectTransform over, PlaceView view)
@@ -45,9 +56,16 @@ namespace Fenrir.Stage
             _onEnded = onEnded;
             OnboardingProgress.Paused = true;
             float entrance = _view.Duel.Begin(StageDuel.StalkMetres);
-            _screen.BeginOnStage(Setup(element, _view.Duel.Creature), withLesson ? new DuelLesson() : null, new Seen(_view),
+            _screen.BeginOnStage(Setup(element, _view.Duel.Creature), null, new Seen(_view),
                                  ElementPalette.ColourOf(element), entrance, won => End(won));
             Engine = _screen.Engine;
+            _tally = new DuelTally(Engine);
+            Engine.OnEvent += Remember;
+        }
+
+        private void Remember(DuelEvent e)
+        {
+            if (e.Type == DuelEventType.GuardBroken) _record.NoteBreak();
         }
 
         /// <summary>The place moves with the fight, not beside it: its camera and walker keep the same time.</summary>
@@ -62,6 +80,7 @@ namespace Fenrir.Stage
         public void Abandon()
         {
             if (Engine == null) return;
+            Engine.OnEvent -= Remember;
             Engine   = null;
             _onEnded = null;
             _screen.LeaveStage();
@@ -73,6 +92,7 @@ namespace Fenrir.Stage
             Action<bool> callback = _onEnded;
             Abandon();
             if (won) _view.Duel.Lower();
+            else _record.NoteDefeat();
             callback?.Invoke(won);
         }
 
@@ -80,7 +100,7 @@ namespace Fenrir.Stage
         private void OnDisable() { if (_screen != null) _screen.HoldStill(true); }
         private void OnDestroy() => Abandon();
 
-        private static DuelSetup Setup(Element element, string creature)
+        private DuelSetup Setup(Element element, string creature)
         {
             EnemyDefinition enemy = ServiceLocator.Get<EnemyRoster>().Get(creature);
             float health = PlayerBuild.MaxHp(PlayerLevel);
@@ -92,15 +112,22 @@ namespace Fenrir.Stage
                 PlayerMaxHp   = health,
                 ScaleToBuild  = true,
                 // Another try is not the same fight again.
-                Seed          = Environment.TickCount,
+                Seed          = Seed.HasValue ? Seed.Value + _begun++ : Environment.TickCount,
+                Kit           = KitFor(element),
+                EnemyGuardStart = _record.EnemyGuardStart,
             };
             setup.AddEnemy(enemy, enemy.Level, DifficultyScale.DefaultRank(enemy, 1));
-            if (ServiceLocator.TryGet(out SpellBook spells))
-            {
-                setup.Spells.AddRange(spells.ForElement(element, setup.PlayerForm));
-                setup.Ultimate = spells.UltimateFor(element);
-            }
+            if (ServiceLocator.TryGet(out SpellBook spells)) setup.Spells.AddRange(spells.ForElement(element, setup.PlayerForm));
             return setup;
+        }
+
+        private static ElementKit KitFor(Element element)
+        {
+            // Without it the rules fall back to the sword, which must never pass unnoticed.
+            ElementKit kit = CastingBook.Parse(File.ReadAllText(Path.Combine(Application.streamingAssetsPath, CastingFile))).KitFor(element);
+            if (kit == null) throw new InvalidOperationException($"{CastingFile} has nothing for {element}.");
+            Debug.Log($"[StageFight] The player casts {element}.");
+            return kit;
         }
     }
 }

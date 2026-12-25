@@ -22,6 +22,9 @@ namespace UnityEngine
         public static float Clamp01(float v)       => Math.Clamp(v, 0f, 1f);
     }
 
+    /// <summary>Only named, by interfaces that share a file with types the rules' tests need.</summary>
+    public struct Vector3 { public float x, y, z; }
+
     /// <summary>In memory only; stands in for the Keychain fallback used off device.</summary>
     public static class PlayerPrefs
     {

@@ -6,6 +6,8 @@ using Fenrir.Duel;
 
 namespace Fenrir.Stage
 {
+    using CastingHand = Fenrir.Casting.Hand;
+
     /// <summary>
     /// Chance that is the same on every machine and runtime. Made afresh from the seed and a count for
     /// each decision, so one frame more or less does not change everything that follows.
@@ -149,14 +151,14 @@ namespace Fenrir.Stage
     public readonly struct PlayOrder
     {
         public readonly PlayMove   Move;
-        public readonly Hand       Hand;
+        public readonly CastingHand       Hand;
         public readonly PlayTiming Timing;
         public readonly bool       Any, LetGo;
 
-        public PlayOrder(PlayMove move, Hand hand = Hand.Right, float hold = 0f, bool letGo = false)
+        public PlayOrder(PlayMove move, CastingHand hand = CastingHand.Right, float hold = 0f, bool letGo = false)
             : this(move, hand, new PlayTiming { Hold = hold }, letGo) { }
 
-        public PlayOrder(PlayMove move, Hand hand, PlayTiming timing, bool letGo = false)
+        public PlayOrder(PlayMove move, CastingHand hand, PlayTiming timing, bool letGo = false)
         {
             Move   = move;
             Hand   = hand;
@@ -306,13 +308,13 @@ namespace Fenrir.Stage
             if (StagePlayerMoves.IsFlick(move) && !see.LeftFree) move = StagePlayerMoves.For(DuelRules.EvasionFor(see.Side));
             if (StagePlayerMoves.IsStep(move) && !see.CanStep && !see.Heavy) move = PlayMove.Guard;
             // The left hand parries, because the right one has just been attacking.
-            order = new PlayOrder(move, Hand.Left, move == PlayMove.Guard ? see.ToContact + GuardAfter : 0f);
+            order = new PlayOrder(move, CastingHand.Left, move == PlayMove.Guard ? see.ToContact + GuardAfter : 0f);
             return true;
         }
 
         // ── Holding on ────────────────────────────────────────────────────────
 
-        private PlayOrder Hold(PlayMove move, Hand hand, float most, in PlaySight see)
+        private PlayOrder Hold(PlayMove move, CastingHand hand, float most, in PlaySight see)
         {
             _holding  = move;
             _heldFrom = see.Now;
@@ -367,7 +369,7 @@ namespace Fenrir.Stage
         {
             if (_flicked || see.Now < _understoodAt || see.ToContact < FlickNeeds || !see.RightFree) return PlayOrder.None;
             _flicked = true;
-            return Flick(new PlayDice(_seed, ForAttack, _attacks++), Hand.Right);
+            return Flick(new PlayDice(_seed, ForAttack, _attacks++), CastingHand.Right);
         }
 
         private PlayOrder Punish(in PlaySight see, PlayDice dice)
@@ -378,12 +380,12 @@ namespace Fenrir.Stage
                 if (both && see.SameSpells && see.Energy >= GreatEnergy && see.OpenLeft > GreatNeeds && dice.Chance(GreatShare))
                 {
                     _attackAt = see.Now + GreatHold;
-                    return new PlayOrder(PlayMove.Great, Hand.Both, GreatHold);
+                    return new PlayOrder(PlayMove.Great, CastingHand.Both, GreatHold);
                 }
-                if (see.Energy >= PourEnergy && see.OpenLeft > PourNeeds) return Hold(PlayMove.Hold, Hand.Right, PourMost + 1f, see);
-                if (both && see.Energy < DrawBelow && see.OpenLeft > DrawNeeds) return Hold(PlayMove.Draw, Hand.Both, DrawMost + 1f, see);
+                if (see.Energy >= PourEnergy && see.OpenLeft > PourNeeds) return Hold(PlayMove.Hold, CastingHand.Right, PourMost + 1f, see);
+                if (both && see.Energy < DrawBelow && see.OpenLeft > DrawNeeds) return Hold(PlayMove.Draw, CastingHand.Both, DrawMost + 1f, see);
             }
-            return Flick(dice, both && dice.Chance(LeftShare) ? Hand.Left : Hand.Right);
+            return Flick(dice, both && dice.Chance(LeftShare) ? CastingHand.Left : CastingHand.Right);
         }
 
         /// <summary>Between strings: something to make ready, or a light cast to wear the guard, never into one that is braced.</summary>
@@ -392,8 +394,8 @@ namespace Fenrir.Stage
             bool both = see.LeftFree && see.RightFree;
             if (_style.Greed > 0f && dice.Chance(_style.Greed))
             {
-                if (both && see.Energy < DrawBelow && see.Now >= _drawAgainAt) return Hold(PlayMove.Draw, Hand.Both, DrawMost + 1f, see);
-                return Flick(dice, Hand.Right);
+                if (both && see.Energy < DrawBelow && see.Now >= _drawAgainAt) return Hold(PlayMove.Draw, CastingHand.Both, DrawMost + 1f, see);
+                return Flick(dice, CastingHand.Right);
             }
             if (!_style.Spends) return PlayOrder.None;
 
@@ -406,21 +408,21 @@ namespace Fenrir.Stage
             if (both && !see.Armed && !_changed && see.Energy >= ChangeEnergy && dice.Chance(ChangeShare))
             {
                 _changed = true;
-                return new PlayOrder(PlayMove.Change, Hand.Left);
+                return new PlayOrder(PlayMove.Change, CastingHand.Left);
             }
             if (see.InLeft != 0)
             {
                 // The second spell is gathered here, between strings, and then the hand goes back to the first.
-                if (!_changed) return new PlayOrder(PlayMove.Change, Hand.Left);
+                if (!_changed) return new PlayOrder(PlayMove.Change, CastingHand.Left);
                 _changed  = false;
                 _attackAt = see.Now + GatherHold + _style.Pace;
-                return new PlayOrder(PlayMove.Hold, Hand.Left, GatherHold);
+                return new PlayOrder(PlayMove.Hold, CastingHand.Left, GatherHold);
             }
             if (see.Braced || !dice.Chance(PressShare)) return PlayOrder.None;
-            return Flick(dice, Hand.Right);
+            return Flick(dice, CastingHand.Right);
         }
 
-        private PlayOrder Flick(PlayDice dice, Hand hand)
+        private PlayOrder Flick(PlayDice dice, CastingHand hand)
         {
             if (dice.Chance(TapShare)) return new PlayOrder(PlayMove.Tap, hand);
             // Never the same way twice: an idle guard steps out of that.
@@ -453,7 +455,7 @@ namespace Fenrir.Stage
             _wildAt = see.Now + dice.Between(WildGapLow, WildGapHigh);
             if (dice.Chance(WildPause)) return new PlayOrder(PlayMove.Pause);
             PlayMove move = Everything[dice.Below(Everything.Length - 1)];     // the pause is last, and has its own chance
-            return new PlayOrder(move, dice.Chance(0.5f) ? Hand.Left : Hand.Right,
+            return new PlayOrder(move, dice.Chance(0.5f) ? CastingHand.Left : CastingHand.Right,
                                  StagePlayerMoves.IsHeld(move) ? dice.Between(0f, WildHoldHigh) : 0f);
         }
     }

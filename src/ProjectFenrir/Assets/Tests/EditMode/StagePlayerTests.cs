@@ -4,6 +4,7 @@ using Fenrir.Casting;
 using Fenrir.Config;
 using Fenrir.Duel;
 using Fenrir.Stage;
+using Hand = Fenrir.Casting.Hand;
 using NUnit.Framework;
 
 namespace Fenrir.Tests.EditMode

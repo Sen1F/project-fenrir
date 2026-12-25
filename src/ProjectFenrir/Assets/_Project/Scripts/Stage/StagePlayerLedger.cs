@@ -7,6 +7,8 @@ using Fenrir.Duel;
 
 namespace Fenrir.Stage
 {
+    using CastingHand = Fenrir.Casting.Hand;
+
     /// <summary>What became of an input.</summary>
     public enum PlayFate
     {
@@ -23,7 +25,7 @@ namespace Fenrir.Stage
     public sealed class PlayInput
     {
         public PlayMove Move;
-        public Hand     Hand;
+        public CastingHand     Hand;
         public bool     AnyHand;
         public PlayFate Fate;
         public float Begun;          // the first touch
@@ -60,7 +62,7 @@ namespace Fenrir.Stage
         // ── Sending ───────────────────────────────────────────────────────────
 
         /// <param name="free">Whether the rules would begin this move at once.</param>
-        public PlayInput Begin(PlayMove move, Hand hand, bool anyHand, float now, bool free)
+        public PlayInput Begin(PlayMove move, CastingHand hand, bool anyHand, float now, bool free)
         {
             PlayRow row = StagePlayerMoves.Of(move);
             bool watched = row.Shows != null || row.ByState;
@@ -95,7 +97,7 @@ namespace Fenrir.Stage
         public void Hear(DuelEvent e, float now)
         {
             foreach (PlayRow row in StagePlayerMoves.Table)
-                if (row.Shows != null && row.Shows(e)) Shown(row, row.ByHand ? HandOf(e.Side) : Hand.Both, now);
+                if (row.Shows != null && row.Shows(e)) Shown(row, row.ByHand ? HandOf(e.Side) : CastingHand.Both, now);
 
             switch (e.Type)
             {
@@ -104,18 +106,18 @@ namespace Fenrir.Stage
                     Interrupt(_ => true);
                     break;
                 case DuelEventType.CastEnded:
-                    Hand hand = HandOf(e.Side);
-                    Interrupt(i => IsCast(i.Move) && (hand == Hand.Both || i.Hand == Hand.Both || i.Hand == hand));
+                    CastingHand hand = HandOf(e.Side);
+                    Interrupt(i => IsCast(i.Move) && (hand == CastingHand.Both || i.Hand == CastingHand.Both || i.Hand == hand));
                     break;
             }
         }
 
-        public static Hand HandOf(StrikeSide side) => side == StrikeSide.Left ? Hand.Left : side == StrikeSide.Right ? Hand.Right : Hand.Both;
+        public static CastingHand HandOf(StrikeSide side) => side == StrikeSide.Left ? CastingHand.Left : side == StrikeSide.Right ? CastingHand.Right : CastingHand.Both;
 
         /// <summary>The player now stands as this move would have them stand.</summary>
-        public void Taken(PlayMove stance, float now) => Shown(StagePlayerMoves.Of(stance), Hand.Both, now);
+        public void Taken(PlayMove stance, float now) => Shown(StagePlayerMoves.Of(stance), CastingHand.Both, now);
 
-        private void Shown(PlayRow row, Hand hand, float now)
+        private void Shown(PlayRow row, CastingHand hand, float now)
         {
             bool Fits(PlayInput i) => i.Move == row.Move && (!row.ByHand || i.AnyHand || i.Hand == hand);
 
@@ -143,7 +145,7 @@ namespace Fenrir.Stage
         // ── Each frame ────────────────────────────────────────────────────────
 
         /// <param name="free">Whether the rules would do a move at once if asked now.</param>
-        public void Look(float now, Func<PlayMove, Hand, bool, bool> free)
+        public void Look(float now, Func<PlayMove, CastingHand, bool, bool> free)
         {
             for (int i = _waiting.Count - 1; i >= 0; i--)
             {

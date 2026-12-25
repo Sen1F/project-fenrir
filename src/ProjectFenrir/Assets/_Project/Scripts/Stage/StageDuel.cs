@@ -1,5 +1,7 @@
+using Fenrir.Casting;
 using Fenrir.Config;
 using Fenrir.Duel;
+using CastingHand = Fenrir.Casting.Hand;
 
 namespace Fenrir.Stage
 {
@@ -24,8 +26,8 @@ namespace Fenrir.Stage
         // shown as a blow that would have landed this much later.
         private const float FakeStretch = 1.7f;
 
-        // Until the rules say how near it is: it draws off while it waits and closes in with its strings.
-        public const float StalkMetres = 1.7f;
+        // Metres it keeps between its strings; it closes in with them.
+        public const float StalkMetres = 2.0f;
 
         // How hard a hit throws the enemy, 0..1.
         private const float JabWeight = 0.35f, TradeWeight = 0.5f, CounterWeight = 0.8f, SpellWeight = 1f;
@@ -33,6 +35,12 @@ namespace Fenrir.Stage
         private readonly IDuelStage _stage;
         private readonly DuelEngine _engine;
         private bool _blowBegan, _guarding, _over;
+
+        // The caster, as last shown.
+        private readonly int[]   _choice  = { -1, -1 };
+        private readonly float[] _gathers = new float[2], _gatherSince = new float[2];
+        private readonly bool[]  _gathering = new bool[2];
+        private int _marks;
 
         public StageDuel(IDuelStage stage, DuelEngine engine)
         {
@@ -55,23 +63,169 @@ namespace Fenrir.Stage
                 {
                     Strike strike = enemy.CurrentStrike;
                     float due = enemy.SecondsToImpact * (strike.Feint ? FakeStretch : 1f);
-                    _stage.BlowStarted(BlowOf(strike.Side, strike.Unblockable), due, !strike.Unblockable);
+                    if (strike.Projectile) _stage.EnemyThrows(due);
+                    else _stage.BlowStarted(BlowOf(strike.Side, strike.Unblockable), due, !strike.Unblockable);
                 }
             }
 
-            _stage.EnemyRange(_engine.Front != null && _engine.Front.State == EnemyState.Idle ? StalkMetres : 0f);
+            _stage.EnemyRange(StandsOff ? StalkMetres : 0f);
+            ShowCaster();
 
             bool guarding = _engine.IsBlocking;
             if (guarding != _guarding) _stage.PlayerGuards(guarding);
             _guarding = guarding;
         }
 
-        public void Handle(DuelEvent e)
+        // The body takes longer over the ground than the rules do, so it is told where to be, not where it is.
+        private bool StandsOff
         {
-            // The hit that killed is reported after the death it caused.
-            if (_over) return;
+            get
+            {
+                DuelEnemy enemy = _engine.Front;
+                if (enemy == null) return false;
+                return _engine.IsCaster ? enemy.Movement == EnemyMovement.Stalking || enemy.Movement == EnemyMovement.DrawingOff
+                                        : enemy.State == EnemyState.Idle;
+            }
+        }
+
+        /// <summary>What a caster's hands and the enemy's body show at every moment.</summary>
+        private void ShowCaster()
+        {
+            if (!_engine.IsCaster) return;
+            Caster hands = _engine.Hands;
+            for (int i = 0; i < _choice.Length; i++)
+            {
+                var hand = (CastingHand)i;
+                if (_choice[i] != hands.ChoiceOf(hand))
+                {
+                    _choice[i] = hands.ChoiceOf(hand);
+                    _stage.HandHolds((Hand)i, _engine.SpellAt(_choice[i])?.Id ?? "");
+                }
+                float charge = 0f;
+                if (hands.GatheringGreat)
+                {
+                    CastingHand holder = hands.InHand(hand).Hand;     // a weapon is drawn back by its own hand alone
+                    if (holder == CastingHand.Both || holder == hand) charge = System.Math.Max(hands.GreatProgress, LeastCharge);
+                }
+                else if (_gathering[i]) charge = System.Math.Max(LeastCharge, System.Math.Min(1f, (_engine.Time - _gatherSince[i]) / _gathers[i]));
+                _stage.HandGathers((Hand)i, charge);
+            }
+
+            Temper temper = _engine.Temper;
+            float hot = temper == null || temper.Definition.Top <= 0 ? 0f : (float)temper.Stage / temper.Definition.Top;
+            _stage.CasterIs(_engine.Energy / GameConfig.EnergyMax, hot, _engine.WeaponLeft);
+            if (_marks == _engine.Marks) return;
+            _marks = _engine.Marks;
+            _stage.EnemyMarked(_marks);
+        }
+        private const float LeastCharge = 0.02f;     // enough to be seen as begun
+
+        /// <summary>The casts, and what the enemy makes of them. False for an event that is not about casting.</summary>
+        private bool HandleCast(DuelEvent e)
+        {
+            Hand hand = e.Side == StrikeSide.Left ? Hand.Left : e.Side == StrikeSide.Right ? Hand.Right : Hand.Both;
             switch (e.Type)
             {
+                case DuelEventType.CastGathering:
+                    _gathering[(int)hand & 1]   = true;
+                    _gatherSince[(int)hand & 1] = _engine.Time;
+                    _gathers[(int)hand & 1]     = System.Math.Max(e.Amount, 0.01f);
+                    return true;
+
+                case DuelEventType.CastReleased:
+                {
+                    StopGathering(hand);
+                    Cast cast  = _engine.Hands.InHand(hand == Hand.Left ? CastingHand.Left : CastingHand.Right)
+                              ?? _engine.Hands.InHand(CastingHand.Left);
+                    var shape  = (CastShape)e.Detail;
+                    if (shape == CastShape.Great) _greatIsACut = cast != null && cast.Cut;
+                    _way = e.Count == (int)CastWay.None ? Slash.Down : SlashOf(e.Count);     // a cut without a way falls
+                    string spell = shape == CastShape.Burst && cast != null ? _engine.SpellAt(cast.Slot)?.Id : null;
+                    _stage.CastThrown(hand, LookOf(shape), _way, e.Amount, spell);
+                    return true;
+                }
+
+                case DuelEventType.CastLanded:
+                    Landed(LookOf((CastShape)e.Detail), e.Flag);
+                    return true;
+
+                case DuelEventType.SpellLanded:
+                    if (e.Amount > 0f) Landed(_engine.SpellAt(e.Detail)?.Delivery == CastDelivery.Pour ? CastLook.Pour : CastLook.Spell, e.Flag);
+                    return true;
+
+                case DuelEventType.CastEnded:
+                    StopGathering(hand);
+                    if ((CastEnd)e.Count != CastEnd.Cancelled) _stage.CastFailed(hand);
+                    return true;
+
+                case DuelEventType.StreamStarted:  _stage.Pours(hand, true); return true;
+                case DuelEventType.ChannelStarted: _stage.Draws(true); return true;
+                case DuelEventType.WeaponConjured: _stage.Conjures(hand, true); return true;
+
+                // In these the rules name the shape of the cast, not a stroke of the sword.
+                case DuelEventType.AttackSlipped: _stage.EnemySlips(); return true;
+                case DuelEventType.AttackParried: _stage.PlayerThrown(); return true;
+                default: return false;
+            }
+        }
+        private bool  _greatIsACut;      // the great cast on its way is the cut that spends the weapon
+        private Slash _way;
+
+        /// <summary>What ends is shown even when the fight is over, or the hands would keep it for good.</summary>
+        private bool HandleEnd(DuelEvent e)
+        {
+            Hand hand = e.Side == StrikeSide.Left ? Hand.Left : e.Side == StrikeSide.Right ? Hand.Right : Hand.Both;
+            switch (e.Type)
+            {
+                case DuelEventType.StreamEnded:  _stage.Pours(hand, false); return true;
+                case DuelEventType.ChannelEnded: _stage.Draws(false); return true;
+                case DuelEventType.WeaponDropped:
+                    if (e.Flag) _stage.Shatters(hand);
+                    else        _stage.Conjures(hand, false);
+                    return true;
+                default: return false;
+            }
+        }
+
+        private void Landed(CastLook look, bool open)
+            => _stage.CastLanded(look, look == CastLook.Lash || look == CastLook.Cut ? _way : Slash.Up, open, staggers: !Striking);
+
+        private void StopGathering(Hand hand)
+        {
+            if (hand != Hand.Right) _gathering[0] = false;
+            if (hand != Hand.Left)  _gathering[1] = false;
+        }
+
+        private CastLook LookOf(CastShape shape) => shape switch
+        {
+            CastShape.Great  => _greatIsACut ? CastLook.Shatter : CastLook.Great,
+            CastShape.Burst  => CastLook.Spell,
+            CastShape.Sweep  => CastLook.Lash,
+            CastShape.Weapon => CastLook.Cut,
+            _                => CastLook.Bolt,
+        };
+
+        public void Handle(DuelEvent e)
+        {
+            if (_engine.IsCaster && HandleEnd(e)) return;
+            // The hit that killed is reported after the death it caused.
+            if (_over) return;
+            if (_engine.IsCaster && HandleCast(e)) return;
+            switch (e.Type)
+            {
+                case DuelEventType.StringStarted:
+                    if (e.Detail == (int)StringUse.Rush) _stage.EnemyRushes();
+                    break;
+
+                case DuelEventType.EnemyChanged:
+                    _stage.EnemyChanges();
+                    break;
+
+                // It saw the same punish coming: gone before it counts.
+                case DuelEventType.PunishAnswered:
+                    _stage.EnemySlips();
+                    break;
+
                 case DuelEventType.TelegraphStarted:     _blowBegan = true; break;
                 case DuelEventType.StrikeDodged:         _stage.BlowEnded(BlowEnd.Missed); break;
                 case DuelEventType.StrikeBlocked:        _stage.BlowEnded(BlowEnd.Guarded); break;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
+using Fenrir.Casting;
 using Fenrir.Config;
 using Fenrir.Duel;
 using Fenrir.Stage;
@@ -21,6 +22,9 @@ namespace Fenrir.Tests.EditMode
             public int Begun, Landed, Pulled, Lost, Slips, Thrown, Breaks, Openings, Closings;
             public bool Died, Fell;
             public readonly HashSet<Blow> Kinds = new();
+            public int Casts, Arrived, Pourings, Marked, Rushes, Changes;
+            public bool Drew;
+            private readonly List<(CastLook look, float at)> _flying = new();
             private float _due = -1f;
 
             private void Met()
@@ -54,19 +58,47 @@ namespace Fenrir.Tests.EditMode
             public void SlashLanded(Slash slash, bool heavy) { }
             public void SlashMissed(Slash slash) { }
             public void Finisher(Slash slash) { }
+            public void CastThrown(Stage.Hand hand, CastLook look, Slash way, float untilItLands, string spell)
+            {
+                Casts++;
+                _flying.Add((look, Clock + untilItLands));
+            }
+            public void CastLanded(CastLook look, Slash way, bool open, bool staggers)
+            {
+                // A pour is one flame that goes on burning: it has no throw for each bite.
+                if (look == CastLook.Pour) return;
+                int which = _flying.FindIndex(f => f.look == look);
+                if (which < 0) { Lost++; return; }
+                Arrived++;
+                Worst = Math.Max(Worst, Math.Abs(Clock - _flying[which].at));
+                _flying.RemoveAt(which);
+            }
+            public void Pours(Stage.Hand hand, bool on) { if (on) Pourings++; }
+            public void Draws(bool on) => Drew |= on;
+            public void EnemyMarked(int marks) => Marked = Math.Max(Marked, marks);
+            public void EnemyRushes() => Rushes++;
+            public void EnemyChanges() => Changes++;
             public void EnemyDies() => Died = true;
             public void PlayerDies() => Fell = true;
         }
 
-        private static EnemyDefinition Swordsman([CallerFilePath] string here = "")
+        private static string Read(string name, [CallerFilePath] string here = "")
         {
             string assets = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here), "..", ".."));
-            return EnemyRoster.Parse(File.ReadAllText(Path.Combine(assets, "StreamingAssets", "Config", "EnemyDefinitions.json"))).Get("ash_revenant");
+            return File.ReadAllText(Path.Combine(assets, "StreamingAssets", "Config", name));
         }
 
-        private static (Watcher seen, DuelEngine engine) Fight(int seed, float frame, Action<DuelEngine, float> play)
+        private static EnemyDefinition Swordsman() => EnemyRoster.Parse(Read("EnemyDefinitions.json")).Get("ash_revenant");
+
+        private static (Watcher seen, DuelEngine engine) Fight(int seed, float frame, Action<DuelEngine, float> play, bool casts = false)
         {
             var setup = new DuelSetup { PlayerLevel = 4, PlayerHp = PlayerBuild.MaxHp(4), PlayerMaxHp = PlayerBuild.MaxHp(4), ScaleToBuild = true, Seed = seed };
+            if (casts)
+            {
+                setup.PlayerElement = Element.Fire;
+                setup.Kit = CastingBook.Parse(Read("Casting.json")).KitFor(Element.Fire);
+                setup.Spells.AddRange(SpellBook.Parse(Read("Spells.json")).ForElement(Element.Fire));
+            }
             EnemyDefinition enemy = Swordsman();
             setup.AddEnemy(enemy, enemy.Level, DifficultyScale.DefaultRank(enemy, 1));
             var engine = new DuelEngine(setup, _ => { });
@@ -108,6 +140,28 @@ namespace Fenrir.Tests.EditMode
             Assert.LessOrEqual(seen.Worst, frame + 0.001f);
             Assert.GreaterOrEqual(seen.Kinds.Count, 5);
             Assert.Greater(seen.Pulled, 0, "its fakes should be seen as fakes");
+        }
+
+        [TestCase(1, 1f / 60f)]
+        [TestCase(2, 1f / 30f)]
+        [TestCase(3, 1f / 120f)]
+        public void EveryCast_ArrivesOnScreenWhenItWasSaidTo(int seed, float frame)
+        {
+            StagePlayerBench player = null;
+            (Watcher seen, _) = Fight(seed, frame, (rules, _) =>
+            {
+                player ??= new StagePlayerBench(rules, PlayStyle.Good, seed);
+                player.Look(frame);
+                player.Give(frame);
+            }, casts: true);
+            player?.Dispose();
+            Assert.Greater(seen.Arrived, 5);
+            Assert.AreEqual(0, seen.Lost, "something landed that was never seen to set off");
+            Assert.LessOrEqual(seen.Worst, Math.Max(frame, 1f / 60f) + 0.001f);     // finer than anybody sees
+            Assert.Greater(seen.Pourings, 0);
+            Assert.Greater(seen.Marked, 0);
+            Assert.IsTrue(seen.Drew);
+            Assert.LessOrEqual(seen.Changes, 1);
         }
 
         [Test]

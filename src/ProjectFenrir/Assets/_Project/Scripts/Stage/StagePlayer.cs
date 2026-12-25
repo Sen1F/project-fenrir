@@ -18,6 +18,8 @@ using UnityEngine.UI;
 
 namespace Fenrir.Stage
 {
+    using CastingHand = Fenrir.Casting.Hand;
+
     /// <summary>
     /// For development builds: started with "-stagePlayer folder" the finished app plays itself, from
     /// the title into the ravine and through the duel, by keyboard and mouse events alone. It reads the
@@ -119,6 +121,7 @@ namespace Fenrir.Stage
             Directory.CreateDirectory(save);
             SaveManager.FolderOverride = save;
             DevicePrefs.Prefix = KeyPrefix;
+            StageFight.Seed = request.Seed;
             Forget();
             if (request.Style.Taught) _ = new StageDuelFlowRecord { Tries = 0, LessonGiven = true };
 
@@ -208,15 +211,6 @@ namespace Fenrir.Stage
                         yield return Wait(look);
                         Shoot("title");
                         yield return Click(into, () => Phase != StageDuelPhase.Away);
-                        break;
-
-                    case StageDuelPhase.Choosing:
-                        if (!Flow.AnswersOpen) break;
-                        _report.Brief.ElementAsked();
-                        yield return Wait(LookSeconds);
-                        Shoot("asked_for_an_element");
-                        int which = Array.IndexOf(StageDuelFlow.Elements, Element.Fire);
-                        yield return Tap("Digit" + (which + 1), "Fire", () => Phase != StageDuelPhase.Choosing);
                         break;
 
                     case StageDuelPhase.Walking:

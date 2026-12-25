@@ -6,6 +6,8 @@ using Fenrir.Duel;
 
 namespace Fenrir.Stage
 {
+    using CastingHand = Fenrir.Casting.Hand;
+
     /// <summary>
     /// One fight by the scripted player: looks at the rules, lets the mind decide, moves the fingers,
     /// and writes down what came of it. Never tells the rules anything; whoever reads the fingers does,
@@ -55,7 +57,7 @@ namespace Fenrir.Stage
         }
 
         // The rules do nothing while their clock stands still.
-        private bool Free(PlayMove move, Hand hand, bool anyHand) => _ticking && StagePlayerMoves.Free(_engine, move, hand, anyHand);
+        private bool Free(PlayMove move, CastingHand hand, bool anyHand) => _ticking && StagePlayerMoves.Free(_engine, move, hand, anyHand);
 
         private void Hear(DuelEvent e)
         {
@@ -115,14 +117,14 @@ namespace Fenrir.Stage
             {
                 Now = now, Held = StoodFor > (_engine.Time > 0f ? HeldSeconds : StartSeconds), Blow = _blow, Break = _break,
                 CanStep = _engine.CanDodge, Energy = _engine.Energy / GameConfig.EnergyMax, ToContact = float.PositiveInfinity,
-                LeftFree  = hands != null ? hands.IsFree(Hand.Left)  : _engine.CanAct,
-                RightFree = hands != null ? hands.IsFree(Hand.Right) : _engine.CanAct,
+                LeftFree  = hands != null ? hands.IsFree(CastingHand.Left)  : _engine.CanAct,
+                RightFree = hands != null ? hands.IsFree(CastingHand.Right) : _engine.CanAct,
                 Armed = _engine.IsArmed, Pouring = _engine.IsStreaming, Drawing = _engine.IsChannelling,
             };
             if (hands != null)
             {
-                see.InLeft     = hands.ChoiceOf(Hand.Left);
-                see.SameSpells = see.InLeft == hands.ChoiceOf(Hand.Right);
+                see.InLeft     = hands.ChoiceOf(CastingHand.Left);
+                see.SameSpells = see.InLeft == hands.ChoiceOf(CastingHand.Right);
             }
 
             DuelEnemy enemy = _engine.Front;
@@ -190,16 +192,16 @@ namespace Fenrir.Stage
             engine.SetBlock(fingers.Down.Contains("Space"));
             if (engine.IsCaster)
             {
-                if (Pressed("Q")) engine.ChooseNext(Hand.Left);
-                if (Pressed("E")) engine.ChooseNext(Hand.Right);
+                if (Pressed("Q")) engine.ChooseNext(CastingHand.Left);
+                if (Pressed("E")) engine.ChooseNext(CastingHand.Right);
                 if (Pressed("F")) engine.Conjure();
                 if (Pressed("R")) engine.Channel(true);
                 if (!fingers.Down.Contains("R") && _was.Contains("R")) engine.Channel(false);
             }
-            Track(engine, Hand.Left, Lefts);
-            Track(engine, Hand.Right, Rights);
+            Track(engine, CastingHand.Left, Lefts);
+            Track(engine, CastingHand.Right, Rights);
             foreach ((string key, CastWay way) in Arrows)
-                if (Pressed(key)) Flick(engine, engine.IsCaster && !engine.Hands.IsFree(Hand.Right) && engine.Hands.IsFree(Hand.Left) ? Hand.Left : Hand.Right, way);
+                if (Pressed(key)) Flick(engine, engine.IsCaster && !engine.Hands.IsFree(CastingHand.Right) && engine.Hands.IsFree(CastingHand.Left) ? CastingHand.Left : CastingHand.Right, way);
 
             _was.Clear();
             _was.UnionWith(fingers.Down);
@@ -218,7 +220,7 @@ namespace Fenrir.Stage
 
         private bool Pressed(string key) => Duelist.Fingers.Down.Contains(key) && !_was.Contains(key);
 
-        private void Track(DuelEngine engine, Hand hand, string[] touches)
+        private void Track(DuelEngine engine, CastingHand hand, string[] touches)
         {
             int i = (int)hand;
             StagePlayerFingers fingers = Duelist.Fingers;
@@ -248,7 +250,7 @@ namespace Fenrir.Stage
         }
 
         // Without a kit the rules still know only the sword's intents.
-        private static void Flick(DuelEngine engine, Hand hand, CastWay way)
+        private static void Flick(DuelEngine engine, CastingHand hand, CastWay way)
         {
             if (engine.IsCaster) engine.HandFlick(hand, way);
             else engine.Slash((SlashDirection)(int)way);

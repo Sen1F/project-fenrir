@@ -8,6 +8,8 @@ using Fenrir.Duel;
 
 namespace Fenrir.Stage
 {
+    using CastingHand = Fenrir.Casting.Hand;
+
     /// <summary>What ended a drawing of energy.</summary>
     public enum PlayDrawEnd
     {
@@ -72,7 +74,7 @@ namespace Fenrir.Stage
             {
                 case DuelEventType.CastReleased:
                     if (e.Detail == (int)CastShape.Weapon) Cuts[hand]++;
-                    else if (e.Detail == (int)CastShape.Great) { if (hand == (int)Hand.Both) Paid[hand]++; else Cuts[hand]++; }
+                    else if (e.Detail == (int)CastShape.Great) { if (hand == (int)CastingHand.Both) Paid[hand]++; else Cuts[hand]++; }
                     else if (e.Detail != (int)CastShape.Burst) Light[hand]++;
                     break;
                 case DuelEventType.SpellCast:      Paid[hand]++; break;

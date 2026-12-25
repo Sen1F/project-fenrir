@@ -1,3 +1,4 @@
+using Fenrir.Run;
 using UnityEngine;
 
 namespace Fenrir.Stage
@@ -10,6 +11,7 @@ namespace Fenrir.Stage
     {
         // ── Hit-stop, in seconds ──────────────────────────────────────────────
         private const float StopGuarded = 0.045f, StopHit = 0.075f, StopParry = 0.10f, StopCut = 0.040f, StopHeavyCut = 0.085f, StopPerfect = 0.08f, StopThrown = 0.07f, StopSpell = 0.07f;
+        private const float StopCast = 0.030f, StopPour = 0.020f, StopGreat = 0.11f;
         private const float StopWorn = 0.035f, StopBroken = 0.13f, StopFinisher = 0.15f, StopKill = 0.26f;
         private const float CreepInStop = 0.05f;      // the picture never freezes outright
 
@@ -24,20 +26,31 @@ namespace Fenrir.Stage
         private const float SlowSeconds = 1.3f, SlowRate = 0.28f;
         private const float SettleBeforeFight = 0.35f;
         private const float DrivenByBreak = 0.4f, DrivenByGreat = 1f, DrivenByHit = 0.25f;
+        // How a cast meets the enemy: how hard it is felt, 0..1, by what was thrown.
+        private const float LightWeight = 0.45f, PourWeight = 0.6f, CutWeight = 0.75f, GreatWeight = 1f;
+        private const float ChangedBurns = 1.9f;      // how much higher its ember burns once it has changed
+        private const float ChestDepth = 0.24f;       // metres from the middle of its chest to the front of its armour
+        private const float DemoFlight = 0.05f;       // of a stroke that lands the moment it is asked for
+        private const float CastSeen = 0.7f;          // seconds for which a cast still explains what lands
+        private const float ShardFlight = 0.36f, ShardSize = 1.3f;     // what it throws: seconds in the air
         private const float DeathEmbersEvery = 0.22f, DeathEmbersFor = 2.8f, DeathEmbersFrom = 0.9f;
 
         private const float EnemyTrailStrength = 1.35f;
         private const float EnemyTrailNear     = 1.5f;    // metres: nearer than this it would curtain the view
         private static readonly Color SteelSpark  = new Color(1.00f, 0.72f, 0.36f);
         private static readonly Color EmberSpark  = new Color(1.00f, 0.36f, 0.08f);
+        private static readonly Color WardSpark   = new Color(1.00f, 0.55f, 0.18f);
         private static readonly Color BlowTrail   = new Color(1.00f, 0.40f, 0.12f);
 
         private DuelActor _enemy;
-        private PlayerHands _hands;
+        private CasterHands _hands;
         private StageCamera _eyes;
         private ContactSparks _sparks;
         private BladeTrail _enemyTrail;
-        private Transform _trailBase, _trailTip;
+        private EnemyMarks _marks;
+        private FireBolt _shard;
+        private Mesh _flame, _disc;
+        private float _sinceCast = float.MaxValue, _shardIn = -1f;
 
         private PlaceStage _place;
         private Color _accent;
@@ -47,7 +60,7 @@ namespace Fenrir.Stage
         private bool _guarding, _open, _playerFell;
 
         public DuelActor Enemy => _enemy;
-        public PlayerHands Hands => _hands;
+        public CasterHands Hands => _hands;
         /// <summary>The name its rules, model and timings go by.</summary>
         public string Creature { get; private set; }
 
@@ -64,32 +77,53 @@ namespace Fenrir.Stage
             duel._accent = accent;
             duel.Creature = point.Enemy;
             duel._enemy  = DuelActor.Create(root.transform, point.Enemy, place.Materials, at);
-            duel._hands  = PlayerHands.Create(eyes, place.Materials, accent);
+            duel.TakeHands();
             duel._sparks = ContactSparks.Create(root.transform, place.Materials, place.Quality, at.y);
             Material trail = place.Materials.Glow(StageMaterials.GlowShape.Trail, BlowTrail, EnemyTrailStrength);
             trail.SetFloat(StageMaterials.Id.Near, EnemyTrailNear);
             duel._enemyTrail = BladeTrail.Create(root.transform, duel._enemy.Body.BladeBase, duel._enemy.Body.BladeTip, trail);
+            var sheet = new MeshMaker();
+            sheet.Grid(2, 2, (c, r) => new Vector3(c - 0.5f, r, 0f), (c, r) => new Vector2(c, r));
+            duel._flame = place.Materials.Own(sheet.Build("Flame"));
+            var disc = new MeshMaker();
+            disc.Grid(2, 2, (c, r) => new Vector3(c - 0.5f, r - 0.5f, 0f), (c, r) => new Vector2(c, r));
+            duel._disc  = place.Materials.Own(disc.Build("Disc"));
+            duel._shard = FireBolt.Create(root.transform, place.Materials, duel._disc, EmberSpark);
+            duel._marks = EnemyMarks.Create(root.transform, place.Materials, duel._flame, duel._disc, accent);
             duel._enemy.Wait(duel._enemy.Furthest, onGuard: false);
             return duel;
         }
 
+        private void TakeHands()
+        {
+            _hands = CasterHands.Create(transform, _eyes, _place.Materials, _place.Quality, StageDuelFlow.Locked, _enemy.transform.position.y);
+            _hands.Face(_enemy.Body.Chest);
+        }
+
         /// <summary>
         /// Puts right everything a fight left behind, for another. The enemy is on its feet at the
-        /// distance it fights from, and the player holds this colour.
+        /// distance it fights from.
         /// </summary>
         public void Restore(Color accent, bool waiting = false)
         {
-            if (_playerFell || accent != _accent)
+            if (_playerFell)
             {
                 Destroy(_hands.gameObject);
-                _hands = PlayerHands.Create(_eyes, _place.Materials, accent);
+                TakeHands();
             }
             _accent   = accent;
             _guarding = _open = _playerFell = false;
             _stop     = _slowLeft = 0f;
+            _shardIn  = -1f;
+            _shard.Forget();
+            _marks.Show(0);
+            _hands.Stream(Hand.Both, false, Vector3.zero);
+            _hands.Gather(Hand.Both, 0f);
+            _hands.Channel(false, 0f);
+            _pours[0] = _pours[1] = _draws = false;
             _deadFor  = -1f;
             StandUpright();
-            _hands.Guard(false);
+            _hands.Ward(Hand.Both, false);
             _enemy.Wait(waiting ? _enemy.Furthest : Mathf.Min(StageDuel.StalkMetres, _enemy.Furthest), onGuard: !waiting);
         }
 
@@ -129,10 +163,21 @@ namespace Fenrir.Stage
 
             _enemy.Advance(played, transform.InverseTransformPoint(_eyes.Head.position));
             _eyes.Advance(played, seconds);
-            _hands.Advance(played, seconds, _eyes);
+            for (int i = 0; i < _pours.Length; i++) if (_pours[i]) _hands.Stream((Hand)i, true, Target);   // the enemy moves under it
+            _hands.Advance(played);
             _enemyTrail.Advance(played, _enemy.Swinging);
             _sparks.Advance(played, _eyes.Head);
+            _marks.Advance(played, _enemy.Body.Chest, _eyes.Head);
+            AdvanceShard(played);
+            _sinceCast += played;
             return played;
+        }
+
+        private void AdvanceShard(float seconds)
+        {
+            if (_shardIn >= 0f && (_shardIn -= seconds) < 0f)
+                _shard.Throw(_enemy.OffHand.position, _eyes.Head.position + Vector3.down * 0.2f, Vector3.up * 0.3f, ShardSize, ShardFlight);
+            _shard.Advance(seconds, _eyes.Head);
         }
 
         private void Hold(float seconds) => _stop = Mathf.Max(_stop, seconds);
@@ -166,18 +211,18 @@ namespace Fenrir.Stage
                     break;
 
                 case BlowEnd.Guarded:
-                    _hands.TakeOnGuard(1f);
+                    _hands.WardStruck(1f, perfect: false);
                     _eyes.Knock(new Vector3(-way.y * 2.4f + 1f, way.x * 2.6f, -way.x * 2f), new Vector3(way.x * 0.03f, way.y * 0.03f, -0.10f));
                     _eyes.Shake(0.45f);
-                    _sparks.Fly(_hands.BladeMiddle.position, _eyes.Head.rotation * new Vector3(way.x * 0.7f, 0.6f, -0.2f), SteelSpark, 0.9f);
+                    _sparks.Fly(_hands.GuardAt, _eyes.Head.rotation * new Vector3(way.x * 0.7f, 0.6f, -0.2f), WardSpark, 0.9f);
                     Hold(StopGuarded);
                     break;
 
                 case BlowEnd.GuardedPerfectly:
-                    _hands.TakeOnGuard(0.35f);
+                    _hands.WardStruck(0.35f, perfect: true);
                     _eyes.Knock(new Vector3(0.8f, way.x * 1.2f, -way.x), new Vector3(0f, 0f, 0.05f));
                     _eyes.Shake(0.35f);
-                    _sparks.Fly(_hands.BladeMiddle.position, _eyes.Head.rotation * new Vector3(-way.x * 0.6f, 0.8f, 0.4f), SteelSpark, 1.5f, 1.2f);
+                    _sparks.Fly(_hands.GuardAt, _eyes.Head.rotation * new Vector3(-way.x * 0.6f, 0.8f, 0.4f), WardSpark, 1.5f, 1.2f);
                     Hold(StopPerfect);
                     break;
 
@@ -187,17 +232,36 @@ namespace Fenrir.Stage
             }
         }
 
+        public void EnemyRushes() => _enemy.Rush();
+
+        public void EnemyChanges()
+        {
+            _enemy.Kindle(ChangedBurns);
+            _sparks.Fly(_enemy.Body.Chest.position, Vector3.up, EmberSpark, 2f, 1.6f);
+            _eyes.Shake(0.7f);
+            Hold(StopThrown);
+        }
+
+        public void EnemyThrows(float untilContact)
+        {
+            _blow = Blow.Thrust;
+            float leaves = Mathf.Max(0f, untilContact - ShardFlight);
+            if (_enemy.Throw(leaves)) _shardIn = leaves;
+            else _enemy.Strike(Blow.Thrust, untilContact, canBeGuarded: true);
+        }
+
         public void BlowPulled() => _enemy.Pull();
 
         public void KnockedAside(Blow blow)
         {
             Vector3 way = WayOf(blow);
-            _hands.Parry(blow);
-            _enemy.React(ActorClips.Aside(blow), ActorClips.Guard);
+            // A blow from the left is met by the left hand; one from above or below takes both.
+            _hands.Deflect(blow == Blow.Left ? Hand.Left : blow == Blow.Right || blow == Blow.Thrust ? Hand.Right : Hand.Both, blow);
+            _enemy.Aside(blow);
             _eyes.Knock(new Vector3(way.y * 2f + 0.6f, -way.x * 3.4f, way.x * 4f), new Vector3(-way.x * 0.05f, 0f, 0.11f));
             _eyes.Shake(0.55f);
             Vector3 clash = _eyes.Head.TransformPoint(new Vector3(-way.x * 0.30f, -way.y * 0.16f + 0.06f, 1.15f));
-            _sparks.Fly(clash, _eyes.Head.rotation * new Vector3(-way.x * 0.9f, 0.55f, 0.35f), SteelSpark, 1.7f, 1.4f);
+            _sparks.Fly(clash, _eyes.Head.rotation * new Vector3(-way.x * 0.9f, 0.55f, 0.35f), WardSpark, 1.7f, 1.4f);
             _sparks.Fly(clash, _eyes.Head.rotation * new Vector3(-way.x * 0.2f, 1.0f, -0.2f), SteelSpark, 0.8f, 0f);
             Hold(StopParry);
         }
@@ -226,7 +290,7 @@ namespace Fenrir.Stage
         {
             if (whose == Fighter.Player)
             {
-                _hands.TakeOnGuard(1.3f - left * 0.5f);
+                _hands.WardStruck(1f, perfect: false);
                 return;
             }
             _enemy.React(ActorClips.GuardHit, ActorClips.Guard);
@@ -241,10 +305,10 @@ namespace Fenrir.Stage
             if (whose == Fighter.Player)
             {
                 _guarding = false;
-                _hands.Guard(false);
+                _hands.Ward(Hand.Both, false);
                 _hands.Throw(1f);
                 _eyes.Knock(new Vector3(-6f, 0f, 3f), new Vector3(0f, -0.05f, -0.25f));
-                _sparks.Fly(_hands.BladeMiddle.position, _eyes.Head.up, SteelSpark, 1.6f, 1.3f);
+                _sparks.Fly(_hands.GuardAt, _eyes.Head.up, WardSpark, 1.6f, 1.3f);
             }
             else
             {
@@ -283,14 +347,13 @@ namespace Fenrir.Stage
                 _          => (BackStep, BackLean),
             };
             _eyes.Lean(offset, lean);
-            _hands.Tuck(seconds);
             _stepLeft = seconds;
         }
 
         public void PlayerGuards(bool up)
         {
             _guarding = up;
-            _hands.Guard(up);
+            _hands.Ward(Hand.Both, up);
             if (_stepLeft <= 0f) StandUpright();
         }
 
@@ -308,7 +371,7 @@ namespace Fenrir.Stage
         public void SlashLanded(Slash slash, bool heavy)
         {
             Vector3 way = WayOf(slash);
-            _hands.Cut(slash, heavy);
+            Stroke(slash, heavy);
             _enemy.React(ActorClips.For(slash), _open ? ActorClips.Open : ActorClips.Guard, heavy ? 1f : 0.7f);
             float weight = heavy ? 1.7f : 1f;
             _eyes.Knock(new Vector3(-way.y * 1.6f, way.x * 1.9f, -way.x * 1.7f) * weight, new Vector3(way.x * 0.03f, way.y * 0.02f, 0.07f) * weight);
@@ -320,7 +383,7 @@ namespace Fenrir.Stage
         public void SlashMissed(Slash slash)
         {
             Vector3 way = WayOf(slash);
-            _hands.Cut(slash, false);
+            Stroke(slash, false);
             _eyes.Knock(new Vector3(-way.y * 0.9f, way.x * 1.1f, -way.x * 0.9f), Vector3.zero);
         }
 
@@ -332,12 +395,93 @@ namespace Fenrir.Stage
             _sparks.Fly(at, new Vector3(way.x * 0.3f, 0.5f, -0.9f), EmberSpark, power * 0.55f, 0f);
         }
 
+        // ── Casting ───────────────────────────────────────────────────────────
+
+        private Vector3 Target => _enemy.Body.Chest.position + Vector3.ProjectOnPlane(_eyes.Head.position - _enemy.Body.Chest.position, Vector3.up).normalized * ChestDepth;
+
+        // For an exchange written before the hands could cast: a stroke is thrown and lands at once.
+        private void Stroke(Slash slash, bool heavy)
+        {
+            if (heavy) _hands.Great(Hand.Both, Target, DemoFlight);
+            else       _hands.Shape(slash == Slash.Left ? Hand.Right : Hand.Left, slash, Target, DemoFlight);
+        }
+
+        public void HandHolds(Hand hand, string spell) => _hands.Hold(hand, spell);
+        public void HandGathers(Hand hand, float charge) => _hands.Gather(hand, charge);
+        public void CastFailed(Hand hand) => _hands.Fizzle(hand);
+        public void Conjures(Hand hand, bool held) => _hands.Conjure(hand, held);
+        public void Shatters(Hand hand) => _hands.Shatter(hand, Target);
+        public void EnemyMarked(int marks) => _marks.Show(marks);
+        public void Draws(bool on)
+        {
+            _draws = on;
+            _hands.Channel(on, _energy);
+        }
+
+        public void CasterIs(float energy, float temper, float weapon)
+        {
+            _energy = energy;
+            if (_draws) _hands.Channel(true, energy);
+        }
+        private float _energy = 1f;
+        private bool _draws;
+        private readonly bool[] _pours = new bool[2];
+
+        public void Pours(Hand hand, bool on)
+        {
+            _sinceCast = 0f;
+            if (hand != Hand.Right) _pours[0] = on;
+            if (hand != Hand.Left)  _pours[1] = on;
+            _hands.Stream(hand, on, Target);
+        }
+
+        public void CastThrown(Hand hand, CastLook look, Slash way, float untilItLands, string spell)
+        {
+            _sinceCast = 0f;
+            switch (look)
+            {
+                case CastLook.Bolt:  _hands.Bolt(hand, Target, untilItLands); break;
+                case CastLook.Lash:  _hands.Shape(hand, way, Target, untilItLands); break;
+                case CastLook.Spell: _hands.Spell(hand, spell ?? "", Target, untilItLands); break;
+                case CastLook.Great: _hands.Great(hand, Target, untilItLands); break;
+                default:             _hands.Cut(hand, way, look == CastLook.Shatter); break;
+            }
+        }
+
+        public void CastLanded(CastLook look, Slash way, bool open, bool staggers)
+        {
+            _sinceCast = 0f;
+            Vector3 along = look == CastLook.Lash || look == CastLook.Cut ? WayOf(way) : new Vector3(0f, 0.25f, 0f);
+            bool great = look == CastLook.Great || look == CastLook.Shatter || look == CastLook.Spell;
+            float weight = great ? GreatWeight : look == CastLook.Cut ? CutWeight : look == CastLook.Pour ? PourWeight : LightWeight;
+
+            if (!open)
+            {
+                // On its guard: it holds, and gives a little.
+                if (staggers) _enemy.React(ActorClips.GuardHit, ActorClips.Guard);
+                else          _enemy.Flinch(weight * 0.5f);
+                Vector3 at = Vector3.Lerp(_enemy.Body.BladeBase.position, _enemy.Body.Chest.position, 0.6f);
+                _sparks.Fly(at, new Vector3(along.x * 0.8f, 0.6f, -0.7f), EmberSpark, 0.5f + weight * 0.7f, 0.7f);
+                _eyes.Shake(0.15f * weight);
+                Hold(great ? StopSpell : StopCast);
+                return;
+            }
+
+            if (staggers) _enemy.React(ActorClips.For(look == CastLook.Pour || look == CastLook.Bolt ? (_reels++ & 1) == 0 ? Slash.Left : Slash.Right : way), ActorClips.Open, weight);
+            else          _enemy.Flinch(weight);
+            _enemy.Drive(great ? DrivenByGreat * 0.7f : weight * DrivenByHit);
+            Bleed(along, look == CastLook.Pour ? 0.7f : 0.5f + weight * 1.3f);
+            _eyes.Shake(great ? 0.8f : 0.25f * weight);
+            Hold(great ? StopGreat : look == CastLook.Pour ? StopPour : StopCast);
+        }
+        private int _reels;
+
         // ── Endings ───────────────────────────────────────────────────────────
 
         public void Finisher(Slash slash)
         {
             Vector3 way = WayOf(slash);
-            _hands.Cut(slash, heavy: true);
+            if (_sinceCast > CastSeen) Stroke(slash, heavy: true);
             _enemy.React(ActorClips.FinisherHit, ActorClips.Open, 1f);
             _enemy.Drive(DrivenByGreat);
             _eyes.Lean(new Vector3(0f, -0.05f, 0.30f), new Vector3(2f, 0f, 0f));

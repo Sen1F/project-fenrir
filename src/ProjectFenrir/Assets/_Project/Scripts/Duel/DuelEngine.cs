@@ -70,6 +70,8 @@ namespace Fenrir.Duel
         private int  _unblockedHitsTaken;
 
         public event Action<DuelEvent> OnEvent;
+        /// <summary>Raised after every sub-step of Tick, for tools that measure a fight as it runs.</summary>
+        public event Action OnTick;
 
         public IReadOnlyList<DuelEnemy> Enemies => _enemies;
         public int         FrontIndex  { get; private set; }
@@ -283,6 +285,7 @@ namespace Fenrir.Duel
 
                 for (int i = 0; i < _enemies.Count && Outcome == DuelOutcome.Ongoing; i++)
                     TickEnemy(i, step);
+                OnTick?.Invoke();
             }
         }
 

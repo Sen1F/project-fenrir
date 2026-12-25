@@ -103,6 +103,12 @@ public static partial class Sim
             return 0;
         }
 
+        if (mode == "flow")
+        {
+            Flow(roster, spells, int.Parse(Arg(0, "200"), Inv), double.Parse(Arg(1, "0.2"), Inv));
+            return 0;
+        }
+
         if (mode == "formfights") return CheckForms(roster, spells, int.Parse(Arg(0, "1000"), Inv), Arg(1, ""));
 
         TraitWeightsConfig weights = ConfigLoader.ParseTraitWeights(File.ReadAllText(Path.Combine(config, "TraitWeights.json")));
@@ -203,6 +209,48 @@ public static partial class Sim
         foreach (int rating in new[] { 7, 8 })
             Console.WriteLine($"  {RunPath.BossId,-14} rating {rating}: "
                             + FightMany(boss, rating, Reference(miss), spells, Element.Fire, Math.Max(20, fights / 5), EnemyRank.Boss).Row);
+    }
+
+    // ── Dead time ─────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Share of each fight in which the player has neither a blow to answer nor an opening to use:
+    /// no enemy is winding up and the front enemy is not open. Reference player, each creature as a
+    /// lone enemy at ratings 4 and 7 (the boss at 7 and 8).
+    /// </summary>
+    private static void Flow(EnemyRoster roster, SpellBook spells, int fights, double miss)
+    {
+        Console.WriteLine($"Dead time: no blow to answer and no opening to use. Reference player, misses {miss:P0}, {fights} fights per cell.");
+        Console.WriteLine($"{"enemy",-14} {"rating",6} {"dead",6} {"blows",6} {"open",6} {"win",5} {"seconds",8}");
+        foreach (string id in new[] { RunPath.WolfId, RunPath.SpriteId, RunPath.StagId, RunPath.WispId, RunPath.RevenantId, RunPath.BossId })
+        {
+            EnemyDefinition enemy = roster.Get(id);
+            EnemyRank rank = enemy.IsBoss ? EnemyRank.Boss : EnemyRank.Standard;
+            foreach (int rating in enemy.IsBoss ? new[] { 7, 8 } : new[] { 4, 7 })
+            {
+                double dead = 0, blows = 0, open = 0, total = 0;
+                Tally tally = FightMany(enemy, rating, Reference(miss), spells, Element.Water, fights, rank, watch: engine =>
+                {
+                    float last = 0f;
+                    engine.OnEvent += _ => Sample();
+                    engine.OnTick  += Sample;
+                    void Sample()
+                    {
+                        float span = engine.Time - last;
+                        if (span <= 0f) return;
+                        last = engine.Time;
+                        total += span;
+                        bool blow = false;
+                        foreach (DuelEnemy e in engine.Enemies) blow |= e.State == EnemyState.Telegraph;
+                        if (blow) blows += span;
+                        else if (engine.Front != null && engine.Front.IsOpen) open += span;
+                        else dead += span;
+                    }
+                });
+                Console.WriteLine($"{id,-14} {rating,6} {100 * dead / total,5:F0}% {100 * blows / total,5:F0}% {100 * open / total,5:F0}% "
+                                + $"{100.0 * tally.Wins / tally.Fights,4:F0}% {tally.Seconds / tally.Fights,8:F0}");
+            }
+        }
     }
 
     // ── Whole runs ────────────────────────────────────────────────────────────

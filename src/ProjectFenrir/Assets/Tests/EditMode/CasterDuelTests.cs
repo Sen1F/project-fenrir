@@ -387,9 +387,15 @@ namespace Fenrir.Tests.EditMode
                     engine.Tick(Step);
                 }
                 Assert.IsTrue(engine.Front.IsOpen && engine.Front.Broken, "round " + round);
+                Assert.AreEqual(round == 2 ? 1 : 0, Count(DuelEventType.EnemyWary), "it shows that it is ready as its guard breaks");
                 Advance(engine, 0.4f);
                 engine.HandPress(Hand.Right);
                 Advance(engine, GameConfig.StreamAfterSeconds + 0.1f);
+                if (round == 2)
+                {
+                    Assert.AreEqual(0, Count(DuelEventType.PunishAnswered), "never on the same frame");
+                    Advance(engine, GameConfig.PunishAnswerBeatSeconds);
+                }
                 engine.HandRelease(Hand.Right);
                 if (round < 2)
                 {
@@ -399,6 +405,39 @@ namespace Fenrir.Tests.EditMode
             }
             Assert.AreEqual(1, Count(DuelEventType.PunishAnswered));
             Assert.IsFalse(engine.Front.IsOpen);
+        }
+
+        [Test]
+        public void AWaryEnemyGivesTheFullOpeningToAnotherPunish()
+        {
+            DuelEngine engine = Fight(Swordsman(tell: 1f));
+            for (int round = 0; round < 3; round++)
+            {
+                bool lashed = false;
+                for (int step = 0; step < 3600 && !(engine.Front.IsOpen && engine.Front.Broken); step++)
+                {
+                    DuelEnemy foe = engine.Front;
+                    if (foe.State != EnemyState.Telegraph) lashed = false;
+                    else if (!lashed && foe.SecondsToImpact > 0.6f) { engine.Sweep(CastWay.Right, Hand.Right); lashed = true; }
+                    else if (foe.SecondsToImpact <= 0.1f && engine.Hands.IsFree(Hand.Left)) engine.Sweep(CastWay.Left, Hand.Left);
+                    engine.Tick(Step);
+                }
+                Advance(engine, 0.4f);
+                if (round == 2)
+                {
+                    Assert.Greater(engine.Front.Wary, 0);
+                    Assert.IsTrue(engine.Channel(true));
+                    Advance(engine, 0.6f);
+                    Assert.IsTrue(engine.Front.IsOpen, "drawing was not what it expected");
+                    Assert.AreEqual(0, engine.Front.Wary);
+                    break;
+                }
+                engine.HandPress(Hand.Right);
+                Advance(engine, GameConfig.StreamAfterSeconds + 0.1f);
+                engine.HandRelease(Hand.Right);
+                while (engine.Front.IsOpen) engine.Tick(Step);
+            }
+            Assert.AreEqual(0, Count(DuelEventType.PunishAnswered));
         }
 
         [Test]

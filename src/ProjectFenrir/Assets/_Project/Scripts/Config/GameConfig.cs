@@ -119,6 +119,8 @@ namespace Fenrir.Config
         public const float ThrownChance           = 0.2f;
         /// <summary>A broken guard punished the same way this many times running is answered the next time.</summary>
         public const int   PunishesBeforeAnswer   = 2;
+        /// <summary>A wary enemy gets away this long after the punish it expected begins: a beat the player can see.</summary>
+        public const float PunishAnswerBeatSeconds = 0.25f;
         /// <summary>A pointer that moves this share of the screen's height while pressed has flicked.</summary>
         public const float FlickScreenFraction    = 0.035f;
         /// <summary>

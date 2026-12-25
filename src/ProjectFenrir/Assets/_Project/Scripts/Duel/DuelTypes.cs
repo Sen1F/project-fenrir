@@ -115,6 +115,7 @@ namespace Fenrir.Duel
         RangeChanged,       // Enemy, Detail = (int)EnemyMovement it begins, Amount = seconds the movement takes; DuelEnemy.Distance says how far it is at every moment
         SpellLanded,         // Enemy, Detail = slot: a spell's effects on its target apply at this instant
         EnemyChanged,        // Enemy: it has passed the health at which it changes, once in a fight
+        EnemyWary,           // Enemy, Detail = the punish it expects (as in PunishAnswered): sent as its guard breaks
         PunishAnswered,      // Enemy, Detail = 1 great cast, 2 drawing, 10 + slot a spell: the third equal punish of a broken guard; it got away
         TemperChanged,       // Detail = the stage now, Count = the stage before, Flag = the top stage ran out
         WeaponFading,        // Side = hand, Amount = share of its uses left, Count = uses left: the weapon is about to dissipate
@@ -233,6 +234,11 @@ namespace Fenrir.Duel
         internal StringUse Provoked;
         /// <summary>It has passed the health at which it changes (EnemyDefinition.ChangeAtHealth).</summary>
         public bool       Changed         { get; internal set; }
+        /// <summary>
+        /// With its guard broken, the punish it is ready for (1 great cast, 2 drawing, 10 + slot a
+        /// spell), or 0. Anything else gets the full opening.
+        /// </summary>
+        public int        Wary            { get; internal set; }
         internal AttackPattern LastProvoked;
         /// <summary>
         /// It has caught as many attacks on its guard as it will: the next one it knocks away. A

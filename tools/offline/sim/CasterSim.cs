@@ -115,7 +115,9 @@ public static partial class Sim
                 move = moves[rng.Next(moves.Count)];
             }
             else if (e.Type == DuelEventType.OpeningStarted) openAt = engine.Time;
-            else if (e.Type == DuelEventType.GuardBroken) drawFirst = style == CasterStyle.SpendsWell && ++broken % 3 == 0;
+            else if (e.Type == DuelEventType.GuardBroken) { broken++; drawFirst = false; }
+            // A player who reads that it is ready for the pour draws first instead; a missed read walks into the answer.
+            else if (e.Type == DuelEventType.EnemyWary) drawFirst = style == CasterStyle.SpendsWell && e.Detail >= 10 && rng.NextDouble() >= miss;
         };
 
         void StopHands()

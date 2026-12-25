@@ -61,6 +61,7 @@ In these, `Side` names the hand: Left, Right, Center for both. A cast is shown l
 | `TemperChanged` | Detail = stage now, Count = stage before, Flag = the top stage ran out |
 | `StringStarted` | Now also Flag = the other ending, Detail = `StringUse` (Ordinary, Rush, Thrown) |
 | `EnemyChanged` | It passed the health at which it changes |
+| `EnemyWary` | Sent as the guard breaks. Detail = the punish it is ready for, as in `PunishAnswered` |
 | `PunishAnswered` | Detail = 1 great cast, 2 drawing, 10 + slot a spell: the opening has just closed |
 
 The earlier events (`TelegraphStarted`, `StrikeParried`, `GuardWorn`, `GuardBroken`, `OpeningStarted`,
@@ -92,7 +93,9 @@ kills, `EnemyDied`, `KillingBlow` and the won outcome are raised from inside the
 - The enemy learns. Each of its strings may take another ending after the first blow. The first
   paid thing done with a broken guard is remembered (a spell, the great cast, drawing); done the
   same way twice, the third is answered: it gets away before the cast counts, and a draw is met at
-  once by its rush. At half health it changes once: two more strings and less stalking. From a
+  once by its rush. It is never a surprise: as the guard breaks, an enemy ready for a punish says
+  so (`EnemyWary`, and `DuelEnemy.Wary` holds what it expects), anything else gets the full opening,
+  and the answer comes a quarter of a second after the expected punish begins. At half health it changes once: two more strings and less stalking. From a
   distance it sometimes throws one blow instead of closing in.
 - The enemy stalks for three seconds at most, closes in with its string and draws off after it.
 

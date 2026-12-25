@@ -1011,6 +1011,7 @@ namespace Fenrir.Duel
 
             enemy.Broken = true;
             enemy.GuardCeiling = GameConfig.EnemyGuardMax;
+            WaryAtBreak(index);
             Raise(new DuelEvent(DuelEventType.GuardBroken, index));
             Stun(index, _form.GuardBreakSeconds);
         }
@@ -1391,7 +1392,7 @@ namespace Fenrir.Duel
             enemy.Combo      = 0;
             if (enemy.Broken)
             {
-                RememberPunish();
+                RememberPunish(enemy);
                 // It has its guard back in full when it stands again.
                 enemy.Broken = false;
                 enemy.Guard  = GameConfig.EnemyGuardMax;

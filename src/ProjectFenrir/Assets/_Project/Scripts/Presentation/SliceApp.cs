@@ -203,6 +203,12 @@ namespace Fenrir.Presentation
 
         // ── Title and meta screens ────────────────────────────────────────────
 
+        // A trial build for the Mac shows the ravine alone; the run through the forest is another game until the
+        // two are joined, and is still reached with this word.
+        private const string ForestWord = "-forest";
+        private static bool RavineOnly => Debug.isDebugBuild && !Application.isEditor && !Application.isMobilePlatform
+                                          && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), ForestWord) < 0;
+
         private void ShowTitle()
         {
             Art.Hold(System.Array.Empty<string>());
@@ -212,7 +218,7 @@ namespace Fenrir.Presentation
             Backdrop.SetDim(TitleDim, DimChangeSeconds);
 
             Element known = Character.HasAwakened ? PlayerElement : Element.None;
-            _title.Show(_run.HasActiveRun, Run.Number, _notice,
+            _title.Show(_run.HasActiveRun, RavineOnly, Run.Number, _notice,
                         onContinue: EnterStage,
                         onNewRun:   BeginNewRun,
                         onCodex:    () => _codex.Show(_save.Current.Codex, known, ShowTitle),

@@ -131,8 +131,9 @@ namespace Fenrir.Presentation
         }
 
         /// <param name="onStage">The way into the ravine.</param>
+        /// <param name="ravineOnly">Nothing but the ravine is offered.</param>
         /// <param name="notice">Something the player must be told once, in place of the subtitle; null for none.</param>
-        public void Show(bool canContinue, int runNumber, string notice, Action onContinue, Action onNewRun,
+        public void Show(bool canContinue, bool ravineOnly, int runNumber, string notice, Action onContinue, Action onNewRun,
                          Action onCodex, Action onJournal, Action onSettings, Action onStage)
         {
             _canContinue = canContinue;
@@ -152,7 +153,8 @@ namespace Fenrir.Presentation
             _subtitle.text  = notice ?? SubtitleText;
             _subtitle.color = notice != null ? Ui.Bone : Ui.Faint;
 
-            _continue.gameObject.SetActive(canContinue);
+            foreach (Button button in new[] { _newRun, _forms, _journal, _settings }) button.gameObject.SetActive(!ravineOnly);
+            _continue.gameObject.SetActive(canContinue && !ravineOnly);
             if (canContinue)
             {
                 PlaceShared(_continue, 1, 0, 2);

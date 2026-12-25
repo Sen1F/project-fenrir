@@ -550,6 +550,14 @@ namespace Fenrir.Tests.EditMode
             _                => SlashDirection.Up,
         };
 
+        [Test]
+        public void Parry_IsPaidInOpeningTime_NotInItsCounterHit()
+        {
+            Assert.Greater(GameConfig.ParryStunSeconds, GameConfig.StunSeconds, "worth more than a perfect block");
+            Assert.Greater(GameConfig.ParryStunSeconds, GameConfig.OpeningAfterCleanChainSeconds, "worth more than a dodge");
+            Assert.Less(GameConfig.CounterDamageMultiplier, GameConfig.JabDamageMultiplier, "parries alone must not win a fight");
+        }
+
         [TestCase(StrikeSide.Left)]
         [TestCase(StrikeSide.Right)]
         [TestCase(StrikeSide.Center)]
@@ -565,6 +573,7 @@ namespace Fenrir.Tests.EditMode
             Assert.IsFalse(Has(DuelEventType.StrikeHitPlayer));
             Assert.AreEqual(GameConfig.PlayerMaxHp, engine.PlayerHp, 0.001f);
             Assert.AreEqual(EnemyState.Stunned, engine.Front.State);
+            Assert.AreEqual(GameConfig.ParryStunSeconds, Last(DuelEventType.OpeningStarted).Amount, 0.001f);
             float counter = Slash15 * GameConfig.CounterDamageMultiplier;
             Assert.AreEqual(80f - Deflected - counter, engine.Front.Hp, 0.001f, "the slash is deflected, the counter lands");
             Assert.AreEqual(counter, Last(DuelEventType.CounterHit).Amount, 0.001f);

@@ -52,7 +52,8 @@ namespace Fenrir.Config
 
         // ── Hit states and openings (COMBAT_MODEL.md §4) ─────────────────────
         public const float StaggerSeconds        = 0.8f;    // heavy attack breaks the guard
-        public const float StunSeconds           = 1.5f;    // parry / perfect block
+        public const float StunSeconds           = 1.5f;    // perfect block
+        public const float ParryStunSeconds      = 2.0f;    // a parry's reward is this opening, not its counter hit
         public const float OpeningAfterCleanChainSeconds = 1.4f;
         public const float OpeningAfterHitChainSeconds   = 0.4f;
 
@@ -68,7 +69,7 @@ namespace Fenrir.Config
         public const float BaseSlashDamage        = 15f;    // at level 1
         public const float JabDamageMultiplier    = 0.55f;
         public const float HeavyDamageMultiplier  = 2.3f;
-        public const float CounterDamageMultiplier = 2.3f;
+        public const float CounterDamageMultiplier = 0.2f;  // small on purpose: from about 0.3 up, parries alone win fights
         /// <summary>Fraction of an attack's damage that gets through a guard.</summary>
         public const float DeflectedDamageFraction = 0.10f;
         public const float ProjectileBlockReduction = 0.80f;
@@ -100,7 +101,7 @@ namespace Fenrir.Config
         public const int   SeismicAftershockHits  = 1;
         public const float GaleformDodgeCooldownSeconds = 0.3f;
         public const float GaleformBlockReduction = 0.60f;
-        public const float TempestCounterMultiplier = 3.0f; // draft: 3.45; parries alone then gained too much at rating 7
+        public const float TempestParryStunSeconds = 2.6f;
         public const float WhisperUnhurtSlashBonus = 0.20f;
         /// <summary>Health a spell's own health cost always leaves the player with.</summary>
         public const float HealthCostSurvivalHp   = 1f;

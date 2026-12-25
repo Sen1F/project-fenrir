@@ -288,7 +288,7 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void PhoenixFlame_HeavyAndCounterHitsHealTwiceAsMuch()
+        public void PhoenixFlame_AHeavyHealsTwiceAsMuch_ACounterHitLikeASlash()
         {
             DuelEngine heavy = Fight("phoenix_flame", Dummy(), hp: 10f);
             Heavy(heavy);
@@ -296,7 +296,7 @@ namespace Fenrir.Tests.EditMode
 
             DuelEngine counter = Fight("phoenix_flame", Enemy(), hp: 10f);
             Parry(counter);
-            Assert.AreEqual(10f + 100f * GameConfig.PhoenixHeavyHeal, counter.PlayerHp, Near);
+            Assert.AreEqual(10f + 100f * GameConfig.PhoenixHitHeal, counter.PlayerHp, Near);
         }
 
         [Test]
@@ -638,12 +638,12 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void Tempest_TheCounterHitLandsHarder()
+        public void Tempest_AParryHoldsTheEnemyOpenLonger()
         {
             DuelEngine engine = Fight("tempest", Enemy());
             Parry(engine);
-            Assert.AreEqual(GameConfig.TempestCounterMultiplier, Last(DuelEventType.CounterHit).Amount / engine.SlashDamage, Near);
-            Assert.Greater(GameConfig.TempestCounterMultiplier, GameConfig.CounterDamageMultiplier);
+            Assert.AreEqual(GameConfig.TempestParryStunSeconds, Last(DuelEventType.OpeningStarted).Amount, Near);
+            Assert.Greater(GameConfig.TempestParryStunSeconds, GameConfig.ParryStunSeconds);
         }
 
         [Test]

@@ -19,9 +19,9 @@ namespace Fenrir.Duel
         public float UnhurtSlashBonus  { get; private set; }
 
         // Health restored, as a share of maximum health.
-        /// <summary>Per jab or slash landed in an opening while health is low.</summary>
+        /// <summary>Per jab, slash or counter hit landed in an opening while health is low.</summary>
         public float LowHealthHitHeal  { get; private set; }
-        /// <summary>The same, for a heavy or a counter hit.</summary>
+        /// <summary>The same, for a heavy.</summary>
         public float LowHealthHeavyHeal { get; private set; }
         /// <summary>Per strike dodged, perfectly blocked or parried.</summary>
         public float AnsweredStrikeHeal { get; private set; }
@@ -44,7 +44,8 @@ namespace Fenrir.Duel
         public float DodgeCooldownSeconds { get; private set; } = GameConfig.DodgeCooldownSeconds;
         /// <summary>Replaces the block's damage reduction; null keeps the element's. Projectiles keep their own.</summary>
         public float? BlockReduction   { get; private set; }
-        public float CounterMultiplier { get; private set; } = GameConfig.CounterDamageMultiplier;
+        /// <summary>How long a parry holds the enemy open.</summary>
+        public float ParryStunSeconds { get; private set; } = GameConfig.ParryStunSeconds;
 
         public static readonly FormTraits None = new();
 
@@ -63,7 +64,7 @@ namespace Fenrir.Duel
             ["seismic"]         = new() { StaggerEmpower = GameConfig.SeismicAftershockBonus, StaggerEmpowerHits = GameConfig.SeismicAftershockHits },
 
             ["galeform"]        = new() { DodgeCooldownSeconds = GameConfig.GaleformDodgeCooldownSeconds, BlockReduction = GameConfig.GaleformBlockReduction },
-            ["tempest"]         = new() { CounterMultiplier = GameConfig.TempestCounterMultiplier, LosesAirDodgeWindow = true },
+            ["tempest"]         = new() { ParryStunSeconds = GameConfig.TempestParryStunSeconds, LosesAirDodgeWindow = true },
             ["whisper"]         = new() { UnhurtSlashBonus = GameConfig.WhisperUnhurtSlashBonus },
         };
 

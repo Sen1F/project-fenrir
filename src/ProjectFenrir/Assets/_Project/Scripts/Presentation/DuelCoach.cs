@@ -35,7 +35,6 @@ namespace Fenrir.Presentation
         private readonly Text   _line;
         private readonly Button _skip;
         private readonly Queue<string> _news = new();
-        private readonly bool   _touch = Application.isMobilePlatform;
 
         private DuelEngine _engine;
         private DuelLesson _lesson;
@@ -45,6 +44,12 @@ namespace Fenrir.Presentation
         private float  _noteLeft;
         private string _shown = "";
         private float  _alpha;
+
+        /// <summary>Whether the lines name gestures (thumbs) or keys and the mouse. Set by the screen as the player's device changes.</summary>
+        public bool Touch { get; set; } = Application.isMobilePlatform;
+
+        /// <summary>The first fight's lesson is still being taught.</summary>
+        public bool Teaching => _lesson != null && _lesson.Active;
 
         public DuelCoach(Transform parent)
         {
@@ -144,7 +149,7 @@ namespace Fenrir.Presentation
             {
                 _newsGathered = true;
                 foreach (SpellDefinition spell in DuelLesson.NewSpells(_engine, OnboardingProgress.SpellsToldLevel))
-                    _news.Enqueue(string.Format(_touch ? SpellFormat : SpellKeyFormat, spell.Name));
+                    _news.Enqueue(string.Format(Touch ? SpellFormat : SpellKeyFormat, spell.Name));
                 if (_news.Count > 0) OnboardingProgress.SpellsToldLevel = _engine.PlayerLevel;
             }
             if (_news.Count == 0) return "";
@@ -158,31 +163,35 @@ namespace Fenrir.Presentation
         {
             switch (cue)
             {
-                case LessonCue.Watch:  return "Watch it. It shows you where the blow will come from.";
-                case LessonCue.Strike: return _touch ? "When it glows pale it is open. Tap it to strike."
-                                                     : "When it glows pale it is open. Press J to strike.";
-                case LessonCue.Slash:  return _touch ? "While it glows pale, swipe across it to slash."
-                                                     : "While it glows pale, press an arrow key to slash.";
-                case LessonCue.Guard:  return _touch ? "Hold Guard to take the worst out of a blow."
-                                                     : "Hold S to guard and take the worst out of a blow.";
-                case LessonCue.GuardNow: return _touch ? "Hold Guard, now." : "Hold S, now.";
-                case LessonCue.Parry:  return _touch ? "Swipe toward a blow, just before it lands, to turn it aside."
-                                                     : "Press the arrow toward a blow, just before it lands, to turn it aside.";
-                case LessonCue.Heavy:  return _touch ? "Press and hold on it, then let go. A heavy blow breaks its guard."
-                                                     : "Hold K, then let go. A heavy blow breaks its guard.";
+                case LessonCue.Watch:  return "Watch it. How it draws back shows where the blow will come from.";
+                case LessonCue.Strike: return Touch ? "Tap it to strike. You may strike at any moment."
+                                                    : "Click it, or press J, to strike. You may strike at any moment.";
+                case LessonCue.Slash:  return Touch ? "Swipe across it to cut. Its guard wears down, and when it breaks it is open."
+                                                    : "Flick the mouse across it, or press an arrow, to cut. Its guard wears down, and when it breaks it is open.";
+                case LessonCue.Guard:  return Touch ? "Hold Guard to take the worst out of a blow. A heavy blow goes through it."
+                                                    : "Hold Space to guard and take the worst out of a blow. A heavy blow goes through it.";
+                case LessonCue.GuardNow: return Touch ? "Hold Guard, now." : "Hold Space, now.";
+                case LessonCue.Parry:  return Touch ? "Swipe against a blow, just before it lands, to knock it aside. Nothing wears its guard faster."
+                                                    : "Flick or press an arrow against a blow, just before it lands, to knock it aside. Nothing wears its guard faster.";
+                case LessonCue.Heavy:  return Touch ? "Press and hold on it, then let go, for a heavy blow."
+                                                    : "Hold the mouse button or K, then let go, for a heavy blow.";
                 case LessonCue.DodgeNow:
                     return side switch
                     {
-                        StrikeSide.Left  => _touch ? "From the left. Dodge right." : "From the left. Press D to dodge right.",
-                        StrikeSide.Right => _touch ? "From the right. Dodge left." : "From the right. Press A to dodge left.",
-                        _                => _touch ? "From above. Dodge to either side." : "From above. Press A or D to dodge.",
+                        StrikeSide.Left   => Touch ? "From the left. Step right, out of it." : "From the left. Press D to step right.",
+                        StrikeSide.Right  => Touch ? "From the right. Step left, out of it." : "From the right. Press A to step left.",
+                        StrikeSide.Low    => Touch ? "At your legs. Step back." : "At your legs. Press W to step back.",
+                        StrikeSide.Thrust => Touch ? "Straight at you. Step to either side." : "Straight at you. Press A or D to step aside.",
+                        _                 => Touch ? "From above. Step to either side." : "From above. Press A or D to step aside.",
                     };
                 case LessonCue.ParryNow:
                     return side switch
                     {
-                        StrikeSide.Left  => _touch ? "From the left. Swipe left, into it." : "From the left. Press the left arrow.",
-                        StrikeSide.Right => _touch ? "From the right. Swipe right, into it." : "From the right. Press the right arrow.",
-                        _                => _touch ? "From above. Swipe up, into it." : "From above. Press the up arrow.",
+                        StrikeSide.Left   => Touch ? "From the left. Swipe left, into it." : "From the left. Flick left, or press the left arrow.",
+                        StrikeSide.Right  => Touch ? "From the right. Swipe right, into it." : "From the right. Flick right, or press the right arrow.",
+                        StrikeSide.Low    => Touch ? "At your legs. Swipe down, onto it." : "At your legs. Flick down, or press the down arrow.",
+                        StrikeSide.Thrust => Touch ? "Straight at you. Swipe sideways to turn it." : "Straight at you. Flick sideways, or press a side arrow.",
+                        _                 => Touch ? "From above. Swipe up, into it." : "From above. Flick up, or press the up arrow.",
                     };
                 default: return "";
             }

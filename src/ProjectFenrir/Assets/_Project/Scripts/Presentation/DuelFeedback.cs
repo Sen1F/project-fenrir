@@ -25,6 +25,12 @@ namespace Fenrir.Presentation
         private const float OpeningDelay    = 0.16f;   // lets the ring or crack that caused the opening speak first
         private const float CounterDelay    = 0.09f;
         private const float OverheadProjectilePitch = 1.15f;
+        // A sweep at the legs sounds lower than a side blow and a thrust higher, so the ear can
+        // tell them apart as the eye does.
+        private const float LowWindupPitch    = 0.8f;
+        private const float ThrustWindupPitch = 1.25f;
+        private const float ParriedPitch      = 0.7f;
+        private const float GuardWornVolume   = 0.5f;
         private const float WindupDeflectVolume     = 0.4f;   // usually a parry attempt; keep it quiet
         private const float HeavyDeflectPitch       = 0.8f;
         private const float JabDeflectPitch         = 1.15f;
@@ -126,7 +132,33 @@ namespace Fenrir.Presentation
                     break;
 
                 case DuelEventType.StrikeInterrupted:
+                case DuelEventType.BlowFeinted:
                     EndWindup(e.Enemy);
+                    break;
+
+                case DuelEventType.GuardWorn:
+                    // A parry and a perfect guard have their own sounds; pressing its guard has only this.
+                    if ((GuardWear)e.Detail == GuardWear.Press || (GuardWear)e.Detail == GuardWear.Heavy)
+                        _out.Play(SoundCue.Deflect, volume: GuardWornVolume);
+                    break;
+
+                case DuelEventType.GuardBroken:
+                    _out.Play(SoundCue.ArmourBreak);
+                    Feel(HapticCue.Medium);
+                    break;
+
+                case DuelEventType.AttackSlipped:
+                    _out.Play(SoundCue.StrikeMiss);
+                    break;
+
+                case DuelEventType.AttackParried:
+                    _out.Play(SoundCue.Parry, pitch: ParriedPitch);
+                    Feel(HapticCue.Medium);
+                    break;
+
+                case DuelEventType.Finisher:
+                    _out.Play(SoundCue.Cleave);
+                    Feel(HapticCue.Medium);
                     break;
 
                 case DuelEventType.PlayerDodged:
@@ -225,7 +257,10 @@ namespace Fenrir.Presentation
                          : projectile                   ? SoundCue.WindupProjectile
                          : e.Side == StrikeSide.Center  ? SoundCue.WindupOverhead
                          :                                SoundCue.WindupSide;
-            float pitch = projectile && !e.Flag && e.Side == StrikeSide.Center ? OverheadProjectilePitch : 1f;
+            float pitch = projectile && !e.Flag && e.Side == StrikeSide.Center ? OverheadProjectilePitch
+                        : e.Side == StrikeSide.Low    ? LowWindupPitch
+                        : e.Side == StrikeSide.Thrust ? ThrustWindupPitch
+                        : 1f;
 
             _stalled.Remove(e.Enemy);
             _out.Hold(WindupVoice(e.Enemy), cue, pan, pitch, e.Amount);

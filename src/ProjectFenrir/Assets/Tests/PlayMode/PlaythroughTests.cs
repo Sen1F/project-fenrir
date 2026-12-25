@@ -215,7 +215,7 @@ namespace Fenrir.Tests.PlayMode
 
             foreach (NodeKind kind in new[] { NodeKind.Fight, NodeKind.Creature, NodeKind.Lore, NodeKind.Waystone, NodeKind.Shrine, NodeKind.Boss })
                 Assert.Contains(kind, _kindsSeen.ToList(), $"No {kind} was met in two runs.");
-            foreach (string input in new[] { "slash", "jab", "parry", "Guard", "DodgeLeft", "DodgeRight" })
+            foreach (string input in new[] { "slash", "jab", "parry", "Guard", "DodgeLeft", "DodgeRight", "Duck", "StepBack" })
                 Assert.IsTrue(_inputs.ContainsKey(input), $"The {input} control was never used.");
             Assert.Less(_eye.Blank, _eye.Taken * MaxBlankShare, "Most screenshots are empty: the screens are not being drawn.");
             AssertRealSaveUntouched();

@@ -62,6 +62,7 @@ namespace Fenrir.Presentation
         // ── Impulses (set by events, decay exponentially) ─────────────────────
         private const float FlinchShrink  = 0.06f;
         private const float FlinchShift   = 40f;
+        private const float SlipWeight    = 1.5f;
         private const float FlinchTilt    = 5f;
         private const float FlinchDecay   = 9f;
         private const float RecoilShrink  = 0.12f;
@@ -250,7 +251,24 @@ namespace Fenrir.Presentation
 
         /// <summary>A hit landed in an opening: the body is thrown the way the slash went. A finisher throws it furthest.</summary>
         public void Reel(SlashDirection direction, float weight, bool finisher)
-            => Flinch(weight, direction == SlashDirection.Left ? -1f : direction == SlashDirection.Right ? 1f : 0f);
+        {
+            Flinch(weight, direction == SlashDirection.Left ? -1f : direction == SlashDirection.Right ? 1f : 0f);
+            if (finisher) Recoil();
+        }
+
+        /// <summary>It leans out of the player's attack: moved, not hurt.</summary>
+        public void Slip(float direction)
+        {
+            _flinch    = Mathf.Max(_flinch, SlipWeight);
+            _flinchDir = direction;
+        }
+
+        /// <summary>Its guard gave way: thrown back and wide open.</summary>
+        public void GuardBroken()
+        {
+            Recoil();
+            OpenFlare();
+        }
 
         /// <summary>Its strike from this side was knocked aside; the chain may go on.</summary>
         public void KnockedAside(StrikeSide side) => Recoil();

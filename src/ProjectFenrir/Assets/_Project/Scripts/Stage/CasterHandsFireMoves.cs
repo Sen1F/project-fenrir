@@ -42,9 +42,10 @@ namespace Fenrir.Stage
         public static readonly HandPose LeftShield  = P(V(0.035f, -0.203f, 0.500f), V(-0.88f, 0.42f, 0.30f), V(-0.25f, 0.16f, -0.95f), FingerShape.Fist, V(0.01f, 0.03f, 0.08f), Out);
         public static readonly HandPose RightShield = P(V(0.050f, -0.198f, 0.495f), V(-0.84f, 0.48f, 0.28f), V(-0.30f, 0.12f, -0.95f), FingerShape.Clench, V(0.01f, 0.03f, 0.08f), Out);
 
-        // Pouring: a palm driven forward on a long breath, braced from below.
-        public static readonly HandPose LeftPour  = P(V(0.105f, -0.145f, 0.565f), V(-0.02f, 0.80f, 0.60f), V(0.02f, -0.50f, 0.86f), FingerShape.Push, V(-0.03f, 0.03f, 0.09f), Low);
-        public static readonly HandPose RightPour = P(V(0.120f, -0.135f, 0.550f), V(0.22f, 0.86f, 0.46f), V(0.05f, -0.38f, 0.92f), FingerShape.Claw, V(-0.04f, 0.04f, 0.10f), Out);
+        // Pouring: the heel of the hand low and beside the line, the fingers thrown outwards, so that the enemy's
+        // body and weapon are seen over it all the while.
+        public static readonly HandPose LeftPour  = B(V(0.148f, -0.200f, 0.565f), V(-0.12f, 0.13f, 0.98f), V(0.88f, 0.42f, -0.22f), V(0.03f, 0.12f, 0.99f), FingerShape.Brace, V(-0.030f, 0.020f, 0.070f));
+        public static readonly HandPose RightPour = B(V(0.140f, -0.205f, 0.570f), V(-0.14f, 0.14f, 0.98f), V(0.93f, 0.28f, -0.22f), V(0.05f, 0.10f, 0.99f), FingerShape.Brace, V(-0.030f, 0.020f, 0.070f));
 
         // Gathering in one hand, drawn back to the hip; in both, the heart of it between the palms.
         public static readonly HandPose LeftGather  = P(V(0.215f, -0.200f, 0.400f), V(-0.45f, 0.40f, 0.80f), V(-0.42f, 0.86f, -0.20f), FingerShape.Cup);
@@ -52,11 +53,10 @@ namespace Fenrir.Stage
         public static readonly HandPose LeftBoth    = P(V(0.115f, -0.150f, 0.455f), V(-0.30f, 0.45f, 0.84f), V(-0.55f, -0.80f, 0.20f), FingerShape.Claw, V(0f, 0.02f, 0.02f), Out);
         public static readonly HandPose RightBoth   = P(V(0.110f, -0.235f, 0.440f), V(-0.30f, 0.30f, 0.90f), V(-0.45f, 0.88f, -0.10f), FingerShape.Claw, Vector3.zero, Low);
 
-        // Drawing: low and open, palms to the burning ground; the breath in lifts them.
-        public static readonly HandPose LeftDraw   = P(V(0.300f, -0.215f, 0.470f), V(0.22f, 0.10f, 0.97f), V(-0.25f, -0.95f, 0.15f), FingerShape.Claw);
-        public static readonly HandPose RightDraw  = P(V(0.285f, -0.230f, 0.455f), V(0.10f, 0.20f, 0.97f), V(-0.45f, -0.86f, 0.22f), FingerShape.Claw);
-        public static readonly HandPose LeftFull   = P(V(0.255f, -0.160f, 0.455f), V(0.10f, 0.72f, 0.68f), V(-0.55f, 0.55f, -0.45f), FingerShape.Cup);
-        public static readonly HandPose RightFull  = P(V(0.245f, -0.175f, 0.440f), V(-0.05f, 0.66f, 0.75f), V(-0.62f, 0.52f, -0.42f), FingerShape.Cup);
+        // Drawing: the claws reach out wide for the fire and are raked in. What they are raked into is the stance's own
+        // chamber, both fists at the ribs.
+        public static readonly HandPose LeftDraw  = B(V(0.262f, -0.170f, 0.455f), V(0.05f, 0.34f, 0.94f), V(-0.02f, 0.44f, 0.90f), V(-0.72f, -0.52f, 0.46f), FingerShape.Talon, V(0.020f, 0.010f, 0f));
+        public static readonly HandPose RightDraw = B(V(0.255f, -0.180f, 0.445f), V(0.05f, 0.36f, 0.93f), V(-0.06f, 0.46f, 0.89f), V(-0.68f, -0.58f, 0.45f), FingerShape.Talon, V(0.020f, 0.010f, 0f));
 
         // Hurt, and falling.
         public static readonly HandPose LeftFlung  = P(V(0.265f, -0.095f, 0.440f), V(0.45f, 0.85f, 0.20f), V(-0.30f, 0.15f, 0.94f), FingerShape.Push, V(0.03f, 0f, -0.06f), Out);
@@ -83,95 +83,99 @@ namespace Fenrir.Stage
             Past = A(V(0.050f, -0.056f, 0.655f), V(-0.100f, 0.220f, 0.97f), V(-0.45f, -0.90f, 0f), FingerShape.Fist, V(-0.065f, 0.080f, 0.062f), Aimed),
             Hips = V(0.4f, -2.6f, 0.8f), Weight = V(-0.006f, -0.010f, 0.055f),
         };
-        // The heel of the hand from the breast. The fingers stay half shut on the way and are thrown back only as
-        // it lands: an open hand that is carried up would be a greeting.
+        // The heel of the hand from the breast. The fingers stay shut on the way and are thrown back only as it
+        // lands, leaning away from the enemy: an open hand carried up would be a greeting, one held upright a halt.
         private static readonly HandTake PalmStrike = new HandTake
         {
             Look = ThrownLook.Bloom, Straight = true, Whip = 1.6f, Opens = 0.45f, Set = 6f / 60f, Draws = V(0.026f, 0.012f, -0.042f),
             Wind    = B(V(0.190f, -0.165f, 0.335f), V(-0.14f, 0.44f, 0.89f), V(-0.12f, 0.52f, 0.85f), V(-0.50f, -0.80f, 0.35f), FingerShape.Fist, V(-0.030f, 0.020f, 0f)),
-            Past    = B(V(0.050f, -0.150f, 0.645f), V(-0.08f, 0.22f, 0.97f), V(0.45f, 0.88f, -0.04f), V(0.05f, 0.03f, 1f), FingerShape.Heel, V(-0.075f, 0.055f, 0.070f)),
+            Past    = B(V(0.050f, -0.150f, 0.645f), V(-0.08f, 0.22f, 0.97f), V(0.40f, 0.77f, -0.50f), V(0.05f, 0.52f, 0.85f), FingerShape.Heel, V(-0.075f, 0.055f, 0.070f)),
             Hips = V(1.4f, -3.4f, 1.0f), Weight = V(-0.012f, -0.030f, 0.075f),
         };
 
         // ── Across ────────────────────────────────────────────────────────────
 
-        // Inwards, elbow high.
+        // Inwards round a raised guard: the elbow comes up level with the fist, wide, and the turn of the body brings
+        // the forearm in like a gate. The knuckles stop on the enemy and never go past the middle.
         private static readonly HandTake Hook = new HandTake
         {
-            Straight = true,
-            Look = ThrownLook.Hook,
-            Wind    = P(V(0.355f, -0.060f, 0.370f), V(0.10f, 0.20f, 0.97f), V(-0.65f, -0.74f, 0.20f), FingerShape.Fist, V(0.05f, 0.02f, -0.04f), Out),
-            Past    = P(V(0.065f, -0.035f, 0.555f), V(-0.72f, 0.38f, 0.58f), V(-0.30f, -0.90f, 0.20f), FingerShape.Fist, V(-0.04f, 0.06f, 0.10f), Out),
-            Hips = V(0.2f, -2.2f, 1.1f), Weight = V(-0.014f, -0.004f, 0.022f),
+            Look = ThrownLook.Hook, Drives = Pace.Lash, Whip = 1f, Slow = 1.12f, Loads = Pace.Swing, Set = 6f / 60f, Draws = V(0.030f, 0.004f, -0.030f),
+            Wind    = B(V(0.318f, -0.085f, 0.375f), V(-0.35f, 0.10f, 0.93f), V(-0.40f, 0.08f, 0.91f), V(-0.35f, -0.93f, -0.05f), FingerShape.Fist, V(0.050f, 0.060f, -0.020f)),
+            Through = B(V(0.232f, -0.085f, 0.512f), V(-0.76f, 0.10f, 0.64f), V(-0.84f, 0.08f, 0.53f), V(-0.18f, -0.95f, -0.15f), FingerShape.Fist, V(0f, 0.080f, 0.050f)),
+            Past    = B(V(0.095f, -0.078f, 0.535f), V(-0.93f, 0.10f, 0.35f), V(-0.98f, 0.06f, 0.20f), V(-0.05f, -0.92f, -0.38f), FingerShape.Fist, V(-0.050f, 0.080f, 0.080f)),
+            Hips = V(0.6f, -4.6f, 1.2f), Weight = V(-0.030f, -0.010f, 0.060f),
         };
-        // The same turn of the elbow on a lower line, under a raised guard.
+        // The same gate a hand lower, into the ribs, the knuckles turned further over.
         private static readonly HandTake LowHook = new HandTake
         {
-            Straight = true,
-            Look = ThrownLook.Hook,
-            Wind    = P(V(0.345f, -0.165f, 0.385f), V(0.22f, 0.30f, 0.93f), V(-0.82f, -0.45f, 0.32f), FingerShape.Clench, V(0.05f, 0f, -0.04f), Out),
-            Past    = P(V(0.060f, -0.105f, 0.565f), V(-0.66f, 0.44f, 0.61f), V(-0.45f, -0.84f, 0.12f), FingerShape.Fist, V(-0.04f, 0.04f, 0.10f), Out),
-            Hips = V(-0.4f, -2.0f, 0.7f), Weight = V(-0.012f, 0f, 0.024f),
+            Look = ThrownLook.Hook, Drives = Pace.Lash, Whip = 1f, Slow = 1.12f, Loads = Pace.Swing, Set = 6f / 60f, Draws = V(0.030f, -0.004f, -0.030f),
+            Wind    = B(V(0.318f, -0.115f, 0.375f), V(-0.35f, 0.16f, 0.92f), V(-0.40f, 0.14f, 0.90f), V(-0.45f, -0.88f, -0.05f), FingerShape.Fist, V(0.050f, 0.050f, -0.020f)),
+            Through = B(V(0.232f, -0.118f, 0.516f), V(-0.76f, 0.16f, 0.63f), V(-0.84f, 0.12f, 0.53f), V(-0.24f, -0.94f, -0.10f), FingerShape.Fist, V(0f, 0.065f, 0.050f)),
+            Past    = B(V(0.095f, -0.108f, 0.540f), V(-0.92f, 0.17f, 0.35f), V(-0.97f, 0.12f, 0.20f), V(-0.06f, -0.95f, -0.30f), FingerShape.Fist, V(-0.050f, 0.065f, 0.080f)),
+            Hips = V(1.6f, -4.2f, 1.0f), Weight = V(-0.028f, -0.026f, 0.060f),
         };
         // Outwards with the edge of the hand: a wing opening. The hand is laid flat over the other forearm, palm down,
-        // and never raised; from there the edge leads all the way and is still out in front of the arm when it stops.
+        // and never raised; from there the edge leads all the way. The hand that crosses the enemy is the hand that
+        // stops: a last turn of the wrist would show the way instead of cutting it.
         private static readonly HandTake WingUp = new HandTake
         {
-            Look = ThrownLook.Wing, Whip = 1.25f, Slow = 1.12f, Loads = Pace.Swing,
+            Look = ThrownLook.Wing, Whip = 1f, Slow = 1.12f, Loads = Pace.Swing,
             Wind    = B(V(-0.075f, -0.105f, 0.385f), V(-0.93f, 0.26f, 0.10f), V(-0.95f, 0.24f, 0f), V(-0.05f, -0.97f, -0.22f), FingerShape.Blade, V(-0.050f, 0.050f, 0f)),
-            Through = B(V(0.080f, -0.090f, 0.560f), V(-0.34f, 0.22f, 0.91f), V(-0.30f, 0.16f, 0.94f), V(0.05f, -0.98f, 0.10f), FingerShape.Blade, V(-0.005f, 0.050f, 0.030f)),
-            Past    = B(V(0.245f, -0.078f, 0.600f), V(0.66f, 0.21f, 0.72f), V(0.88f, 0.02f, 0.47f), V(0.12f, -0.75f, 0.65f), FingerShape.Blade, V(0.055f, 0.065f, 0.060f)),
+            Through = B(V(0.080f, -0.090f, 0.560f), V(-0.30f, 0.24f, 0.92f), V(0.10f, 0.12f, 0.99f), V(0.05f, -0.98f, 0.10f), FingerShape.Blade, V(-0.005f, 0.050f, 0.030f)),
+            Past    = B(V(0.250f, -0.080f, 0.580f), V(0.60f, 0.35f, 0.72f), V(0.60f, 0.12f, 0.79f), V(0.10f, -0.91f, 0.40f), FingerShape.Blade, V(0.055f, 0.065f, 0.060f)),
             Hips = V(-0.6f, 4.0f, -1.2f), Weight = V(0.025f, -0.004f, 0.060f),
         };
         // The other wing: from a little higher, and down across.
         private static readonly HandTake WingDown = new HandTake
         {
-            Look = ThrownLook.Wing, Whip = 1.25f, Slow = 1.12f, Loads = Pace.Swing,
+            Look = ThrownLook.Wing, Whip = 1f, Slow = 1.12f, Loads = Pace.Swing,
             Wind    = B(V(-0.070f, -0.085f, 0.390f), V(-0.91f, 0.32f, 0.12f), V(-0.94f, 0.26f, 0f), V(-0.05f, -0.97f, -0.22f), FingerShape.Blade, V(-0.050f, 0.055f, 0f)),
-            Through = B(V(0.085f, -0.085f, 0.560f), V(-0.34f, 0.22f, 0.91f), V(-0.30f, 0.12f, 0.95f), V(0.05f, -0.98f, 0.10f), FingerShape.Blade, V(-0.005f, 0.050f, 0.030f)),
-            Past    = B(V(0.240f, -0.108f, 0.600f), V(0.66f, 0.16f, 0.73f), V(0.88f, -0.05f, 0.47f), V(0.12f, -0.70f, 0.70f), FingerShape.Blade, V(0.055f, 0.060f, 0.065f)),
+            Through = B(V(0.085f, -0.085f, 0.560f), V(-0.30f, 0.24f, 0.92f), V(0.10f, 0.08f, 0.99f), V(0.05f, -0.98f, 0.10f), FingerShape.Blade, V(-0.005f, 0.050f, 0.030f)),
+            Past    = B(V(0.246f, -0.110f, 0.580f), V(0.60f, 0.31f, 0.74f), V(0.60f, 0.06f, 0.80f), V(0.10f, -0.91f, 0.40f), FingerShape.Blade, V(0.055f, 0.060f, 0.065f)),
             Hips = V(0.8f, 3.8f, -1.2f), Weight = V(0.025f, -0.022f, 0.060f),
         };
 
         // ── Rising ────────────────────────────────────────────────────────────
 
+        // From the hip straight up under the chin, elbow under the fist, and the body rises with it.
         private static readonly HandTake Uppercut = new HandTake
         {
-            Straight = true,
-            Look = ThrownLook.Wick,
-            Wind    = P(V(0.200f, -0.305f, 0.385f), V(-0.10f, 0.02f, 0.99f), V(-0.30f, 0.95f, 0.05f), FingerShape.Fist, V(0.03f, -0.03f, -0.03f), Tucked),
-            Past    = P(V(0.090f, -0.110f, 0.545f), V(-0.10f, 0.74f, 0.66f), V(-0.15f, 0.64f, -0.75f), FingerShape.Fist, V(-0.05f, 0.06f, 0.10f), Low),
-            Hips = V(-1.8f, -1.0f, 0.5f), Weight = V(-0.004f, 0.020f, 0.024f),
+            Look = ThrownLook.Wick, Drives = Pace.Lash, Whip = 1f, Slow = 1.12f, Loads = Pace.Swing, Set = 6f / 60f, Draws = V(0.012f, -0.020f, -0.036f),
+            Wind    = B(V(0.162f, -0.282f, 0.360f), V(-0.10f, 0.30f, 0.95f), V(-0.08f, 0.38f, 0.92f), V(-0.45f, 0.82f, -0.34f), FingerShape.Fist, V(0.020f, -0.020f, -0.020f)),
+            Through = B(V(0.145f, -0.215f, 0.500f), V(-0.08f, 0.68f, 0.73f), V(-0.07f, 0.85f, 0.52f), V(-0.65f, 0.55f, -0.52f), FingerShape.Fist, V(-0.020f, 0.025f, 0.050f)),
+            Past    = B(V(0.098f, -0.080f, 0.545f), V(-0.06f, 0.90f, 0.43f), V(-0.10f, 0.98f, 0.17f), V(-0.80f, 0.10f, -0.59f), FingerShape.Fist, V(-0.050f, 0.065f, 0.082f)),
+            Hips = V(-3.0f, -1.6f, 0.6f), Weight = V(-0.006f, 0.040f, 0.050f),
         };
-        // Closer to the middle, knuckles to the enemy.
+        // The other fist rises closer to the middle, its knuckles turned to the enemy.
         private static readonly HandTake InnerLift = new HandTake
         {
-            Straight = true,
-            Look = ThrownLook.Wick,
-            Wind    = P(V(0.150f, -0.300f, 0.400f), V(0.05f, 0.05f, 0.99f), V(-0.75f, 0.65f, 0.05f), FingerShape.Clench, V(0.02f, -0.03f, -0.02f), Low),
-            Past    = P(V(0.080f, -0.130f, 0.555f), V(-0.02f, 0.66f, 0.75f), V(-0.72f, 0.45f, -0.52f), FingerShape.Fist, V(-0.04f, 0.05f, 0.11f), Low),
-            Hips = V(-1.7f, -0.7f, -0.4f), Weight = V(0.004f, 0.018f, 0.026f),
+            Look = ThrownLook.Wick, Drives = Pace.Lash, Whip = 1f, Slow = 1.12f, Loads = Pace.Swing, Set = 6f / 60f, Draws = V(0.012f, -0.020f, -0.036f),
+            Wind    = B(V(0.144f, -0.284f, 0.362f), V(-0.06f, 0.32f, 0.95f), V(-0.04f, 0.40f, 0.91f), V(-0.62f, 0.70f, -0.34f), FingerShape.Fist, V(0.015f, -0.020f, -0.015f)),
+            Through = B(V(0.128f, -0.220f, 0.505f), V(-0.06f, 0.66f, 0.75f), V(-0.06f, 0.83f, 0.55f), V(-0.80f, 0.40f, -0.44f), FingerShape.Fist, V(-0.020f, 0.025f, 0.050f)),
+            Past    = B(V(0.086f, -0.086f, 0.558f), V(-0.06f, 0.88f, 0.47f), V(-0.10f, 0.97f, 0.20f), V(-0.90f, 0.02f, -0.42f), FingerShape.Fist, V(-0.050f, 0.060f, 0.082f)),
+            Hips = V(-2.8f, -1.4f, -0.5f), Weight = V(0.004f, 0.038f, 0.052f),
         };
 
         // ── Falling ───────────────────────────────────────────────────────────
 
-        // The closed hand comes over and its fingers flick apart: the coals fly out of it.
+        // The fist is shut on the coals beside the jaw and whipped down; the fingers snap apart in the last frame and
+        // throw them at the enemy's face and feet. No higher than that: a raised arm would hide half the view.
         private static readonly HandTake Scatter = new HandTake
         {
-            Straight = true,
-            Look = ThrownLook.Coals,
-            Wind    = P(V(0.205f, 0.070f, 0.400f), V(-0.20f, 0.93f, 0.30f), V(-0.60f, -0.35f, 0.70f), FingerShape.Fist, V(0.02f, 0.12f, 0.02f), Out),
-            Past    = P(V(0.095f, -0.060f, 0.585f), V(-0.12f, 0.50f, 0.86f), V(-0.22f, -0.84f, 0.50f), FingerShape.Push, V(-0.04f, 0.06f, 0.12f), Out),
-            Hips = V(2.0f, -1.0f, 0.4f), Weight = V(-0.004f, -0.026f, 0.024f),
+            Look = ThrownLook.Coals, Whip = 1f, Opens = 0.60f, Slow = 1.12f, Loads = Pace.Swing, Set = 5f / 60f, Draws = V(0.012f, 0.010f, -0.030f),
+            Wind    = B(V(0.226f, -0.022f, 0.372f), V(-0.12f, 0.88f, 0.42f), V(-0.14f, 0.90f, 0.40f), V(-0.50f, -0.42f, 0.76f), FingerShape.Fist, V(0.025f, 0.040f, 0f)),
+            Through = B(V(0.168f, -0.020f, 0.535f), V(-0.14f, 0.62f, 0.77f), V(-0.12f, 0.38f, 0.92f), V(-0.24f, -0.84f, 0.48f), FingerShape.Fist, V(-0.010f, 0.050f, 0.060f)),
+            Past    = B(V(0.102f, -0.166f, 0.582f), V(-0.14f, 0.12f, 0.98f), V(-0.30f, 0.10f, 0.95f), V(-0.05f, -0.99f, 0.08f), FingerShape.Flung, V(-0.050f, 0.040f, 0.100f)),
+            Hips = V(3.2f, -1.4f, 0.5f), Weight = V(-0.006f, -0.040f, 0.050f),
         };
-        // The same from across the body, as if sowing.
+        // The other hand's comes from further in, and falls a little outwards.
         private static readonly HandTake Sow = new HandTake
         {
-            Straight = true,
-            Look = ThrownLook.Coals,
-            Wind    = P(V(0.020f, 0.030f, 0.420f), V(-0.55f, 0.80f, 0.24f), V(-0.30f, -0.45f, 0.84f), FingerShape.Clench, V(-0.02f, 0.10f, 0.02f), Out),
-            Past    = P(V(0.100f, -0.070f, 0.585f), V(-0.02f, 0.44f, 0.90f), V(0.05f, -0.88f, 0.47f), FingerShape.Push, V(-0.02f, 0.05f, 0.12f), Out),
-            Hips = V(1.7f, 0.8f, -0.4f), Weight = V(0.006f, -0.022f, 0.026f),
+            Look = ThrownLook.Coals, Whip = 1f, Opens = 0.60f, Slow = 1.12f, Loads = Pace.Swing, Set = 5f / 60f, Draws = V(0.006f, 0.010f, -0.030f),
+            Wind    = B(V(0.204f, -0.014f, 0.374f), V(-0.18f, 0.87f, 0.42f), V(-0.20f, 0.89f, 0.40f), V(-0.64f, -0.36f, 0.68f), FingerShape.Fist, V(0.015f, 0.040f, 0f)),
+            Through = B(V(0.152f, -0.016f, 0.540f), V(-0.14f, 0.60f, 0.78f), V(-0.11f, 0.36f, 0.93f), V(-0.32f, -0.81f, 0.48f), FingerShape.Fist, V(-0.010f, 0.050f, 0.060f)),
+            Past    = B(V(0.110f, -0.170f, 0.584f), V(-0.08f, 0.12f, 0.99f), V(-0.12f, 0.06f, 0.99f), V(0.06f, -0.99f, 0.06f), FingerShape.Flung, V(-0.040f, 0.040f, 0.100f)),
+            Hips = V(3.2f, -0.8f, -0.4f), Weight = V(0f, -0.040f, 0.050f),
         };
 
         // ── The great ones ────────────────────────────────────────────────────
@@ -185,36 +189,30 @@ namespace Fenrir.Stage
             Slow = 1.25f, Set = 0.300f, Hips = V(1.2f, 0f, 0f), Weight = V(0f, -0.012f, 0.040f),
         };
 
-        // ── The parry: the forearm goes up, and three claws of fire rake along the blade ──
+        // ── The parry: a claw on the blade, held, and raked away down its length into a fist at the hip ──
+        // The claw stays below the enemy's eyes and to one side of them: what it does next must be seen.
 
+        private static readonly HandPose Hip = A(V(0.232f, -0.186f, 0.375f), V(-0.04f, 0.32f, 0.95f), V(-0.75f, -0.65f, 0.10f), FingerShape.Fist, V(0.020f, -0.010f, -0.030f));
         private static readonly HandTake TalonOut = new HandTake
         {
-            Wind    = P(V(0.040f, -0.130f, 0.430f), V(-0.40f, 0.88f, 0.26f), V(-0.40f, -0.10f, -0.91f), FingerShape.Clench, V(-0.03f, 0.02f, 0.03f), Out),
-            Through = P(V(0.165f, -0.030f, 0.530f), V(0.08f, 0.95f, 0.30f), V(-0.42f, -0.20f, 0.88f), FingerShape.Claw, V(0.01f, 0.06f, 0.11f), Out),
-            Past    = P(V(0.310f, -0.115f, 0.460f), V(0.48f, 0.78f, 0.40f), V(-0.30f, -0.35f, 0.89f), FingerShape.Claw, V(0.05f, 0.03f, 0.05f), Out),
-            Hips = V(0f, 1.8f, -0.9f), Weight = V(0.010f, 0f, 0.030f), Set = 0.140f,
+            Through = B(V(0.185f, -0.085f, 0.520f), V(0.02f, 0.50f, 0.86f), V(-0.10f, 0.62f, 0.78f), V(-0.86f, -0.18f, 0.40f), FingerShape.Talon, V(0.010f, 0.030f, 0.080f)),
+            Past = Hip, Hips = V(1.0f, 2.4f, -0.8f), Weight = V(0.012f, -0.014f, 0.030f),
         };
         private static readonly HandTake TalonIn = new HandTake
         {
-            Wind    = P(V(0.260f, -0.110f, 0.430f), V(0.12f, 0.95f, 0.28f), V(-0.75f, -0.05f, 0.66f), FingerShape.Clench, V(0.03f, 0.02f, 0.02f), Out),
-            Through = P(V(0.090f, -0.030f, 0.530f), V(-0.10f, 0.95f, 0.30f), V(-0.62f, -0.18f, 0.76f), FingerShape.Claw, V(-0.02f, 0.06f, 0.11f), Out),
-            Past    = P(V(-0.060f, -0.120f, 0.470f), V(-0.52f, 0.76f, 0.39f), V(-0.72f, -0.30f, 0.62f), FingerShape.Claw, V(-0.06f, 0.03f, 0.06f), Out),
-            Hips = V(0f, -1.8f, 0.9f), Weight = V(-0.010f, 0f, 0.030f), Set = 0.140f,
+            Through = B(V(0.045f, -0.128f, 0.500f), V(-0.62f, 0.32f, 0.71f), V(-0.50f, 0.40f, 0.77f), V(-0.45f, -0.72f, 0.45f), FingerShape.Talon, V(-0.050f, 0.030f, 0.090f)),
+            Past = Hip, Hips = V(1.0f, 2.6f, -0.8f), Weight = V(0.014f, -0.014f, 0.030f),
         };
-        // Under a falling blade: the forearm lies across, the claws go up over it.
+        // Under a falling blade the claw goes up beside the face, and pulls it down past the shoulder.
         private static readonly HandTake TalonUp = new HandTake
         {
-            Wind    = P(V(0.130f, -0.180f, 0.430f), V(-0.62f, 0.66f, 0.42f), V(-0.10f, -0.50f, 0.86f), FingerShape.Clench, V(-0.02f, 0f, 0.03f), Out),
-            Through = P(V(0.140f, -0.035f, 0.525f), V(-0.66f, 0.70f, 0.28f), V(-0.12f, -0.42f, 0.90f), FingerShape.Claw, V(-0.02f, 0.10f, 0.10f), Out),
-            Past    = P(V(0.225f, -0.005f, 0.480f), V(-0.30f, 0.90f, 0.30f), V(-0.10f, -0.36f, 0.93f), FingerShape.Claw, V(0f, 0.10f, 0.06f), Out),
-            Hips = V(-1.4f, 0f, 0.6f), Weight = V(0f, 0.014f, 0.026f), Set = 0.140f,
+            Through = B(V(0.168f, -0.055f, 0.500f), V(-0.10f, 0.72f, 0.68f), V(-0.28f, 0.80f, 0.52f), V(-0.50f, 0.05f, 0.86f), FingerShape.Talon, V(0.005f, 0.045f, 0.080f)),
+            Past = Hip, Hips = V(2.2f, 1.6f, -0.6f), Weight = V(0.008f, -0.022f, 0.030f),
         };
         private static readonly HandTake TalonDown = new HandTake
         {
-            Wind    = P(V(0.140f, -0.050f, 0.430f), V(-0.40f, 0.78f, 0.48f), V(-0.50f, -0.60f, 0.62f), FingerShape.Clench, V(0f, 0.04f, 0.02f), Out),
-            Through = P(V(0.120f, -0.170f, 0.540f), V(-0.40f, 0.30f, 0.87f), V(-0.15f, -0.95f, 0.26f), FingerShape.Claw, V(-0.02f, -0.02f, 0.10f), Out),
-            Past    = P(V(0.200f, -0.215f, 0.490f), V(-0.10f, 0.20f, 0.97f), V(-0.10f, -0.98f, 0.15f), FingerShape.Claw, V(0f, -0.02f, 0.06f), Out),
-            Hips = V(1.4f, 0.4f, 0f), Weight = V(0f, -0.022f, 0.022f), Set = 0.140f,
+            Through = B(V(0.130f, -0.195f, 0.540f), V(-0.16f, 0.20f, 0.97f), V(-0.20f, 0.05f, 0.98f), V(-0.15f, -0.96f, 0.10f), FingerShape.Talon, V(-0.020f, 0f, 0.090f)),
+            Past = Hip, Hips = V(1.4f, 2.0f, -0.6f), Weight = V(0.010f, -0.018f, 0.030f),
         };
 
         // ── Which hand does what, in which order ──────────────────────────────

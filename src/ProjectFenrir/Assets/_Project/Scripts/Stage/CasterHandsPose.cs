@@ -91,6 +91,11 @@ namespace Fenrir.Stage
         public static readonly FingerShape Blade   = new(new Vector4(0f, 0f, 0f, 0f), new Vector4(0.03f, 0.03f, 0.03f, 0.03f), new Vector3(0.55f, 1.50f, 1.00f), -13f, new Vector2(50f, 14f));
         // The heel of the hand in front, the fingers drawn back out of its way.
         public static readonly FingerShape Heel    = new(new Vector4(-0.02f, -0.02f, 0f, 0.02f), new Vector4(0.52f, 0.50f, 0.52f, 0.56f), new Vector3(0.15f, 0.70f, 0.50f), 1f, new Vector2(14f, 5f));
+        // Hooked to tear, and to press against something.
+        public static readonly FingerShape Talon   = new(new Vector4(0.02f, 0.05f, 0.09f, 0.13f), new Vector4(0.52f, 0.56f, 0.58f, 0.62f), new Vector3(-0.10f, 0.35f, 0.40f), 10f);
+        public static readonly FingerShape Brace   = new(new Vector4(-0.02f, -0.02f, 0f, 0.02f), new Vector4(0.42f, 0.40f, 0.42f, 0.46f), new Vector3(0.15f, 0.70f, 0.50f), 6f, new Vector2(14f, 5f));
+        // Thrown apart, as far as they go.
+        public static readonly FingerShape Flung   = new(new Vector4(-0.12f, -0.10f, -0.08f, -0.04f), new Vector4(0.10f, 0.08f, 0.09f, 0.14f), new Vector3(-0.25f, 0f, 0f), 18f);
         public static readonly FingerShape Cup     = new(new Vector4(0.12f, 0.16f, 0.20f, 0.24f), new Vector4(0.34f, 0.36f, 0.38f, 0.42f), new Vector3(-0.05f, 0.25f, 0.25f), 6f);
     }
 
@@ -98,6 +103,7 @@ namespace Fenrir.Stage
     internal enum Pace
     {
         Drive,      // gathers speed all the way and stops dead
+        Lash,       // the same, with more of the way left for the last moment: for a short arc
         Snap,       // at full speed at once, and brakes hard
         Swing,      // nearly even: quick, but never a jump
         Even,       // starts and ends gently, for what is not a blow
@@ -136,7 +142,7 @@ namespace Fenrir.Stage
         // ── A blow ────────────────────────────────────────────────────────────
 
         private const int   MostLegs = 9;
-        private const float DrivePower = 1.7f, SnapPower = 2.6f, SwingPower = 1.12f;
+        private const float DrivePower = 1.7f, LashPower = 2.05f, SnapPower = 2.6f, SwingPower = 1.12f;
         private const float FingersBy = 0.7f;                   // of a leg: the fist is closed before it arrives
         private const float StrainSize = 0.0016f, StrainRate = 13f, StrainFades = 9f, SetsForward = 0.006f;
         // Only the fist is dead in a stop: the shoulder sinks on behind it, and the elbow with it.
@@ -172,7 +178,7 @@ namespace Fenrir.Stage
         /// <param name="whip">How far the wrist and the fingers trail behind the arm: 1 not at all.</param>
         /// <param name="opens">The share of the way after which the fingers change; 0 for at once.</param>
         public HandMotion Go(string part, float seconds, in HandPose to, Pace pace, float whip = 1f, float opens = 0f) => Add(new Leg { Name = part, Seconds = seconds, To = to, Pace = pace, Whip = whip, Opens = opens });
-        public HandMotion Arc(string part, float seconds, in HandPose over, in HandPose to, Pace pace, float whip) => Add(new Leg { Name = part, Seconds = seconds, Over = over, To = to, Pace = pace, Whip = whip, Arc = true });
+        public HandMotion Arc(string part, float seconds, in HandPose over, in HandPose to, Pace pace, float whip = 1f, float opens = 0f) => Add(new Leg { Name = part, Seconds = seconds, Over = over, To = to, Pace = pace, Whip = whip, Opens = opens, Arc = true });
         public HandMotion Hold(string part, float seconds) => Add(new Leg { Name = part, Seconds = seconds, Pace = Pace.Hold, Whip = 1f });
 
         private HandMotion Add(in Leg leg)
@@ -221,9 +227,10 @@ namespace Fenrir.Stage
                 _shown.Along     = (_shown.Along + Vector3.up * (ElbowSinks * sunk)).normalized;
                 return;
             }
-            float u = leg.Pace == Pace.Drive ? Mathf.Pow(t, DrivePower) : leg.Pace == Pace.Snap ? 1f - Mathf.Pow(1f - t, SnapPower) : leg.Pace == Pace.Swing ? 1f - Mathf.Pow(1f - t, SwingPower) : t * t * (3f - 2f * t);
+            bool drives = leg.Pace == Pace.Drive || leg.Pace == Pace.Lash;
+            float u = drives ? Mathf.Pow(t, leg.Pace == Pace.Lash ? LashPower : DrivePower) : leg.Pace == Pace.Snap ? 1f - Mathf.Pow(1f - t, SnapPower) : leg.Pace == Pace.Swing ? 1f - Mathf.Pow(1f - t, SwingPower) : t * t * (3f - 2f * t);
             // The shoulder is thrown in first, then the arm unfolds, and the wrist comes last.
-            float first = leg.Pace == Pace.Drive ? 1f - (1f - t) * (1f - t) : u;
+            float first = drives ? 1f - (1f - t) * (1f - t) : u;
             float late = Mathf.Pow(u, leg.Whip), early = 1f - Mathf.Pow(1f - u, leg.Whip), closed = leg.Opens > 0f ? Mathf.Clamp01((u - leg.Opens) / (1f - leg.Opens)) : Mathf.Clamp01(u / FingersBy);
             HandPose a = _legFrom, b = leg.To;
             if (leg.Arc)

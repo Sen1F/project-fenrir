@@ -34,7 +34,7 @@ namespace Fenrir.Tests.PlayMode
         private static readonly string[] AsideWords =
         {
             "settings", "options", "pause", "menu", "journal", "forms", "codex", "credits", "ask", "back",
-            "sound", "music", "haptic", "vibration", "skip", "hint", "tutorial",
+            "sound", "music", "haptic", "vibration", "skip", "hint", "tutorial", "3d stage",
         };
         private static readonly string[] HarmfulWords =
         {

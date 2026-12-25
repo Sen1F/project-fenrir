@@ -5,7 +5,7 @@
 #   tools/unity-verify.sh editmode macos      only these
 #   tools/unity-verify.sh --windowed playthrough   watch the playthrough in the Editor
 #
-# Steps: import, editmode, playthrough, macos, ios, simulator. The licence is always checked first.
+# Steps: import, editmode, stage, playthrough, macos, ios, simulator. The licence is always checked first.
 # Logs, test results and screenshots go to build/verify, builds to build/, both git-ignored.
 # FENRIR_APPLE_TEAM_ID signs the Xcode project; FENRIR_DEVELOPMENT=1 makes development builds.
 #
@@ -19,11 +19,12 @@ PROJECT="$ROOT/src/ProjectFenrir"
 BUILD="$ROOT/build"
 OUT="$BUILD/verify"
 LOGS="$OUT/logs"
-ALL=(import editmode playthrough macos ios simulator)
+ALL=(import editmode stage playthrough macos ios simulator)
 
 IMPORT_MINUTES=60       # the first import of a clean checkout is by far the longest
 TEST_MINUTES=15
 PLAY_MINUTES=75
+STAGE_MINUTES=20
 BUILD_MINUTES=60
 
 EXIT_NO_LICENCE=198     # Unity's own code for it
@@ -156,12 +157,24 @@ step_playthrough() {
   local mode=(-batchmode)
   (( windowed )) && mode=()
   rm -rf "$OUT/screenshots" "$OUT/playthrough.txt"
-  FENRIR_VERIFY_OUT="$OUT" run_tests playthrough PlayMode Fenrir.Tests.PlayMode $PLAY_MINUTES $mode
+  FENRIR_VERIFY_OUT="$OUT" run_tests playthrough PlayMode Fenrir.Tests.PlayMode $PLAY_MINUTES $mode -testFilter PlaythroughTests
   local code=$?
   if [[ -f "$OUT/playthrough.txt" ]]; then
     grep -A3 "^RESULT" "$OUT/playthrough.txt" | sed 's/^/   /'
     say "     story: ${OUT#$ROOT/}/playthrough.txt, pictures: ${OUT#$ROOT/}/screenshots"
   fi
+  return $code
+}
+
+# The 3D place and its duel, walked and played by script. Pictures again, so with graphics.
+step_stage() {
+  local mode=(-batchmode)
+  (( windowed )) && mode=()
+  rm -rf "$OUT/stage"
+  FENRIR_VERIFY_OUT="$OUT" run_tests stage PlayMode Fenrir.Tests.PlayMode $STAGE_MINUTES $mode -testFilter StageTests
+  local code=$?
+  [[ -f "$OUT/stage/report.txt" ]] && sed 's/^/     /' "$OUT/stage/report.txt"
+  say "     pictures: ${OUT#$ROOT/}/stage"
   return $code
 }
 

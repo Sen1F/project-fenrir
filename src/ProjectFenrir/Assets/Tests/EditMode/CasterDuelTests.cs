@@ -1,0 +1,344 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.CompilerServices;
+using NUnit.Framework;
+using Fenrir.Casting;
+using Fenrir.Config;
+using Fenrir.Duel;
+
+namespace Fenrir.Tests.EditMode
+{
+    /// <summary>The player as a caster (SPELLCASTING.md): the two hands, marks, pouring, drawing, the weapon.</summary>
+    public class CasterDuelTests
+    {
+        private const float Step = 1f / 60f;
+
+        private List<DuelEvent> _events;
+
+        [SetUp]
+        public void SetUp() => _events = new List<DuelEvent>();
+
+        private static string Shipped(string file, [CallerFilePath] string thisFile = "")
+            => Path.Combine(Path.GetDirectoryName(thisFile), "..", "..", "StreamingAssets", "Config", file);
+
+        private static ElementKit Fire() => CastingBook.Parse(File.ReadAllText(Shipped("Casting.json"))).KitFor(Element.Fire);
+
+        private static EnemyDefinition Swordsman(float tell = 0.6f, float speed = 4.5f) => new EnemyDefinition
+        {
+            Id = "swordsman", DisplayName = "Swordsman", Element = Element.Lightning,
+            MaxHealth = 100000f, BaseAttack = 10f, MoveSpeed = speed,
+            Strings = new[] { new AttackPattern("only", new[] { new Strike(StrikeSide.Left, tell, 1f) }) },
+        };
+
+        private DuelEngine Fight(EnemyDefinition enemy, float? energy = null, float guard = 1f)
+        {
+            var setup = new DuelSetup { PlayerElement = Element.Fire, Seed = 7, Kit = Fire(), CasterEnergy = energy, EnemyGuardStart = guard };
+            setup.Enemies.Add(enemy);
+            setup.Spells.AddRange(SpellBook.Parse(File.ReadAllText(Shipped("Spells.json"))).ForElement(Element.Fire));
+            var engine = new DuelEngine(setup, null);
+            engine.OnEvent += _events.Add;
+            return engine;
+        }
+
+        private static void Advance(DuelEngine engine, float seconds)
+        {
+            for (float t = 0f; t < seconds; t += Step) engine.Tick(Step);
+        }
+
+        private int Count(DuelEventType type) => _events.FindAll(e => e.Type == type).Count;
+
+        private static void BreakGuard(DuelEngine engine)
+        {
+            engine.Bolt();
+            Advance(engine, 0.8f);
+            Assert.IsTrue(engine.Front.IsOpen, "the guard should be broken");
+        }
+
+        [Test]
+        public void TheShippedKitLoads()
+        {
+            ElementKit kit = Fire();
+            Assert.AreEqual(0f, kit.Bolt.Cost);
+            Assert.AreEqual(StatusKind.Burning, kit.Mark.Kind);
+            Assert.IsTrue(kit.MarksFrom.Contains(MarkSource.Parry));
+            Assert.AreEqual(20f, kit.Draw.StepEnergy(9));
+        }
+
+        [Test]
+        public void EnergyStartsFullAndFightingGivesNoneBack()
+        {
+            DuelEngine engine = Fight(Swordsman(speed: 0.001f), guard: 0.01f);
+            Assert.AreEqual(GameConfig.EnergyMax, engine.Energy);
+            engine.Bolt();
+            Advance(engine, 0.8f);
+            engine.HandPress(Hand.Right);
+            Advance(engine, 0.7f);
+            engine.HandRelease(Hand.Right);
+            float after = engine.Energy;
+            Assert.Less(after, GameConfig.EnergyMax);
+            engine.Bolt(); Advance(engine, 0.6f);
+            engine.Evade(Evasion.Left); Advance(engine, 0.6f);
+            Assert.AreEqual(after, engine.Energy);
+        }
+
+        [Test]
+        public void ATapIsABoltThatWearsAnIdleGuardAndLaysNoMark()
+        {
+            DuelEngine engine = Fight(Swordsman(speed: 0.001f));
+            engine.HandPress(Hand.Left);
+            Advance(engine, 0.05f);
+            engine.HandRelease(Hand.Left);
+            Advance(engine, 0.8f);
+            Assert.AreEqual(1, Count(DuelEventType.CastLanded));
+            Assert.Less(engine.Front.Guard, GameConfig.EnemyGuardMax);
+            Assert.AreEqual(0, engine.Marks);
+        }
+
+        [Test]
+        public void AFlickThatLandsDuringAStringLaysAMark()
+        {
+            DuelEngine engine = Fight(Swordsman(tell: 2f));
+            while (engine.Front.State != EnemyState.Telegraph) engine.Tick(Step);
+            engine.HandPress(Hand.Right);
+            engine.HandFlick(Hand.Right, CastWay.Right);
+            engine.HandRelease(Hand.Right);
+            Advance(engine, 0.8f);
+            Assert.AreEqual(1, engine.Marks);
+        }
+
+        [Test]
+        public void AFlickAgainstTheBlowParriesAndLaysAMark()
+        {
+            DuelEngine engine = Fight(Swordsman(tell: 1f));
+            while (engine.Front.State != EnemyState.Telegraph) engine.Tick(Step);
+            Advance(engine, 0.9f);
+            engine.Sweep(CastWay.Left);
+            Advance(engine, 0.2f);
+            Assert.AreEqual(1, Count(DuelEventType.StrikeParried));
+            Assert.GreaterOrEqual(engine.Marks, 1);
+            Assert.AreEqual(GameConfig.PlayerMaxHp, engine.PlayerHp);
+        }
+
+        [Test]
+        public void HoldingPoursThePaidSpellInStepsAndSpendsMarks()
+        {
+            DuelEngine engine = Fight(Swordsman(speed: 0.001f), guard: 0.01f);
+            engine.Front.Statuses.Add(Fire().Mark, 2);
+            BreakGuard(engine);
+            float hp = engine.Front.Hp;
+            engine.HandPress(Hand.Right);
+            Advance(engine, GameConfig.StreamAfterSeconds + 0.85f);
+            engine.HandRelease(Hand.Right);
+            Assert.AreEqual(GameConfig.EnergyMax - 25f, engine.Energy, 0.01f);
+            Assert.AreEqual(0, engine.Marks);
+            float slash = engine.SlashDamage;
+            Assert.AreEqual((2 * 0.625f + 2 * 1.25f) * slash, hp - engine.Front.Hp, 0.05f * slash);
+        }
+
+        [Test]
+        public void AnEvasionStopsAPourWithTheRestUnspent()
+        {
+            DuelEngine engine = Fight(Swordsman(speed: 0.001f), guard: 0.01f);
+            BreakGuard(engine);
+            engine.HandPress(Hand.Right);
+            Advance(engine, GameConfig.StreamAfterSeconds + 0.45f);
+            engine.Evade(Evasion.Left);
+            Advance(engine, 1f);
+            Assert.AreEqual(GameConfig.EnergyMax - 12.5f, engine.Energy, 0.01f);
+            Assert.IsFalse(engine.IsStreaming);
+        }
+
+        [Test]
+        public void APourWithoutEnergyFizzles()
+        {
+            DuelEngine engine = Fight(Swordsman(speed: 0.001f), energy: 5f);
+            engine.HandPress(Hand.Right);
+            Advance(engine, 1f);
+            Assert.AreEqual(5f, engine.Energy);
+            Assert.IsTrue(_events.Exists(e => e.Type == DuelEventType.StreamEnded && e.Count == (int)CastEnd.Fizzled));
+        }
+
+        [Test]
+        public void DrawingGivesEnergyInGrowingStepsAndACastEndsIt()
+        {
+            DuelEngine engine = Fight(Swordsman(speed: 0.001f), energy: 0f);
+            Assert.IsTrue(engine.Channel(true));
+            Advance(engine, 1.05f);
+            Assert.AreEqual(15f, engine.Energy, 0.01f);
+            engine.Bolt();
+            Assert.IsFalse(engine.IsChannelling);
+            Advance(engine, 1f);
+            Assert.AreEqual(15f, engine.Energy, 0.01f);
+        }
+
+        [Test]
+        public void ACleanHitEndsDrawingKeepsWhatWasDrawnAndPutsOutAMark()
+        {
+            DuelEngine engine = Fight(Swordsman(tell: 0.9f), energy: 0f);
+            engine.Front.Statuses.Add(Fire().Mark, 2);
+            while (engine.Front.State != EnemyState.Telegraph) engine.Tick(Step);
+            engine.Channel(true);
+            Advance(engine, 1f);
+            Assert.AreEqual(1, Count(DuelEventType.StrikeHitPlayer));
+            Assert.IsFalse(engine.IsChannelling);
+            Assert.AreEqual(5f, engine.Energy, 0.01f);
+            Assert.AreEqual(1, engine.Marks);
+        }
+
+        [Test]
+        public void TheSameSpellHeldInBothHandsIsTheGreatCast()
+        {
+            DuelEngine engine = Fight(Swordsman(speed: 0.001f), guard: 0.01f);
+            engine.Front.Statuses.Add(Fire().Mark, 2);
+            BreakGuard(engine);
+            float hp = engine.Front.Hp;
+            engine.HandPress(Hand.Left);
+            engine.HandPress(Hand.Right);
+            Advance(engine, 1.0f);
+            Assert.IsTrue(engine.Hands.GreatReady);
+            engine.HandRelease(Hand.Left);
+            Advance(engine, 0.6f);
+            Assert.AreEqual(GameConfig.EnergyMax - 80f, engine.Energy, 0.01f);
+            Assert.AreEqual((3.5f + 2 * 1.5f) * engine.SlashDamage, hp - engine.Front.Hp, 0.01f);
+        }
+
+        [Test]
+        public void AStepDropsAGreatCastAtNoCost()
+        {
+            DuelEngine engine = Fight(Swordsman(speed: 0.001f));
+            engine.HandPress(Hand.Left);
+            engine.HandPress(Hand.Right);
+            Advance(engine, 1.0f);
+            engine.Evade(Evasion.Left);
+            Assert.IsFalse(engine.Hands.GatheringGreat);
+            Assert.AreEqual(GameConfig.EnergyMax, engine.Energy);
+        }
+
+        [Test]
+        public void TheWeaponIsPaidOnceLastsItsUsesAndThenDissipates()
+        {
+            DuelEngine engine = Fight(Swordsman(speed: 0.001f), guard: 0.01f);
+            Assert.IsTrue(engine.Conjure());
+            Advance(engine, 0.6f);
+            Assert.AreEqual(GameConfig.EnergyMax - 50f, engine.Energy, 0.01f);
+            Assert.AreEqual(1f, engine.WeaponLeft);
+            BreakGuard(engine);
+            for (int i = 0; i < 20 && engine.IsArmed; i++)
+            {
+                engine.Bolt();
+                Advance(engine, 0.7f);
+            }
+            Assert.IsFalse(engine.IsArmed);
+            Assert.AreEqual(2, Count(DuelEventType.WeaponFading));
+            Assert.IsTrue(_events.Exists(e => e.Type == DuelEventType.WeaponDropped && e.Detail == 1 && !e.Flag));
+            Assert.AreEqual(GameConfig.EnergyMax - 50f, engine.Energy, 0.01f);
+        }
+
+        [Test]
+        public void AHeldCutShattersTheWeaponForDamage()
+        {
+            DuelEngine engine = Fight(Swordsman(speed: 0.001f), guard: 0.01f);
+            engine.Conjure();
+            Advance(engine, 0.6f);
+            BreakGuard(engine);
+            float hp = engine.Front.Hp;
+            engine.HandPress(Hand.Right);
+            Advance(engine, 1.0f);
+            engine.HandRelease(Hand.Right);
+            Advance(engine, 0.6f);
+            Assert.IsFalse(engine.IsArmed);
+            Assert.IsTrue(_events.Exists(e => e.Type == DuelEventType.WeaponDropped && e.Flag));
+            Assert.Greater(hp - engine.Front.Hp, 0f);
+        }
+
+        [Test]
+        public void ACastLowersTheGuardWhichReturnsByItselfButNotPerfect()
+        {
+            DuelEngine engine = Fight(Swordsman(tell: 1.2f));
+            while (engine.Front.State != EnemyState.Telegraph) engine.Tick(Step);
+            engine.SetBlock(true);
+            engine.Tick(Step);
+            Assert.IsTrue(engine.IsBlocking);
+            engine.Bolt();
+            engine.Tick(Step);
+            Assert.IsFalse(engine.IsBlocking);
+            while (Count(DuelEventType.StrikeBlocked) + Count(DuelEventType.StrikePerfectBlocked) + Count(DuelEventType.StrikeHitPlayer) == 0)
+                engine.Tick(Step);
+            Assert.AreEqual(1, Count(DuelEventType.StrikeBlocked));
+        }
+
+        [Test]
+        public void ATapWhileReelingIsKeptNotSwallowed()
+        {
+            DuelEngine engine = Fight(Swordsman(tell: 0.5f));
+            while (Count(DuelEventType.StrikeHitPlayer) == 0) engine.Tick(Step);
+            Assert.IsTrue(engine.IsReeling);
+            Advance(engine, GameConfig.PlayerHitStunSeconds - 0.15f);
+            engine.HandPress(Hand.Right);
+            engine.HandRelease(Hand.Right);
+            Advance(engine, 0.8f);
+            Assert.GreaterOrEqual(Count(DuelEventType.CastReleased), 1);
+        }
+
+        [Test]
+        public void TheEnemySaysHowFarItIs()
+        {
+            DuelEngine engine = Fight(Swordsman(tell: 1f));
+            Assert.AreEqual(EnemyMovement.Stalking, engine.Front.Movement);
+            while (engine.Front.State != EnemyState.Telegraph) engine.Tick(Step);
+            Advance(engine, 0.6f);
+            Assert.AreEqual(EnemyMovement.InReach, engine.Front.Movement);
+            Assert.IsTrue(engine.Front.Near);
+            Assert.GreaterOrEqual(Count(DuelEventType.RangeChanged), 2);
+        }
+
+        [Test]
+        public void HeatRisesWithFlicksInAStringCoolsAndWhiteFlaresOut()
+        {
+            DuelEngine engine = Fight(Swordsman(tell: 3f));
+            Assert.AreEqual("Cold", engine.Temper.StageName);
+            while (engine.Front.State != EnemyState.Telegraph) engine.Tick(Step);
+            engine.Sweep(CastWay.Right);
+            Advance(engine, 0.7f);
+            Assert.AreEqual("Flame", engine.Temper.StageName);
+            engine.Sweep(CastWay.Left);
+            Advance(engine, 0.7f);
+            Assert.AreEqual("White", engine.Temper.StageName);
+            Assert.Greater(engine.Temper.PourScale, 1f);
+            Assert.Less(engine.Temper.GuardScale, 1f);
+        }
+
+        [Test]
+        public void HeatCoolsWhenLeftAlone()
+        {
+            var heat = new Temper(Fire().Temper);
+            heat.Raise();
+            Assert.IsFalse(heat.Tick(1.9f, out _));
+            Assert.IsTrue(heat.Tick(0.2f, out bool spent));
+            Assert.IsFalse(spent);
+            Assert.AreEqual(0, heat.Stage);
+        }
+
+        [Test]
+        public void WhiteHeatFlaresOutToColdHoweverItIsFed()
+        {
+            var heat = new Temper(Fire().Temper);
+            heat.Raise(); heat.Raise();
+            bool spent = false;
+            for (int i = 0; i < 5 && !spent; i++) { heat.Raise(); heat.Tick(1f, out spent); }
+            Assert.IsTrue(spent);
+            Assert.AreEqual(0, heat.Stage);
+        }
+
+        [Test]
+        public void WithoutAKitTheOldSwordStays()
+        {
+            var setup = new DuelSetup { PlayerElement = Element.Fire, Seed = 7 };
+            setup.Enemies.Add(Swordsman());
+            var engine = new DuelEngine(setup, null);
+            Assert.IsFalse(engine.IsCaster);
+            Assert.AreEqual(0f, engine.Energy);
+            Assert.IsTrue(engine.Jab());
+        }
+    }
+}

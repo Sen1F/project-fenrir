@@ -12,7 +12,7 @@ FW="$(ls -d "$UA/NetCoreRuntime/shared/Microsoft.NETCore.App"/*/ | tail -1)"
 VER="$(basename "$FW")"
 refs=(); for d in "$FW"*.dll; do refs+=(-r:"$d"); done
 
-src=("${(@f)$(find "$S/Config" "$S/Traits" "$S/Duel" "$S/Run" -name '*.cs' ! -name 'ElementPalette.cs' 2>/dev/null)}")
+src=("${(@f)$(find "$S/Config" "$S/Traits" "$S/Duel" "$S/Casting" "$S/Run" -name '*.cs' ! -name 'ElementPalette.cs' 2>/dev/null)}")
 src+=("$S/Evolution/EvolutionCandidate.cs" "$S/Evolution/EvolutionChecker.cs"
       "$S/Evolution/EvolutionSignatureConfig.cs" "$S/Evolution/IEvolutionChecker.cs"
       "$S/Combat/DeathClassifier.cs" "$S/Combat/AttackData.cs" "$S/Combat/AttackResolver.cs"

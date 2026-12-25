@@ -36,7 +36,7 @@ namespace Fenrir.Stage
         private Footing(Leg[] legs, float ankle, float toe) => (_legs, _ankle, _toe) = (legs, ankle, toe);
 
         /// <summary>Null for a body whose legs cannot be found. The body stands at rest when this is called.</summary>
-        public static Footing For(Transform[] joints, float ground)
+        public static Footing For(Transform[] joints)
         {
             Transform Find(string name) => Array.Find(joints, j => string.Equals(j.name.Replace('_', '.'), name, StringComparison.OrdinalIgnoreCase));
             var legs = new Leg[2];

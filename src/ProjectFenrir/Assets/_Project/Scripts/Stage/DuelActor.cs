@@ -97,7 +97,7 @@ namespace Fenrir.Stage
             actor.OffHand = Array.Find(actor._body.Joints, joint => joint.name.ToLowerInvariant().Replace('_', '.').Contains("hand.l")) ?? actor._body.Chest;
             if (actor._body.Has(ActorClips.Rush)) actor._rush = new Steps(actor._body, ActorClips.Rush, root.transform);
             foreach (Material m in actor._body.Skin.All) m.SetFloat(StageMaterials.Id.ShadowGround, at.y);
-            actor._feet = Footing.For(actor._body.Joints, root.transform.position.y);
+            actor._feet = Footing.For(actor._body.Joints);
             actor.Advance(0f);
             return actor;
         }

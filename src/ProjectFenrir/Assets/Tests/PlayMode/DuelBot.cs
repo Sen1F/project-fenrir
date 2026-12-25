@@ -10,9 +10,11 @@ namespace Fenrir.Tests.PlayMode
 {
     /// <summary>
     /// Fights with two thumbs on the real controls: the pad over the enemy for jabs, slashes, parries
-    /// and heavies, and the on-screen buttons for dodging, guarding and spells. Reads the engine only
-    /// to time its touches; it never calls it. Mixes every defence and attack so each control is used,
-    /// and falls back to plain dodge-and-slash in a fight it has already lost.
+    /// and heavies, and the on-screen buttons for moving, guarding and spells. Reads the engine only
+    /// to time its touches and to see what a player sees (which blow is coming, whether the enemy
+    /// has braced); it never calls it. Answers each blow with a move that beats it, mixes every
+    /// defence and attack so each control is used, presses the enemy's guard between its strings,
+    /// and falls back to plain evade-and-slash in a fight it has already lost.
     /// </summary>
     internal sealed class DuelBot
     {
@@ -51,6 +53,9 @@ namespace Fenrir.Tests.PlayMode
         private readonly Dictionary<int, Read> _reads = new();
         private readonly DuelGesturePad _pad;
         private readonly Dictionary<string, DuelButton> _buttons = new();
+        private static readonly Evasion[] Evasions = { Evasion.Left, Evasion.Right, Evasion.Duck, Evasion.Back };
+        private readonly List<Evasion> _ways = new();
+        private int _evasions;
 
         private bool  _guarding;
         private bool  _tapping;
@@ -72,6 +77,8 @@ namespace Fenrir.Tests.PlayMode
             _screen  = screen;
             _engine  = screen.Engine;
             _careful = careful;
+            // Thumbs, whatever the machine: on a desktop the screen would otherwise show no buttons.
+            screen.SetScheme(DuelInputScheme.Touch);
             _pad     = screen.GetComponentInChildren<DuelGesturePad>(false);
             foreach (DuelButton button in screen.GetComponentsInChildren<DuelButton>(true)) _buttons[button.name] = button;
             _engine.OnEvent += OnEvent;
@@ -130,7 +137,8 @@ namespace Fenrir.Tests.PlayMode
 
                 float left = enemy.SecondsToImpact;
                 soonest = Mathf.Min(soonest, left);
-                if (read.Done) continue;
+                // A fake is pulled before it lands: there is nothing to answer.
+                if (read.Done || enemy.CurrentStrike.Feint) continue;
 
                 StrikeSide side = enemy.CurrentStrike.Side;
                 switch (read.Answer)
@@ -167,15 +175,23 @@ namespace Fenrir.Tests.PlayMode
             return soonest;
         }
 
-        private static SlashDirection Toward(StrikeSide side)
-            => side == StrikeSide.Left ? SlashDirection.Left : side == StrikeSide.Right ? SlashDirection.Right : SlashDirection.Up;
+        private static SlashDirection Toward(StrikeSide side) => DuelRules.ParryFor(side);
 
+        /// <summary>Any move that gets out of this blow, a different one each time so every button is used.</summary>
         private bool Dodge(StrikeSide strike)
         {
             HoldGuard(false);
-            // Away from the blow.
-            return TapLeft(strike == StrikeSide.Left ? "DodgeRight" : "DodgeLeft");
+            _ways.Clear();
+            foreach (Evasion way in Evasions)
+                if (DuelRules.Avoids(way, strike)) _ways.Add(way);
+            if (_ways.Count == 0) return false;
+            if (!TapLeft(ButtonFor(_ways[_evasions % _ways.Count]))) return false;
+            _evasions++;
+            return true;
         }
+
+        private static string ButtonFor(Evasion way)
+            => way == Evasion.Left ? "DodgeLeft" : way == Evasion.Right ? "DodgeRight" : way == Evasion.Duck ? "Duck" : "StepBack";
 
         private void HoldGuard(bool hold)
         {
@@ -203,7 +219,14 @@ namespace Fenrir.Tests.PlayMode
             if (soonest > GameConfig.SpellCastSeconds + SafeMargin && TryCast()) return;
 
             DuelEnemy front = _engine.Front;
-            if (front == null || !front.IsOpen || soonest <= GameConfig.SlashRecoverSeconds + SafeMargin) return;
+            if (front == null || soonest <= GameConfig.SlashRecoverSeconds + SafeMargin) return;
+            if (!front.IsOpen)
+            {
+                // Between its strings: cut at its guard to wear it, but not once it has braced.
+                if (front.State == EnemyState.Idle && !front.Braced && float.IsPositiveInfinity(soonest))
+                    Swipe(Slashes[_attacks++ % Slashes.Length], "slash");
+                return;
+            }
 
             _attacks++;
             float heavy = GameConfig.HeavyAttackChargeSeconds + SafeMargin;
@@ -341,7 +364,7 @@ namespace Fenrir.Tests.PlayMode
             if (Pace.Now < _nextExperiment || _rightMoves.Count > 0) return;
             _nextExperiment = Pace.Now + ExperimentPeriod;
 
-            switch (_experiments++ % 11)
+            switch (_experiments++ % 13)
             {
                 case 0:  if (PressPad("jab")) _rightMoves.Enqueue(_right.Up); break;
                 case 1:  Swipe(SlashDirection.Left, "slash"); break;
@@ -353,6 +376,8 @@ namespace Fenrir.Tests.PlayMode
                 case 7:  HoldGuard(true); _holdUntil = Time.realtimeSinceStartup + LongHoldSeconds; break;
                 case 8:  if (PressPad("heavy")) _holdUntil = Time.realtimeSinceStartup + LongHoldSeconds; break;
                 case 9:  TapRight("Spell1"); break;
+                case 10: TapLeft("Duck"); break;
+                case 11: TapLeft("StepBack"); break;
                 default: TapRight("Spell2"); break;
             }
         }

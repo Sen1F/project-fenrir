@@ -104,7 +104,7 @@ namespace Fenrir.Tests.EditMode
             Assert.IsFalse(events.Exists(e => e.Type == DuelEventType.StrikeHitPlayer));
 
             Assert.IsTrue(engine.Dodge(Away(lesson.HeldSide)));
-            Assert.GreaterOrEqual(RunUntil(engine, lesson, () => lesson.Current == LessonStep.Strike, 2f), 0f);
+            Assert.GreaterOrEqual(RunUntil(engine, lesson, () => lesson.Current == LessonStep.Slash, 2f), 0f);
         }
 
         [Test]
@@ -114,7 +114,7 @@ namespace Fenrir.Tests.EditMode
             DuelEngine engine = FirstFight(lesson);
             RunUntil(engine, lesson, () => lesson.Cue == LessonCue.DodgeNow);
             engine.Dodge(lesson.HeldSide == StrikeSide.Center ? StrikeSide.Left : lesson.HeldSide);
-            Assert.GreaterOrEqual(RunUntil(engine, lesson, () => lesson.Current == LessonStep.Strike, 2f), 0f);
+            Assert.GreaterOrEqual(RunUntil(engine, lesson, () => lesson.Current == LessonStep.Slash, 2f), 0f);
         }
 
         [Test]
@@ -151,7 +151,7 @@ namespace Fenrir.Tests.EditMode
 
             engine.AttackCancel();
             engine.Slash(Toward(lesson.HeldSide));
-            Assert.GreaterOrEqual(RunUntil(engine, lesson, () => lesson.Current == LessonStep.Heavy, 2f), 0f);
+            Assert.GreaterOrEqual(RunUntil(engine, lesson, () => lesson.Current == LessonStep.Finished, 2f), 0f);
         }
 
         [Test]
@@ -164,7 +164,20 @@ namespace Fenrir.Tests.EditMode
             lesson.On(new DuelEvent(DuelEventType.StrikeDodged));
             Assert.AreEqual(LessonStep.Guard, lesson.Current, "a landed slash is also a strike in an opening");
             lesson.On(new DuelEvent(DuelEventType.StrikeBlocked));
-            Assert.AreEqual(LessonStep.Heavy, lesson.Current);
+            Assert.AreEqual(LessonStep.Finished, lesson.Current, "the heavy attack is no longer taught");
+        }
+
+        [Test]
+        public void TheLessonIsShort_AStepIsLeftBehindAfterItsHeldBlows_LearntOrNot()
+        {
+            var lesson = new DuelLesson();
+            var events = new List<DuelEvent>();
+            DuelEngine engine = FirstFight(lesson, events: events);
+            // Someone who never answers: each held blow lands in the end.
+            int Hits() => events.FindAll(e => e.Type == DuelEventType.StrikeHitPlayer).Count;
+            Assert.GreaterOrEqual(RunUntil(engine, lesson, () => Hits() >= GameConfig.LessonHoldsPerStep), 0f);
+            Assert.AreNotEqual(LessonStep.Dodge, lesson.Current, "the dodge has had its held blows");
+            Assert.AreEqual(DuelOutcome.Ongoing, engine.Outcome);
         }
 
         [Test]
@@ -194,7 +207,7 @@ namespace Fenrir.Tests.EditMode
         {
             var lesson = new DuelLesson();
             lesson.On(new DuelEvent(DuelEventType.StrikeDodged));
-            Assert.AreEqual(LessonStep.Strike, new DuelLesson(lesson.DoneSteps).Current);
+            Assert.AreEqual(LessonStep.Slash, new DuelLesson(lesson.DoneSteps).Current);
         }
 
         [Test]

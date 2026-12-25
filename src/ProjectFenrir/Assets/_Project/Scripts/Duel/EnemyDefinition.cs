@@ -36,6 +36,11 @@ namespace Fenrir.Duel
         /// <summary>Above 1 is quicker: wind-ups and the gap between chains are divided by it.</summary>
         public float    TempoFactor  = 1f;
         public EnemyTag[] Tags       = Array.Empty<EnemyTag>();
+        /// <summary>
+        /// The strings of blows it fights with (COMBAT_MODEL.md, "Strings"). An enemy with none
+        /// attacks with the patterns its behaviours name in <see cref="AttackLibrary"/>.
+        /// </summary>
+        public AttackPattern[] Strings = Array.Empty<AttackPattern>();
     }
 
     /// <summary>Lookup of every enemy and boss by id.</summary>
@@ -129,6 +134,7 @@ namespace Fenrir.Duel
                 DamageFactor = Optional(map, "DamageFactor", id, 1f),
                 TempoFactor  = Optional(map, "TempoFactor", id, 1f),
                 Tags         = TagsOf(map, id),
+                Strings      = StringsOf(map, id),
             };
 
             var phases = new List<EnemyPhase>();
@@ -167,6 +173,61 @@ namespace Fenrir.Duel
             return value is double number ? (float)number
                 : throw new FormatException($"EnemyDefinitions: '{key}' in '{owner}' must be a number.");
         }
+
+        private static AttackPattern[] StringsOf(Dictionary<string, object> map, string owner)
+        {
+            var strings = new List<AttackPattern>();
+            foreach (object raw in ListOf(map, "Strings"))
+            {
+                if (raw is not Dictionary<string, object> entry)
+                    throw new FormatException($"EnemyDefinitions: each string of '{owner}' must be an object.");
+                string name = Text(entry, "Id");
+                if (strings.Exists(s => s.Name == name))
+                    throw new FormatException($"EnemyDefinitions: duplicate string '{name}' in '{owner}'.");
+
+                var blows = new List<Strike>();
+                foreach (object rawBlow in ListOf(entry, "Blows"))
+                {
+                    if (rawBlow is not Dictionary<string, object> blow)
+                        throw new FormatException($"EnemyDefinitions: each blow of '{name}' in '{owner}' must be an object.");
+                    string sideText = Text(blow, "Side");
+                    if (!Enum.TryParse(sideText, false, out StrikeSide side) || !Enum.IsDefined(typeof(StrikeSide), side)
+                        || char.IsDigit(sideText[0]))
+                        throw new FormatException($"EnemyDefinitions: unknown side '{sideText}' in string '{name}' of '{owner}'.");
+                    float tell = Number(blow, "Tell", owner);
+                    if (!(tell > 0f))
+                        throw new FormatException($"EnemyDefinitions: 'Tell' in string '{name}' of '{owner}' must be above 0.");
+                    bool feint = Flag(blow, "Feint");
+                    blows.Add(new Strike(side, tell, feint ? 0f : Number(blow, "Damage", owner),
+                                         unblockable: Flag(blow, "Heavy"), projectile: Flag(blow, "Projectile"), feint: feint));
+                }
+                if (blows.Count == 0)
+                    throw new FormatException($"EnemyDefinitions: string '{name}' of '{owner}' has no blows.");
+                if (blows[blows.Count - 1].Feint)
+                    throw new FormatException($"EnemyDefinitions: string '{name}' of '{owner}' ends on a feint.");
+
+                var pattern = new AttackPattern(name, blows.ToArray())
+                {
+                    MinRating   = (int)Optional(entry, "MinRating", owner, GameConfig.RatingMin),
+                    MinExchange = (int)Optional(entry, "MinExchange", owner, 0f),
+                };
+                if (entry.TryGetValue("Attack", out object attack) && attack is string attackId) pattern.AttackId = attackId;
+                if (entry.TryGetValue("Counters", out object counters))
+                {
+                    if (counters is not string text || !Enum.TryParse(text, false, out AnswerKind kind)
+                        || kind.ToString() != text || kind == AnswerKind.None)
+                        throw new FormatException($"EnemyDefinitions: unknown 'Counters' in string '{name}' of '{owner}'.");
+                    pattern.Counters = kind;
+                }
+                strings.Add(pattern);
+            }
+            if (strings.Count > 0 && !strings.Exists(s => s.MinRating <= GameConfig.RatingMin && s.MinExchange == 0))
+                throw new FormatException($"EnemyDefinitions: '{owner}' needs a string it knows at every rating from the first exchange.");
+            return strings.ToArray();
+        }
+
+        private static bool Flag(Dictionary<string, object> map, string key)
+            => map.TryGetValue(key, out object value) && value is bool flag && flag;
 
         private static EnemyTag[] TagsOf(Dictionary<string, object> map, string owner)
         {

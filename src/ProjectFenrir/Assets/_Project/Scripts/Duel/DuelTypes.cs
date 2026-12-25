@@ -12,8 +12,21 @@ namespace Fenrir.Duel
     /// </summary>
     public enum EnemyState { Idle, Telegraph, Recover, Staggered, Stunned, Dead }
 
-    /// <summary>Swipe direction. Left, right and up also parry a left, right or overhead strike.</summary>
+    /// <summary>
+    /// Swipe direction. A swipe against a blow parries it: left against a blow from the left, right
+    /// against one from the right, up against an overhead, down against a low sweep, and either side
+    /// against a thrust.
+    /// </summary>
     public enum SlashDirection { Left, Right, Up, Down }
+
+    /// <summary>How the player moves out of a blow's path. Which blows each one avoids is in DuelRules.</summary>
+    public enum Evasion { Left, Right, Duck, Back }
+
+    /// <summary>How the player met a blow; the enemy remembers the last few and answers a habit.</summary>
+    public enum AnswerKind { None, Sidestep, Duck, Back, Guard, Parry }
+
+    /// <summary>What wore an enemy's guard down.</summary>
+    public enum GuardWear { Parry, PerfectGuard, Evade, Press, Heavy, Trade }
 
     /// <summary>What an enemy is in this encounter; sets the rank modifier of its rating.</summary>
     public enum EnemyRank { Minion, Standard, Boss }
@@ -27,19 +40,27 @@ namespace Fenrir.Duel
     /// <summary>What just happened in a duel. The presentation layer turns these into motion, flashes and sound.</summary>
     public enum DuelEventType
     {
-        TelegraphStarted,   // Enemy, Side, Amount = visible wind-up seconds, Flag = unblockable
-        StrikeDodged,       // Enemy, Side; Flag = avoided by a spell's evade
+        // A blow begins. Contact falls Amount seconds later (DuelEnemy.SecondsToImpact is exact and
+        // includes a delayed blow's held beat). Enemy, Side, Amount = visible wind-up seconds,
+        // Flag = cannot be guarded or parried, Detail = index in the string, Count = blows in the string.
+        TelegraphStarted,
+        // Contact, one of these per blow:
+        StrikeDodged,       // Enemy, Side; Flag = avoided by a spell's evade; Detail = (int)Evasion
         StrikeBlocked,      // Enemy, Side, Amount = damage taken
         StrikePerfectBlocked, // Enemy, Side
-        StrikeParried,      // Enemy, Side
+        StrikeParried,      // Enemy, Side, Detail = (int)SlashDirection of the swipe: the blow is knocked aside and the string goes on
         StrikeReflected,    // Enemy, Side, Amount = damage thrown back
         StrikeHitPlayer,    // Enemy, Side, Amount = damage taken
         StrikeInterrupted,  // Enemy: its wind-up was cancelled and it returned to guard
+        // The player's attacks. Count = step of the combo inside an opening (1 for the first), 0
+        // outside one. Flag = landed while the enemy was winding up, at reduced damage.
         PlayerJabHit,       // Enemy, Amount = damage dealt
         PlayerSlashHit,     // Enemy, Amount = damage dealt, Detail = (int)SlashDirection
         PlayerHeavyHit,     // Enemy, Amount = damage dealt
         CounterHit,         // Enemy, Amount = damage dealt by a parry's counter
-        AttackDeflected,    // Enemy, Amount = damage dealt, Detail = (int)PlayerAttack
+        // The enemy caught the attack on its guard. Enemy, Detail = (int)PlayerAttack,
+        // Count = (int)SlashDirection for a slash, Flag = thrown into a blow about to land (a parry attempt).
+        AttackDeflected,
         PatternTriggered,   // Enemy, Detail = (int)ComboPattern
         SpellCast,          // Detail = slot (0-2, or -1 for the ultimate), Flag = ultimate
         PlayerSpellHit,     // Enemy, Amount = damage dealt, Detail = slot as above
@@ -56,6 +77,15 @@ namespace Fenrir.Duel
         ArmourBroken,
         PlayerDied,
         Won,
+        StringStarted,      // Enemy, Count = blows in the string
+        StringEnded,        // Enemy, Flag = it is left off balance (an opening follows)
+        BlowFeinted,        // Enemy, Side: the wind-up was a fake; the next blow starts at once
+        GuardWorn,          // Enemy, Amount = share of its guard left, Detail = (int)GuardWear
+        GuardBroken,        // Enemy: its guard is gone and the long opening begins
+        AttackSlipped,      // Enemy, Detail = (int)PlayerAttack, Count = (int)SlashDirection: it stepped out of a repeated attack
+        AttackParried,      // Enemy, Detail = (int)PlayerAttack, Count = (int)SlashDirection: it knocked the player's blade away and strikes back
+        Finisher,           // Enemy, Amount = damage dealt, Detail = (int)SlashDirection, or -1 for a heavy: it is thrown back and the opening ends
+        KillingBlow,        // Enemy, Detail = (int)SlashDirection or -1, Flag = it was the last enemy; raised before EnemyDied
     }
 
     public readonly struct DuelEvent
@@ -66,10 +96,12 @@ namespace Fenrir.Duel
         public readonly float         Amount;
         public readonly bool          Flag;
         public readonly int           Detail;
+        public readonly int           Count;
 
         public DuelEvent(DuelEventType type, int enemy = -1, StrikeSide side = StrikeSide.Center,
-                         float amount = 0f, bool flag = false, int detail = 0)
+                         float amount = 0f, bool flag = false, int detail = 0, int count = 0)
         {
+            Count  = count;
             Type   = type;
             Enemy  = enemy;
             Side   = side;
@@ -142,6 +174,22 @@ namespace Fenrir.Duel
         public float      DamageTaken     { get; internal set; }
         /// <summary>True when the current strike holds an extra beat at the top of its wind-up.</summary>
         public bool       CurrentStrikeDelayed { get; internal set; }
+        /// <summary>What is left of its guard. Parries, clean evasions and pressure wear it; at nothing it breaks.</summary>
+        public float      Guard           { get; internal set; } = GameConfig.EnemyGuardMax;
+        public float      GuardFraction   => Guard / GameConfig.EnemyGuardMax;
+        /// <summary>Its guard is broken: the long opening is under way.</summary>
+        public bool       Broken          { get; internal set; }
+        /// <summary>
+        /// It has caught as many attacks on its guard as it will: the next one it knocks away. A
+        /// stance the player can read before being greedy.
+        /// </summary>
+        public bool       Braced          => State == EnemyState.Idle && PressCount >= GameConfig.PressLimit;
+        /// <summary>Attacks landed in the opening under way.</summary>
+        public int        Combo           { get; internal set; }
+        /// <summary>Strings it has begun in this fight.</summary>
+        public int        Exchanges       { get; internal set; }
+        /// <summary>Id of the string under way; empty between strings.</summary>
+        public string     CurrentStringId => State == EnemyState.Telegraph && Pattern != null ? Pattern.Name : "";
         /// <summary>Strikes in the chain under way, and the index of the current one.</summary>
         public int        ChainLength     { get; internal set; }
         public int        StrikeIndex     { get; internal set; }
@@ -149,7 +197,7 @@ namespace Fenrir.Duel
         /// Id of the attack winding up or striking (an <see cref="AttackLibrary"/> id, the pattern's
         /// name); empty once the chain ends, is interrupted or the enemy is opened.
         /// </summary>
-        public string     CurrentAttackId => State == EnemyState.Telegraph && Pattern != null ? Pattern.Name : "";
+        public string     CurrentAttackId => State == EnemyState.Telegraph && Pattern != null ? Pattern.AttackId : "";
 
         internal float StateTimer;
         internal float TelegraphLength;
@@ -162,6 +210,14 @@ namespace Fenrir.Duel
         internal bool  CleaveUsed;
         /// <summary>An attack was deflected since this enemy was last open.</summary>
         internal bool  GuardStruck;
+        internal float GuardWornAt = float.NegativeInfinity;
+        /// <summary>Attacks it has caught on its guard since it last attacked or was open, and the last one's direction.</summary>
+        internal int   PressCount;
+        internal int   LastPress = NoPress;
+        internal const int NoPress = int.MinValue;
+        /// <summary>The blow that just made contact was evaded or parried.</summary>
+        internal bool  LastBlowBeaten;
+        internal bool  UsesStrings;
         internal int   ArmourHits;
         internal float SlowUntil = float.NegativeInfinity;
         internal float SlowFactor = 1f;

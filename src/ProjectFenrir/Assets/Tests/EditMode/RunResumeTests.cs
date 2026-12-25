@@ -147,8 +147,8 @@ namespace Fenrir.Tests.EditMode
             foreach (DuelEnemy enemy in engine.Enemies)
             {
                 if (enemy.SecondsToImpact > 0.13f || random.Next(100) >= skill) continue;
-                if (random.Next(2) == 0) engine.Dodge(StrikeSide.Left);
-                else                     engine.SetBlock(true);
+                if (enemy.CurrentStrike.Unblockable || random.Next(2) == 0) engine.Evade(DuelRules.EvasionFor(enemy.CurrentStrike.Side));
+                else engine.SetBlock(true);
                 return;
             }
             if (engine.IsBlocking && random.Next(20) == 0) engine.SetBlock(false);

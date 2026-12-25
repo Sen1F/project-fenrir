@@ -18,6 +18,7 @@ namespace Fenrir.Tests.EditMode
         {
             public readonly List<(SoundCue Cue, float Pan, float Pitch, float Volume, float Delay)> Played = new();
             public readonly List<(int Voice, SoundCue Cue, float Pan, float Seconds)> Held = new();
+            public float LastHeldPitch;
             public readonly HashSet<int> Sounding = new();
             public readonly List<SoundCue> Cancelled = new();
             public readonly List<HapticCue> Felt = new();
@@ -32,6 +33,7 @@ namespace Fenrir.Tests.EditMode
             public void Hold(int voice, SoundCue cue, float pan, float pitch, float seconds)
             {
                 Held.Add((voice, cue, pan, seconds));
+                LastHeldPitch = pitch;
                 Sounding.Add(voice);
             }
             public void Release(int voice) => Sounding.Remove(voice);
@@ -377,6 +379,47 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(1, _out.Silences);
             Same(new[] { SoundCue.PlayerDeath }, _out.Played.Select(p => p.Cue));
             Same(new[] { HapticCue.Heavy }, _out.Felt);
+        }
+
+        [Test]
+        public void TheGuardBreaking_IsHeardAndFelt_AndPressingItIsHeard()
+        {
+            Start();
+            _feedback.Handle(new DuelEvent(DuelEventType.GuardWorn, 0, detail: (int)GuardWear.Press));
+            Assert.AreEqual(1, _out.Count(SoundCue.Deflect), "a cut caught on its guard");
+            _feedback.Handle(new DuelEvent(DuelEventType.GuardWorn, 0, detail: (int)GuardWear.Parry));
+            Assert.AreEqual(1, _out.Count(SoundCue.Deflect), "a parry has its own sound");
+
+            _feedback.Handle(new DuelEvent(DuelEventType.GuardBroken, 0));
+            Assert.AreEqual(1, _out.Count(SoundCue.ArmourBreak));
+            _feedback.Frame(1f);
+            Same(new[] { HapticCue.Medium }, _out.Felt);
+        }
+
+        [Test]
+        public void BeingParried_BeingSlipped_AndTheFinisher_AreEachHeard()
+        {
+            Start();
+            _feedback.Handle(new DuelEvent(DuelEventType.AttackSlipped, 0));
+            Assert.AreEqual(1, _out.Count(SoundCue.StrikeMiss));
+            _feedback.Handle(new DuelEvent(DuelEventType.AttackParried, 0));
+            Assert.Less(_out.Played.Last(p => p.Cue == SoundCue.Parry).Pitch, 1f, "lower than the player's own parry");
+            _feedback.Handle(new DuelEvent(DuelEventType.Finisher, 0));
+            Assert.AreEqual(1, _out.Count(SoundCue.Cleave));
+        }
+
+        [Test]
+        public void ASweepSoundsLower_AndAThrustHigher_ThanASideBlow()
+        {
+            float PitchOf(StrikeSide side)
+            {
+                Start();
+                _feedback.Handle(new DuelEvent(DuelEventType.TelegraphStarted, 0, side, amount: 0.5f));
+                Assert.AreEqual(1, _out.Held.Count);
+                return _out.LastHeldPitch;
+            }
+            Assert.Less(PitchOf(StrikeSide.Low), PitchOf(StrikeSide.Left));
+            Assert.Greater(PitchOf(StrikeSide.Thrust), PitchOf(StrikeSide.Left));
         }
 
         [Test]

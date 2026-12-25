@@ -12,7 +12,7 @@ namespace Fenrir.Tests.EditMode
     {
         private const float Step = 1f / 60f;
         private const float Slash15 = GameConfig.BaseSlashDamage;   // level 1 slash
-        private const float Deflected = Slash15 * GameConfig.DeflectedDamageFraction;
+        private const float Deflected = 0f;   // an attack caught on the guard wears it and does no damage
 
         private List<BehaviorEvent> _emitted;
         private List<DuelEvent>     _events;
@@ -182,7 +182,7 @@ namespace Fenrir.Tests.EditMode
             Assert.IsTrue(engine.Front.IsGuarding);
             Assert.IsTrue(engine.Jab());
 
-            Assert.AreEqual(80f - Slash15 * GameConfig.JabDamageMultiplier * GameConfig.DeflectedDamageFraction,
+            Assert.AreEqual(80f,
                             engine.Front.Hp, 0.001f);
             Assert.AreEqual(0f, engine.Energy, 0.001f, "a deflected attack earns no energy");
             Assert.AreEqual(1, CountOf(DuelEventType.AttackDeflected));
@@ -249,14 +249,92 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void AttackDuringRecovery_IsIgnored()
+        public void AttackDuringRecovery_IsKept_AndTheLatestWins()
         {
             DuelEngine engine = Engine(Element.Water, Wolf(attack: 0f));
             AdvanceToOpening(engine);
             Assert.IsTrue(engine.Slash(SlashDirection.Left));
-            Assert.IsFalse(engine.Slash(SlashDirection.Right));
-            Assert.IsFalse(engine.Jab());
+            Assert.IsTrue(engine.Slash(SlashDirection.Right), "kept");
+            Assert.IsTrue(engine.Jab(), "replaces the kept slash");
             Assert.AreEqual(1, CountOf(DuelEventType.PlayerSlashHit) + CountOf(DuelEventType.PlayerJabHit));
+            Assert.IsTrue(engine.HasBufferedInput);
+
+            Advance(engine, GameConfig.SlashRecoverSeconds + Step);
+            Assert.AreEqual(1, CountOf(DuelEventType.PlayerSlashHit), "the slash that was replaced never happens");
+            Assert.AreEqual(1, CountOf(DuelEventType.PlayerJabHit));
+            Assert.IsFalse(engine.HasBufferedInput);
+        }
+
+        [Test]
+        public void KeptInput_HappensTheInstantTheRecoveryEnds_AtAnyStepSize()
+        {
+            foreach (float step in new[] { 1f / 60f, 0.05f, 0.11f })
+            {
+                _events.Clear();
+                DuelEngine engine = Engine(Element.Water, Wolf(attack: 0f));
+                AdvanceToOpening(engine);
+                engine.Slash(SlashDirection.Left);
+                float at = engine.Time;
+                engine.Slash(SlashDirection.Right);
+                float second = float.NaN;
+                engine.OnEvent += e => { if (e.Type == DuelEventType.PlayerSlashHit && float.IsNaN(second)) second = engine.Time; };
+                for (int i = 0; i < 20 && float.IsNaN(second); i++) engine.Tick(step);
+                Assert.AreEqual(at + GameConfig.SlashRecoverSeconds, second, 0.002f, $"step {step}");
+            }
+        }
+
+        [Test]
+        public void KeptInput_IsDroppedOnceItIsTooOld()
+        {
+            DuelSetup setup = Setup(Element.Water, Dummy());
+            setup.Spells.Add(Spell(0f, 1));
+            DuelEngine engine = Start(setup);
+            Assert.IsTrue(engine.CastSpell(0));                     // a cast cannot be cut short
+            Assert.Greater(GameConfig.SpellCastSeconds, GameConfig.InputBufferSeconds);
+            engine.Slash(SlashDirection.Left);                      // too early to be kept until the cast ends
+            Advance(engine, GameConfig.SpellCastSeconds + 0.1f);
+            Assert.AreEqual(0, CountOf(DuelEventType.AttackDeflected));
+            Assert.IsFalse(engine.HasBufferedInput);
+        }
+
+        [Test]
+        public void Evasion_CutsARecoveryShort_OnlyAfterItsFirstMoment()
+        {
+            DuelEngine engine = Engine(Element.Water, Dummy());
+            engine.Slash(SlashDirection.Left);
+            Assert.IsFalse(engine.CanDodge, "committed");
+            Assert.IsTrue(engine.Evade(Evasion.Duck), "kept");
+            Assert.AreEqual(0, CountOf(DuelEventType.PlayerDodged));
+
+            Advance(engine, GameConfig.AttackCommitSeconds + Step);
+            Assert.AreEqual(1, CountOf(DuelEventType.PlayerDodged), "happens as soon as the first moment has passed");
+            Assert.AreEqual((int)Evasion.Duck, Last(DuelEventType.PlayerDodged).Detail);
+            Assert.IsTrue(engine.CanAct, "the rest of the recovery is gone");
+        }
+
+        [Test]
+        public void Guard_CutsARecoveryShort_OnlyAfterItsFirstMoment()
+        {
+            DuelEngine engine = Engine(Element.Water, Dummy());
+            engine.Slash(SlashDirection.Left);
+            engine.SetBlock(true);
+            Assert.IsFalse(engine.IsBlocking, "committed");
+            Advance(engine, GameConfig.AttackCommitSeconds + Step);
+            Assert.IsTrue(engine.IsBlocking);
+            Assert.Less(GameConfig.AttackCommitSeconds, GameConfig.DeflectRecoverSeconds);
+        }
+
+        [Test]
+        public void ACast_CannotBeCutShort()
+        {
+            DuelSetup setup = Setup(Element.Water, Dummy());
+            setup.Spells.Add(Spell(0f, 1));
+            DuelEngine engine = Start(setup);
+            engine.CastSpell(0);
+            Advance(engine, GameConfig.SpellCastSeconds - 0.1f);
+            Assert.IsFalse(engine.CanDodge);
+            engine.SetBlock(true);
+            Assert.IsFalse(engine.IsBlocking);
         }
 
         [Test]
@@ -314,7 +392,7 @@ namespace Fenrir.Tests.EditMode
             Assert.AreNotEqual(EnemyState.Staggered, engine.Front.State);
             Assert.AreEqual(1, CountOf(DuelEventType.EnemyStaggered));
             Assert.AreEqual((int)PlayerAttack.Heavy, Last(DuelEventType.AttackDeflected).Detail);
-            Assert.AreEqual(Slash15 * GameConfig.HeavyDamageMultiplier * GameConfig.DeflectedDamageFraction,
+            Assert.AreEqual(0f,
                             before - engine.Front.Hp, 0.001f);
         }
 
@@ -421,9 +499,9 @@ namespace Fenrir.Tests.EditMode
         public void Dodge_TooEarly_StillGetsHitByACentreStrike()
         {
             DuelEngine engine = Engine();
-            AdvanceToBeforeImpact(engine, 0.32f);   // past the 0.2 s invincibility, inside the 0.4 s dodge
+            AdvanceToBeforeImpact(engine, GameConfig.DodgeDurationSeconds + 0.1f);   // the sidestep is over before the blow lands
             engine.Dodge(StrikeSide.Left);
-            Advance(engine, 0.5f);
+            Advance(engine, 0.6f);
 
             Assert.IsTrue(Has(DuelEventType.StrikeHitPlayer));
         }
@@ -444,10 +522,10 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void Dodge_IntoASideStrike_OnlyProtectsDuringInvincibility()
+        public void Dodge_IntoASideStrike_NeverProtects()
         {
             DuelEngine engine = Engine(Element.Water, SideStriker());
-            AdvanceToBeforeImpact(engine, 0.32f);
+            AdvanceToBeforeImpact(engine, 0.1f);
             engine.Dodge(engine.Front.CurrentStrike.Side);
             Advance(engine, 0.4f);
 
@@ -459,11 +537,14 @@ namespace Fenrir.Tests.EditMode
         {
             DuelEngine engine = Engine();
             Assert.IsTrue(engine.Dodge(StrikeSide.Left));
-            Advance(engine, GameConfig.DodgeDurationSeconds + 0.1f);
-            Assert.IsFalse(engine.Dodge(StrikeSide.Right), "still cooling down");
+            Advance(engine, GameConfig.DodgeRepeatSeconds * 0.5f);
+            Assert.IsFalse(engine.CanDodge, "still cooling down");
+            Assert.IsTrue(engine.Dodge(StrikeSide.Right), "kept until it can happen");
+            Assert.AreEqual(1, CountOf(DuelEventType.PlayerDodged));
 
-            Advance(engine, GameConfig.DodgeCooldownSeconds);
-            Assert.IsTrue(engine.Dodge(StrikeSide.Right));
+            Advance(engine, GameConfig.DodgeRepeatSeconds * 0.5f + Step);
+            Assert.AreEqual(2, CountOf(DuelEventType.PlayerDodged));
+            Assert.Less(GameConfig.DodgeRepeatSeconds, GameConfig.MinTellSeconds, "every blow of the fastest string can be stepped out of");
         }
 
         [Test]
@@ -519,7 +600,7 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void BlockRaisedJustBeforeImpact_IsPerfect_AndStunsTheAttacker()
+        public void BlockRaisedJustBeforeImpact_IsPerfect_AndWearsTheAttackersGuard()
         {
             DuelEngine engine = Engine();
             AdvanceToBeforeImpact(engine, 0.1f);
@@ -528,8 +609,9 @@ namespace Fenrir.Tests.EditMode
 
             Assert.IsTrue(Has(DuelEventType.StrikePerfectBlocked));
             Assert.AreEqual(GameConfig.PlayerMaxHp, engine.PlayerHp, 0.001f);
-            Assert.AreEqual(EnemyState.Stunned, engine.Front.State);
-            Assert.AreEqual(GameConfig.StunSeconds, Last(DuelEventType.OpeningStarted).Amount, 0.001f);
+            Assert.IsFalse(Has(DuelEventType.EnemyStunned), "a perfect block no longer stuns");
+            Assert.AreEqual(GameConfig.EnemyGuardMax - GameConfig.GuardWearPerfectGuard, engine.Front.Guard, 0.001f);
+            Assert.AreEqual((int)GuardWear.PerfectGuard, Last(DuelEventType.GuardWorn).Detail);
             Assert.AreEqual(1, Count<PerfectBlockEvent>());
             Assert.AreEqual(GameConfig.EnergyGainPerfectBlock, engine.Energy, 0.001f);
         }
@@ -553,15 +635,16 @@ namespace Fenrir.Tests.EditMode
         [Test]
         public void Parry_IsPaidInOpeningTime_NotInItsCounterHit()
         {
-            Assert.Greater(GameConfig.ParryStunSeconds, GameConfig.StunSeconds, "worth more than a perfect block");
-            Assert.Greater(GameConfig.ParryStunSeconds, GameConfig.OpeningAfterCleanChainSeconds, "worth more than a dodge");
+            Assert.Greater(GameConfig.GuardBreakSeconds, GameConfig.OpeningAfterCleanChainSeconds, "a broken guard is worth more than a chain met well");
+            Assert.Greater(GameConfig.GuardWearParry, GameConfig.GuardWearPerfectGuard, "a parry wears the guard most");
+            Assert.Greater(GameConfig.GuardWearPerfectGuard, GameConfig.GuardWearEvade);
             Assert.Less(GameConfig.CounterDamageMultiplier, GameConfig.JabDamageMultiplier, "parries alone must not win a fight");
         }
 
         [TestCase(StrikeSide.Left)]
         [TestCase(StrikeSide.Right)]
         [TestCase(StrikeSide.Center)]
-        public void Parry_TowardTheStrike_NullifiesStunsAndCounters(StrikeSide side)
+        public void Parry_TowardTheStrike_NullifiesKnocksAsideAndCounters(StrikeSide side)
         {
             DuelEngine engine = Engine(Element.Water, StrikerFrom(side));
             AdvanceToBeforeImpact(engine, 0.15f);
@@ -572,10 +655,11 @@ namespace Fenrir.Tests.EditMode
             Assert.IsTrue(Has(DuelEventType.StrikeParried));
             Assert.IsFalse(Has(DuelEventType.StrikeHitPlayer));
             Assert.AreEqual(GameConfig.PlayerMaxHp, engine.PlayerHp, 0.001f);
-            Assert.AreEqual(EnemyState.Stunned, engine.Front.State);
-            Assert.AreEqual(GameConfig.ParryStunSeconds, Last(DuelEventType.OpeningStarted).Amount, 0.001f);
+            Assert.IsFalse(Has(DuelEventType.EnemyStunned), "one parry does not break the guard");
+            Assert.AreEqual(GameConfig.EnemyGuardMax - GameConfig.GuardWearParry, engine.Front.Guard, 0.001f);
+            Assert.AreEqual((int)Toward(side), Last(DuelEventType.StrikeParried).Detail);
             float counter = Slash15 * GameConfig.CounterDamageMultiplier;
-            Assert.AreEqual(80f - Deflected - counter, engine.Front.Hp, 0.001f, "the slash is deflected, the counter lands");
+            Assert.AreEqual(80f - Deflected - counter, engine.Front.Hp, 0.001f, "the swipe meets the blow, the counter lands");
             Assert.AreEqual(counter, Last(DuelEventType.CounterHit).Amount, 0.001f);
             Assert.AreEqual(1, Count<CounterLandedEvent>());
             Assert.AreEqual(GameConfig.EnergyGainCounter, engine.Energy, 0.001f);
@@ -583,7 +667,7 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void Parry_TooEarly_IsAnOrdinarySlash_AndTheStrikeLands()
+        public void Parry_TooEarly_IsATradedHit_AndTheStrikeLands()
         {
             DuelEngine engine = Engine();
             AdvanceToBeforeImpact(engine, GameConfig.ParryWindowSeconds + 0.1f);
@@ -591,7 +675,8 @@ namespace Fenrir.Tests.EditMode
             Advance(engine, 0.6f);
 
             Assert.IsFalse(Has(DuelEventType.StrikeParried));
-            Assert.IsTrue(Has(DuelEventType.AttackDeflected));
+            Assert.IsTrue(Last(DuelEventType.PlayerSlashHit).Flag, "landed while it wound up");
+            Assert.AreEqual(Slash15 * GameConfig.TradeDamageFraction, Last(DuelEventType.PlayerSlashHit).Amount, 0.001f);
             Assert.IsTrue(Has(DuelEventType.StrikeHitPlayer));
             Assert.AreEqual(0, Count<CounterLandedEvent>());
         }
@@ -614,9 +699,9 @@ namespace Fenrir.Tests.EditMode
         {
             DuelEngine engine = Engine();
             AdvanceUntil(engine, DuelEventType.StrikeHitPlayer);
-            Assert.IsFalse(engine.Slash(SlashDirection.Up), "reeling from the hit");
-            Advance(engine, GameConfig.PlayerHitStunSeconds + Step);
             engine.Slash(SlashDirection.Up);
+            Assert.IsFalse(Has(DuelEventType.PlayerSlashHit) || Has(DuelEventType.AttackDeflected), "reeling from the hit: the swipe waits");
+            Advance(engine, GameConfig.PlayerHitStunSeconds + Step);
             Advance(engine, 0.2f);
 
             Assert.IsFalse(Has(DuelEventType.StrikeParried));
@@ -897,7 +982,7 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void Spell_CannotBeCastWhileBlockingOrReeling()
+        public void Spell_CannotBeCastWhileBlocking_AndWaitsOutAHit()
         {
             DuelEngine engine = WithSpell(Effect(SpellEffectType.Damage, 1f));
             engine.SetBlock(true);
@@ -905,9 +990,10 @@ namespace Fenrir.Tests.EditMode
             engine.SetBlock(false);
 
             AdvanceUntil(engine, DuelEventType.StrikeHitPlayer);
-            Assert.IsFalse(engine.CastSpell(0), "reeling from a hit");
+            Assert.IsTrue(engine.CastSpell(0), "kept");
+            Assert.IsFalse(Has(DuelEventType.SpellCast), "reeling from a hit");
             Advance(engine, GameConfig.PlayerHitStunSeconds + Step);
-            Assert.IsTrue(engine.CastSpell(0));
+            Assert.IsTrue(Has(DuelEventType.SpellCast));
         }
 
         [Test]
@@ -1160,7 +1246,8 @@ namespace Fenrir.Tests.EditMode
 
             AdvanceUntil(engine, DuelEventType.StrikeHitPlayer);
             float maxHp = 100f + 5f * (level - 1);
-            Assert.AreEqual(maxHp / hits, Last(DuelEventType.StrikeHitPlayer).Amount, 0.001f, "the table's clean hits kill");
+            Assert.AreEqual(maxHp / hits * GameConfig.DifficultyEnemyDamage, Last(DuelEventType.StrikeHitPlayer).Amount, 0.001f,
+                            "the table's clean hits kill, times the difficulty dial");
         }
 
         [Test]
@@ -1211,7 +1298,7 @@ namespace Fenrir.Tests.EditMode
 
             Assert.AreEqual(GameConfig.OpeningsToKillByRating[3] * 4f * Slash15 * 1.4f, engine.Front.MaxHp, 0.001f);
             AdvanceUntil(engine, DuelEventType.StrikeHitPlayer);
-            Assert.AreEqual(100f / GameConfig.CleanHitsToKillByRating[3] * 1.3f, Last(DuelEventType.StrikeHitPlayer).Amount, 0.001f);
+            Assert.AreEqual(100f / GameConfig.CleanHitsToKillByRating[3] * 1.3f * GameConfig.DifficultyEnemyDamage, Last(DuelEventType.StrikeHitPlayer).Amount, 0.001f);
         }
 
         [Test]
@@ -1438,7 +1525,7 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void AttackId_IsSetWhenTheStrikeIsParried_AndClearedByTheStun()
+        public void AttackId_IsSetWhenTheStrikeIsParried_AndClearedWhenTheChainEnds()
         {
             DuelEngine engine = Engine(Element.Water, Wolf(80f, 12f, AttackLibrary.Lunge));
             List<string> atParry = AttackIdsAt(engine, DuelEventType.StrikeParried);
@@ -1447,7 +1534,7 @@ namespace Fenrir.Tests.EditMode
             AdvanceUntil(engine, DuelEventType.StrikeParried);
 
             AssertIds(atParry, AttackLibrary.Lunge);
-            Assert.AreEqual(EnemyState.Stunned, engine.Front.State);
+            Assert.AreEqual(EnemyState.Recover, engine.Front.State);
             Assert.AreEqual("", engine.Front.CurrentAttackId);
         }
 
@@ -1457,13 +1544,11 @@ namespace Fenrir.Tests.EditMode
         public void AshArmour_DeflectedHitsDoNotCount()
         {
             DuelEngine engine = Engine(Element.Water, Boss());
-            for (int i = 0; i < GameConfig.AshArmourHitsToBreak + 1; i++)
-            {
-                UntilFree(engine);
-                engine.Jab();
-            }
+            engine.Jab();
+            UntilFree(engine);
+            engine.Slash(SlashDirection.Left);
             Assert.IsTrue(engine.Front.ArmourActive);
-            Assert.AreEqual(GameConfig.AshArmourHitsToBreak + 1, CountOf(DuelEventType.AttackDeflected));
+            Assert.AreEqual(2, CountOf(DuelEventType.AttackDeflected));
         }
 
         [Test]
@@ -1660,8 +1745,8 @@ namespace Fenrir.Tests.EditMode
         public void BlockThatEngagesJustAfterImpact_DoesNotCatchTheStrike(float step)
         {
             DuelEngine engine = Engine(Element.Water, Wolf(hp: 1000f));
-            // The deflected jab's recovery ends 0.04 s after the impact, with block already held.
-            TickToLead(engine, step, GameConfig.DeflectRecoverSeconds - 0.04f);
+            // The first moment of the jab's recovery, which the guard cannot cut, ends 0.04 s after the impact.
+            TickToLead(engine, step, GameConfig.AttackCommitSeconds - 0.04f);
             engine.Jab();
             engine.SetBlock(true);
             TickFor(engine, step, 0.5f);
@@ -1673,11 +1758,11 @@ namespace Fenrir.Tests.EditMode
 
         [TestCase(1f / 60f)]
         [TestCase(0.04f)]
-        public void BlockHeldThroughARecovery_StartsItsPerfectWindowWhenTheRecoveryEnds(float step)
+        public void BlockHeldThroughARecovery_StartsItsPerfectWindowWhenItEngages(float step)
         {
             DuelEngine engine = Engine(Element.Water, Wolf(1000f, 12f, "Charge"));   // a wind-up long enough for the lead
             // The block engages just outside the perfect window before impact.
-            TickToLead(engine, step, GameConfig.DeflectRecoverSeconds + GameConfig.PerfectBlockWindow + 0.01f);
+            TickToLead(engine, step, GameConfig.AttackCommitSeconds + GameConfig.PerfectBlockWindow + 0.01f);
             engine.Jab();
             engine.SetBlock(true);
             TickFor(engine, step, 0.9f);
@@ -1728,7 +1813,7 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void PackFight_ParryAgainstAnEnemyBehindTheFront_StunsAndHitsThatEnemy()
+        public void PackFight_ParryAgainstAnEnemyBehindTheFront_KnocksAsideAndHitsThatEnemy()
         {
             DuelEngine engine = Engine(Element.Water, Dummy(), Wolf());
             AdvanceToBeforeImpact(engine, 0.15f, enemy: 1);
@@ -1736,14 +1821,16 @@ namespace Fenrir.Tests.EditMode
             Advance(engine, 0.25f);
 
             Assert.IsTrue(_events.Exists(e => e.Type == DuelEventType.StrikeParried && e.Enemy == 1));
-            Assert.AreEqual(EnemyState.Stunned, engine.Enemies[1].State);
+            Assert.AreEqual(GameConfig.EnemyGuardMax - GameConfig.GuardWearParry, engine.Enemies[1].Guard, 0.001f);
+            Assert.AreEqual(GameConfig.EnemyGuardMax - GameConfig.GuardWearSlash, engine.Enemies[0].Guard, 0.001f,
+                            "the swipe itself met the front's guard");
             Assert.AreEqual(80f - Slash15 * GameConfig.CounterDamageMultiplier, engine.Enemies[1].Hp, 0.001f);
             Assert.AreEqual(5000f - Deflected, engine.Enemies[0].Hp, 0.001f, "the slash itself met the front's guard");
             Assert.AreEqual(GameConfig.PlayerMaxHp, engine.PlayerHp, 0.001f);
         }
 
         [Test]
-        public void PackFight_PerfectBlockAgainstAnEnemyBehindTheFront_StunsThatEnemy()
+        public void PackFight_PerfectBlockAgainstAnEnemyBehindTheFront_WearsThatEnemysGuard()
         {
             DuelEngine engine = Engine(Element.Water, Dummy(), Wolf());
             AdvanceToBeforeImpact(engine, 0.1f, enemy: 1);
@@ -1751,8 +1838,8 @@ namespace Fenrir.Tests.EditMode
             Advance(engine, 0.2f);
 
             Assert.IsTrue(_events.Exists(e => e.Type == DuelEventType.StrikePerfectBlocked && e.Enemy == 1));
-            Assert.AreEqual(EnemyState.Stunned, engine.Enemies[1].State);
-            Assert.AreNotEqual(EnemyState.Stunned, engine.Enemies[0].State);
+            Assert.AreEqual(GameConfig.EnemyGuardMax - GameConfig.GuardWearPerfectGuard, engine.Enemies[1].Guard, 0.001f);
+            Assert.AreEqual(GameConfig.EnemyGuardMax, engine.Enemies[0].Guard, 0.001f);
             Assert.AreEqual(GameConfig.PlayerMaxHp, engine.PlayerHp, 0.001f);
         }
 

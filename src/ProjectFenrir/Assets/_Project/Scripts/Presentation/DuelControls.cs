@@ -5,22 +5,40 @@ using UnityEngine;
 
 namespace Fenrir.Presentation
 {
+    /// <summary>How the player is giving the same intents: thumbs on glass, or keys and a mouse.</summary>
+    internal enum DuelInputScheme { Touch, Keys }
+
     /// <summary>
-    /// The duel's buttons: dodge bottom left and right, guard bottom centre (held), the three
-    /// spells up the right edge and the ultimate above them once the player has evolved. Draws
-    /// each from engine state; the screen turns their presses into intents.
+    /// What the duel shows for its controls. With thumbs: the left thumb moves the body (sidestep
+    /// left and right, duck, step back, low in the left corner) and the right thumb has the blade
+    /// (swipes anywhere), the guard (held, low in the right corner) and the spells up the right
+    /// edge. Nothing sits over the enemy. With keys there are no buttons at all: one line of key
+    /// hints along the bottom, plain while the player is learning and gone soon after a fight
+    /// begins, and the spells keep their tiles as gauges, named by their number.
+    /// Draws each from engine state; the screen turns presses into intents.
     /// </summary>
     internal sealed class DuelControls
     {
         public const int SpellSlots = 3;
 
         // ── Layout, reference pixels from the nearest screen corner or edge ───
-        private static readonly Vector2 DodgeSize    = new Vector2(300f, 200f);
-        private static readonly Vector2 GuardSize    = new Vector2(420f, 170f);
+        private static readonly Vector2 MoveSize     = new Vector2(190f, 170f);
+        private static readonly Vector2 BackSize     = new Vector2(190f, 130f);
+        private static readonly Vector2 GuardSize    = new Vector2(300f, 200f);
         private static readonly Vector2 SpellSize    = new Vector2(250f, 140f);
         private const float EdgeMargin   = 36f;
+        private const float MoveGap      = 12f;
         private const float SpellGap     = 18f;
-        private const float SpellsAbove  = 36f;    // gap between the right dodge button and the first spell
+        private const float SpellsAbove  = 36f;    // gap between the guard button and the first spell
+        private const float HintLeft = 0.08f, HintRight = 0.92f, HintBottom = 0.015f, HintTop = 0.065f;
+
+        // ── Key hints ─────────────────────────────────────────────────────────
+        private const float  HintSeconds  = 8f;     // shown this long at the start of a fight once learnt
+        private const float  HintFadeRate = 1.5f;   // alpha per second
+        private const float  HintAlpha    = 0.8f;
+        private const string HintLine =
+            "A  D  sidestep     S  duck     W  step back     Space  guard     flick the mouse or arrows  slash     hold  heavy";
+        private const string KeyedSpellFormat = "{0}   {1}";
 
         // ── Look ──────────────────────────────────────────────────────────────
         private const float BackgroundAlpha  = 0.35f;
@@ -38,8 +56,10 @@ namespace Fenrir.Presentation
         private const float DenyRate         = 60f;
         private const float CastFlashDecay   = 4f;
 
-        private const string DodgeLeftCaption  = "‹  Dodge";
-        private const string DodgeRightCaption = "Dodge  ›";
+        private const string DodgeLeftCaption  = "‹";
+        private const string DodgeRightCaption = "›";
+        private const string DuckCaption       = "Duck";
+        private const string BackCaption       = "Back";
         private const string GuardCaption      = "Guard";
         private const string HealthCostFormat  = "{0} + {1}% health";
         private const string UltimateCaption   = "Ultimate";
@@ -47,12 +67,18 @@ namespace Fenrir.Presentation
 
         public event Action DodgeLeft;
         public event Action DodgeRight;
+        public event Action Duck;
+        public event Action StepBack;
         public event Action<int> Spell;
         public event Action Ultimate;
 
         public bool GuardHeld => _guard.Held;
 
-        private readonly DuelButton _dodgeLeft, _dodgeRight, _guard, _ultimate;
+        private readonly DuelButton _dodgeLeft, _dodgeRight, _duck, _back, _guard, _ultimate;
+        private readonly UnityEngine.UI.Text _hints;
+        private DuelInputScheme _scheme = DuelInputScheme.Touch;
+        private DuelEngine _engine;
+        private float _hintAge, _hintLevel;
         private readonly DuelButton[] _spells = new DuelButton[SpellSlots];
         private readonly Vector2[] _spellHome = new Vector2[SpellSlots];
         private readonly float[] _spellDeny = new float[SpellSlots];
@@ -64,19 +90,34 @@ namespace Fenrir.Presentation
 
         public DuelControls(Transform parent)
         {
+            // The left thumb's cluster: sidestep, duck, sidestep along the bottom, step back above the duck.
+            float step = MoveSize.x + MoveGap;
             _dodgeLeft = DuelButton.Create(parent, "DodgeLeft", DodgeLeftCaption, Ui.BodySize, false);
-            Ui.Pin(_dodgeLeft.Rect, new Vector2(0f, 0f), DodgeSize, new Vector2(EdgeMargin, EdgeMargin));
+            Ui.Pin(_dodgeLeft.Rect, new Vector2(0f, 0f), MoveSize, new Vector2(EdgeMargin, EdgeMargin));
             _dodgeLeft.Down += () => DodgeLeft?.Invoke();
 
+            _duck = DuelButton.Create(parent, "Duck", DuckCaption, Ui.SmallSize, false);
+            Ui.Pin(_duck.Rect, new Vector2(0f, 0f), MoveSize, new Vector2(EdgeMargin + step, EdgeMargin));
+            _duck.Down += () => Duck?.Invoke();
+
             _dodgeRight = DuelButton.Create(parent, "DodgeRight", DodgeRightCaption, Ui.BodySize, false);
-            Ui.Pin(_dodgeRight.Rect, new Vector2(1f, 0f), DodgeSize, new Vector2(-EdgeMargin, EdgeMargin));
+            Ui.Pin(_dodgeRight.Rect, new Vector2(0f, 0f), MoveSize, new Vector2(EdgeMargin + 2f * step, EdgeMargin));
             _dodgeRight.Down += () => DodgeRight?.Invoke();
 
+            _back = DuelButton.Create(parent, "StepBack", BackCaption, Ui.SmallSize, false);
+            Ui.Pin(_back.Rect, new Vector2(0f, 0f), BackSize, new Vector2(EdgeMargin + step, EdgeMargin + MoveSize.y + MoveGap));
+            _back.Down += () => StepBack?.Invoke();
+
             _guard = DuelButton.Create(parent, "Guard", GuardCaption, Ui.BodySize, false);
-            Ui.Pin(_guard.Rect, new Vector2(0.5f, 0f), GuardSize, new Vector2(0f, EdgeMargin));
+            Ui.Pin(_guard.Rect, new Vector2(1f, 0f), GuardSize, new Vector2(-EdgeMargin, EdgeMargin));
             // Guard has no edge events: the screen reads GuardHeld every frame.
 
-            float y = EdgeMargin + DodgeSize.y + SpellsAbove;
+            _hints = Ui.Label(parent, "KeyHints", HintLine, Ui.SmallSize, Ui.Clear);
+            _hints.raycastTarget = false;
+            Ui.Anchor(_hints.rectTransform, HintLeft, HintBottom, HintRight, HintTop);
+            _hints.gameObject.SetActive(false);
+
+            float y = EdgeMargin + GuardSize.y + SpellsAbove;
             for (int i = 0; i < SpellSlots; i++)
             {
                 int slot = i;
@@ -96,14 +137,16 @@ namespace Fenrir.Presentation
         /// <summary>Fills in names and costs for a new fight.</summary>
         public void Bind(DuelEngine engine)
         {
+            _engine = engine;
+            _hintAge = 0f;
             for (int i = 0; i < SpellSlots; i++)
             {
                 SpellDefinition spell = engine.SpellAt(i);
                 _spells[i].SetVisible(spell != null);
                 _spellDeny[i] = _spellCast[i] = 0f;
                 _shownLock[i] = -1;
-                if (spell != null) _spells[i].Caption.text = spell.Name;
             }
+            NameSpells();
 
             SpellDefinition ultimate = engine.Ultimate;
             _ultimate.SetVisible(engine.HasUltimate);
@@ -116,11 +159,42 @@ namespace Fenrir.Presentation
             _ultimateReady = false;
         }
 
+        public DuelInputScheme Scheme => _scheme;
+
+        /// <summary>Buttons for thumbs, or none and a line of key hints.</summary>
+        public void SetScheme(DuelInputScheme scheme)
+        {
+            _scheme = scheme;
+            bool touch = scheme == DuelInputScheme.Touch;
+            if (!touch) { _guard.ResetPress(); _dodgeLeft.ResetPress(); _dodgeRight.ResetPress(); _duck.ResetPress(); _back.ResetPress(); }
+            _dodgeLeft.SetVisible(touch);
+            _dodgeRight.SetVisible(touch);
+            _duck.SetVisible(touch);
+            _back.SetVisible(touch);
+            _guard.SetVisible(touch);
+            _hints.gameObject.SetActive(!touch);
+            NameSpells();
+        }
+
+        /// <summary>With keys a spell is named by the number that casts it.</summary>
+        private void NameSpells()
+        {
+            if (_engine == null) return;
+            for (int i = 0; i < SpellSlots; i++)
+            {
+                SpellDefinition spell = _engine.SpellAt(i);
+                if (spell == null) continue;
+                _spells[i].Caption.text = _scheme == DuelInputScheme.Keys ? string.Format(KeyedSpellFormat, i + 1, spell.Name) : spell.Name;
+            }
+        }
+
         public void ReleaseAll()
         {
             _guard.ResetPress();
             _dodgeLeft.ResetPress();
             _dodgeRight.ResetPress();
+            _duck.ResetPress();
+            _back.ResetPress();
             foreach (DuelButton spell in _spells) spell.ResetPress();
             _ultimate.ResetPress();
         }
@@ -139,14 +213,25 @@ namespace Fenrir.Presentation
 
         // ── Per frame ─────────────────────────────────────────────────────────
 
-        /// <param name="unblockable">An unblockable wind-up is under way: guard is useless, dodge is the answer.</param>
-        public void Draw(DuelEngine engine, float clock, float frame, Color accent, bool unblockable)
+        /// <param name="unblockable">A heavy wind-up is under way: guard is useless, moving is the answer.</param>
+        /// <param name="learning">The lesson is still running, so the key hints stay up.</param>
+        public void Draw(DuelEngine engine, float clock, float frame, Color accent, bool unblockable, bool learning)
         {
             float warn = 0.5f + 0.5f * Mathf.Sin(clock * WarnPulseRate);
+
+            if (_scheme == DuelInputScheme.Keys)
+            {
+                _hintAge += frame;
+                bool show = learning || _hintAge < HintSeconds;
+                _hintLevel = Mathf.MoveTowards(_hintLevel, show ? 1f : 0f, HintFadeRate * frame);
+                _hints.color = Ui.WithAlpha(Ui.Faint, HintAlpha * _hintLevel);
+            }
 
             bool canDodge = engine.CanDodge;
             DrawDodge(_dodgeLeft, canDodge, unblockable, warn, accent);
             DrawDodge(_dodgeRight, canDodge, unblockable, warn, accent);
+            DrawDodge(_duck, canDodge, unblockable, warn, accent);
+            DrawDodge(_back, canDodge, unblockable, warn, accent);
 
             // Guard: lit while the engine counts the block, half-lit while held but not yet counting.
             if (unblockable)

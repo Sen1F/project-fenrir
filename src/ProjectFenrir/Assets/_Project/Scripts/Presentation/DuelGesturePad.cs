@@ -7,10 +7,10 @@ using UnityEngine.UI;
 namespace Fenrir.Presentation
 {
     /// <summary>
-    /// Invisible touch surface over the enemy. Reports a finger going down, a swipe in one of four
-    /// directions, and a release that was not a swipe, with how long the finger was held. The
-    /// screen decides what a tap or a hold means. Only the first finger down is tracked, so a stray
-    /// second touch cannot break a gesture in progress.
+    /// Invisible surface over the enemy for a finger or the mouse. Reports a press, a swipe (or a
+    /// flick of the mouse with the button down) in one of four directions, and a release that was
+    /// not a swipe, with how long it was held. The screen decides what a tap or a hold means. Only
+    /// the first pointer down is tracked, so a stray second touch cannot break a gesture in progress.
     /// </summary>
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class DuelGesturePad : Graphic, IPointerDownHandler, IDragHandler, IPointerUpHandler
@@ -32,6 +32,8 @@ namespace Fenrir.Presentation
         /// <summary>A finger is down and has not yet become a swipe.</summary>
         public bool  IsHolding   => _pointer != NoPointer && !_swiped;
         public float HeldSeconds => _pointer != NoPointer ? Time.unscaledTime - _downAt : 0f;
+        /// <summary>The last press came from a finger: the event system numbers touches from zero and mouse buttons below it.</summary>
+        public bool  LastPressWasTouch { get; private set; }
 
         public static DuelGesturePad Create(Transform parent)
         {
@@ -66,6 +68,7 @@ namespace Fenrir.Presentation
             _start   = eventData.position;
             _downAt  = Time.unscaledTime;
             _swiped  = false;
+            LastPressWasTouch = eventData.pointerId >= 0;
             Pressed?.Invoke();
         }
 

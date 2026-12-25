@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Plays full runs with scripted play styles and prints the resulting hidden traits and the
 # form each style reaches. No Editor needed. Usage: tools/offline-sim.sh [sloppiness 0..1]
-# Other modes: calibrate [fights] [miss], reference [runs] [miss], formfights [fights] [form], forms [runs] [miss], traits [runs] [miss] (see Sim.cs).
+# Other modes: tries [enemy] [fights] [rating], flow [fights] [miss], calibrate [fights] [miss], reference [runs] [miss], formfights [fights] [form], forms [runs] [miss], traits [runs] [miss] (see Sim.cs).
 UA="/Applications/Unity/Hub/Editor/6000.4.9f1/Unity.app/Contents/Resources/Scripting"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; P="$ROOT/src/ProjectFenrir"; S="$P/Assets/_Project/Scripts"
 OUT="${OUT:-$(mktemp -d)}"; mkdir -p "$OUT"

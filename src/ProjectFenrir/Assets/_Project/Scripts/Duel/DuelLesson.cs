@@ -3,7 +3,11 @@ using Fenrir.Config;
 
 namespace Fenrir.Duel
 {
-    /// <summary>What the first fight teaches, in order.</summary>
+    /// <summary>
+    /// What the first fight teaches, in order: stepping out of a blow, slashing, guarding and the
+    /// parry. Strike and Heavy are no longer taught (the lesson is short) and count as known; they
+    /// keep their places because finished steps are stored as bits.
+    /// </summary>
     public enum LessonStep { Dodge, Strike, Slash, Guard, Parry, Heavy, Finished }
 
     /// <summary>What the player should be told right now. The "Now" cues mean a strike is being held for the answer.</summary>
@@ -18,9 +22,15 @@ namespace Fenrir.Duel
     public sealed class DuelLesson
     {
         private const int AllSteps = (1 << (int)LessonStep.Finished) - 1;
+        private const int Untaught = (1 << (int)LessonStep.Strike) | (1 << (int)LessonStep.Heavy);
+
+        // A blow is being held for the answer to this step; and how many each step has had.
+        private bool _holding;
+        private LessonStep _heldFor;
+        private readonly int[] _holds = new int[(int)LessonStep.Finished];
 
         /// <param name="doneSteps">A previous <see cref="DoneSteps"/>, to carry on where the player left off.</param>
-        public DuelLesson(int doneSteps = 0) => DoneSteps = doneSteps & AllSteps;
+        public DuelLesson(int doneSteps = 0) => DoneSteps = (doneSteps | Untaught) & AllSteps;
 
         /// <summary>One bit per finished step, for storing.</summary>
         public int  DoneSteps { get; private set; }
@@ -75,6 +85,17 @@ namespace Fenrir.Duel
                     Finish(LessonStep.Heavy);
                     break;
             }
+
+            // Only the first moments are forgiving: a step that has had its held blows is left
+            // behind, learnt or not.
+            bool contact = e.Type == DuelEventType.StrikeDodged || e.Type == DuelEventType.StrikeBlocked
+                        || e.Type == DuelEventType.StrikePerfectBlocked || e.Type == DuelEventType.StrikeParried
+                        || e.Type == DuelEventType.StrikeHitPlayer || e.Type == DuelEventType.StrikeReflected;
+            if (contact && _holding)
+            {
+                _holding = false;
+                if (++_holds[(int)_heldFor] >= GameConfig.LessonHoldsPerStep) Finish(_heldFor);
+            }
         }
 
         private void Finish(LessonStep step) => DoneSteps |= 1 << (int)step;
@@ -117,6 +138,9 @@ namespace Fenrir.Duel
 
             Cue      = guard ? LessonCue.GuardNow : parry ? LessonCue.ParryNow : LessonCue.DodgeNow;
             HeldSide = striker.CurrentStrike.Side;
+            _holding = true;
+            _heldFor = step == LessonStep.Guard ? LessonStep.Guard : parry ? LessonStep.Parry
+                     : guard ? step : LessonStep.Dodge;
             return GameConfig.LessonHoldTimeScale;
         }
 

@@ -60,7 +60,7 @@
       "Element":     "Fire",
       "Zone":        "CharRavine",
       "Level":        4,
-      "HealthFactor": 1.0,
+      "HealthFactor": 2.0,
       "DamageFactor": 0.8,
       "TempoFactor":  0.75,
       "Tags":         ["Brute", "Armoured"],
@@ -70,6 +70,67 @@
       "AggroRange":  7.0,
       "AttackRange": 2.2,
       "Behaviours":  ["Patrol", "Chase", "SlowCombo", "Enrage"],
+      "Strings": [
+        { "Id": "cross_cut", "Attack": "SlowCombo", "MinRating": 1,
+          "Blows": [
+            { "Side": "Left", "Tell": 0.60, "Damage": 1.0 },
+            { "Side": "Right", "Tell": 0.45, "Damage": 1.0 }
+          ] },
+        { "Id": "hew", "Attack": "SlowCombo", "MinRating": 1,
+          "Blows": [
+            { "Side": "Overhead", "Tell": 0.65, "Damage": 1.2 },
+            { "Side": "Left", "Tell": 0.48, "Damage": 1.0 }
+          ] },
+        { "Id": "reap", "Attack": "SlowCombo", "MinRating": 1,
+          "Blows": [
+            { "Side": "Right", "Tell": 0.60, "Damage": 1.0 },
+            { "Side": "Low", "Tell": 0.50, "Damage": 1.0 }
+          ] },
+        { "Id": "drive", "Attack": "SlowCombo", "MinRating": 3, "Counters": "Duck",
+          "Blows": [
+            { "Side": "Left", "Tell": 0.60, "Damage": 1.0 },
+            { "Side": "Right", "Tell": 0.45, "Damage": 1.0 },
+            { "Side": "Thrust", "Tell": 0.50, "Damage": 1.2 }
+          ] },
+        { "Id": "gravebreaker", "Attack": "SlowCombo", "MinRating": 3, "Counters": "Guard",
+          "Blows": [
+            { "Side": "Right", "Tell": 0.55, "Damage": 1.0 },
+            { "Side": "Overhead", "Tell": 0.90, "Damage": 1.8, "Heavy": true }
+          ] },
+        { "Id": "undertow", "Attack": "SlowCombo", "MinRating": 3, "Counters": "Sidestep",
+          "Blows": [
+            { "Side": "Overhead", "Tell": 0.60, "Damage": 1.2 },
+            { "Side": "Low", "Tell": 0.48, "Damage": 1.0 },
+            { "Side": "Left", "Tell": 0.45, "Damage": 1.0 }
+          ] },
+        { "Id": "long_reach", "Attack": "SlowCombo", "MinRating": 3, "Counters": "Back",
+          "Blows": [
+            { "Side": "Thrust", "Tell": 0.60, "Damage": 1.2 },
+            { "Side": "Thrust", "Tell": 0.45, "Damage": 1.0 },
+            { "Side": "Right", "Tell": 0.48, "Damage": 1.0 }
+          ] },
+        { "Id": "false_hew", "Attack": "SlowCombo", "MinRating": 4, "MinExchange": 3, "Counters": "Parry",
+          "Blows": [
+            { "Side": "Overhead", "Tell": 0.40, "Feint": true },
+            { "Side": "Low", "Tell": 0.50, "Damage": 1.0 },
+            { "Side": "Right", "Tell": 0.45, "Damage": 1.0 }
+          ] },
+        { "Id": "pall", "Attack": "SlowCombo", "MinRating": 6,
+          "Blows": [
+            { "Side": "Left", "Tell": 0.55, "Damage": 1.0 },
+            { "Side": "Right", "Tell": 0.42, "Damage": 1.0 },
+            { "Side": "Overhead", "Tell": 0.45, "Damage": 1.2 },
+            { "Side": "Thrust", "Tell": 0.45, "Damage": 1.2 }
+          ] },
+        { "Id": "last_rites", "Attack": "SlowCombo", "MinRating": 8, "MinExchange": 2,
+          "Blows": [
+            { "Side": "Right", "Tell": 0.55, "Damage": 1.0 },
+            { "Side": "Left", "Tell": 0.42, "Damage": 1.0 },
+            { "Side": "Low", "Tell": 0.42, "Damage": 1.0 },
+            { "Side": "Overhead", "Tell": 0.40, "Feint": true },
+            { "Side": "Thrust", "Tell": 0.85, "Damage": 1.8, "Heavy": true }
+          ] }
+      ],
       "TraitEvents": []
     },
     {

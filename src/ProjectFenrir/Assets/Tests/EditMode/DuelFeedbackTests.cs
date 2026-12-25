@@ -778,6 +778,27 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void TheWholeMix_NeverClips_AndAQuietOneIsUntouched()
+        {
+            const int block = 1024;
+            float gain = 1f;
+            float[] Tone(float size) => Enumerable.Range(0, block).Select(i => size * (float)Math.Sin(i * 0.05)).ToArray();
+
+            float[] quiet = Tone(0.5f), same = Tone(0.5f);
+            SoundLimit.Process(quiet, 2, 48000f, ref gain);
+            Assert.IsTrue(quiet.SequenceEqual(same));
+
+            float[] loud = Tone(2.3f);
+            SoundLimit.Process(loud, 2, 48000f, ref gain);
+            Assert.LessOrEqual(loud.Max(Math.Abs), SoundLimit.Ceiling);
+            Assert.Greater(loud.Max(Math.Abs), 0.8f, "still loud");
+            Assert.Less(gain, 1f);
+
+            for (int i = 0; i < 60; i++) SoundLimit.Process(Tone(0.5f), 2, 48000f, ref gain);
+            Assert.AreEqual(1f, gain, 0.001f, "and it comes back");
+        }
+
+        [Test]
         public void NoTakeIsHeardTwiceRunning_AndAllAreHeard()
         {
             foreach (int takes in new[] { 1, 2, 3, 4 })

@@ -80,6 +80,8 @@ real duel, `SoundPlayer.Stage` elsewhere). Calls marked * describe a state and m
 
 ## Wiring
 
+`Shatter()` is the landing as well: do not add `Landed` or `Finisher` to it.
+
 `DuelFeedback` makes these calls by itself when the enemy is the Ash Revenant, for every event the rules
 have today. Events of the casting rules, to be added to `DuelFeedback.HearOnStage` once both are together:
 

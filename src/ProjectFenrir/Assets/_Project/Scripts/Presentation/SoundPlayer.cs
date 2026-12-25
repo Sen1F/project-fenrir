@@ -80,6 +80,18 @@ namespace Fenrir.Presentation
             public Fader Now => Sides[Side];
         }
 
+        /// <summary>On the listener's object, where Unity hands it the whole mix on its way out.</summary>
+        private sealed class Limiter : MonoBehaviour
+        {
+            private float _gain = 1f;
+            private float _rate;
+
+            private void Awake() => _rate = AudioSettings.outputSampleRate;
+
+            // Called on the audio thread, once for each block.
+            private void OnAudioFilterRead(float[] data, int channels) => SoundLimit.Process(data, channels, _rate, ref _gain);
+        }
+
         private readonly Dictionary<SoundCue, AudioClip[]> _clips = new();
         private readonly Dictionary<SoundCue, int> _lastTake = new();
         private readonly Dictionary<(SoundCue, int), float> _lastPlayed = new();
@@ -123,6 +135,7 @@ namespace Fenrir.Presentation
         {
             // The slice builds its own camera when a scene has none, and that one has no listener.
             if (FindAnyObjectByType<AudioListener>() == null) gameObject.AddComponent<AudioListener>();
+            Limit();
 
             for (int i = 0; i < _shots.Length; i++) _shots[i] = NewSource(false);
             for (int i = 0; i < _held.Length; i++)
@@ -142,6 +155,13 @@ namespace Fenrir.Presentation
             // Loaded up front: the first parry of a run must not wait for the disk.
             foreach (SoundCue cue in Enum.GetValues(typeof(SoundCue))) TakesOf(cue);
             ApplyMute();
+        }
+
+        // Asked again for each fight, since a place may bring a camera and a listener of its own.
+        private static void Limit()
+        {
+            var listener = FindAnyObjectByType<AudioListener>();
+            if (listener != null && listener.GetComponent<Limiter>() == null) listener.gameObject.AddComponent<Limiter>();
         }
 
         private void OnDestroy()
@@ -431,6 +451,7 @@ namespace Fenrir.Presentation
         public void BeginFight()
         {
             Haptics.Prepare();
+            Limit();
             RaiseAmbience();
         }
 

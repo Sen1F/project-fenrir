@@ -131,7 +131,7 @@ def gather_thrust(rng):
     go = np.clip(1 - before / dart, 0, 1)
     line = unit(sweep(noise_like(rng, s), glide(2300, 6800, go) * vary(rng, 0.13), 7 * vary(rng, 0.2)))
     edge = unit(tone(glide(1760, 3520, go), s, [1, 0.2]))
-    return 0.22 * inhale + (line + 0.4 * edge) * go ** 1.7
+    return 0.4 * inhale + (line + 0.4 * edge) * go ** 1.7
 
 
 def gather_heavy(rng):

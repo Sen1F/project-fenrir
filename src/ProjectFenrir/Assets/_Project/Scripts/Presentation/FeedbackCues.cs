@@ -458,6 +458,40 @@ namespace Fenrir.Presentation
         }
     }
 
+    /// <summary>
+    /// Keeps the sum of everything under full scale. A parry, a guard breaking and a killing blow can
+    /// fall on one instant, and together they are twice as loud as the device can play.
+    /// </summary>
+    public static class SoundLimit
+    {
+        public const float Ceiling = 0.97f;
+        private const float Knee = 0.75f;             // rounded off from here, untouched below
+        private const float ReturnPerSecond = 2.5f;
+
+        /// <summary>Works on one block in place; <paramref name="gain"/> carries over to the next.</summary>
+        public static void Process(float[] data, int channels, float sampleRate, ref float gain)
+        {
+            float peak = 0f;
+            for (int i = 0; i < data.Length; i++) peak = Math.Max(peak, Math.Abs(data[i]));
+            float seconds = data.Length / channels / sampleRate;
+            float target = Math.Min(peak > Ceiling ? Ceiling / peak : 1f, gain + ReturnPerSecond * seconds);
+            if (gain >= 1f && target >= 1f && peak <= Knee) return;
+
+            // Down at once, or the front of the blow would clip; back up evenly across the block.
+            float from = Math.Min(gain, target), step = (target - from) / data.Length;
+            for (int i = 0; i < data.Length; i++) data[i] = Rounded(data[i] * (from + step * i));
+            gain = target;
+        }
+
+        private static float Rounded(float x)
+        {
+            float size = Math.Abs(x);
+            if (size <= Knee) return x;
+            const float room = Ceiling - Knee;
+            return Math.Sign(x) * (Knee + room * (float)Math.Tanh((size - Knee) / room));
+        }
+    }
+
     public static class SoundTiming
     {
         private const float MinPitch = 0.5f;

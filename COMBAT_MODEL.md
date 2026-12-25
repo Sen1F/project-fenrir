@@ -224,10 +224,14 @@ two terms, kept between −2 and +4, so a same-level enemy runs from a 2 to an 8
 | Element: the enemy's element is the opposite of yours | −1 |
 | Element: the enemy shares your element | +1 |
 | Form: the enemy has a tag your form is strong against | −2 |
-| Form: the enemy has any tag your form is weak against | +3 |
+| Form: the enemy has any tag your form is weak against | +3; +1 if it is a boss |
 
 An unevolved character has no form term. Evolving is therefore a commitment: it makes some
 fights much easier and others much harder, and the player is never told which.
+
+Against a boss the weakness shrinks to +1 and the strength stays −2 (`DECISIONS.md`, item 12,
+provisional): nobody can avoid the boss, so a form that is weak against it should meet a hard
+fight and not a near-certain loss.
 
 | Enemy tag | Creatures |
 | --- | --- |
@@ -267,7 +271,9 @@ The Emberlord's phases begin at 100%, 60% and 30% health. Each new phase adds 20
 15% attack speed. Meteor Plunge, in the third phase, is unblockable.
 
 Before matchup, a level 6 player meets the Emberlord at rating 7, a level 5 player at 8 and a
-level 4 player at 9. That is the cost of a quiet path, and it is never stated.
+level 4 player at 9. That is the cost of a quiet path, and it is never stated. With the matchup, a
+level 6 player meets it at 5 to 8 depending on element and form; only Plasma, with both against
+it, meets a 9.
 
 ### How the 4 is tested
 
@@ -307,55 +313,73 @@ is decision 3 in `DECISIONS.md`.
 
 ---
 
-## 9. Forms in combat (proposal)
+## 9. Forms in combat
 
-Status: **proposal for the owner** (`DECISIONS.md`, item 10). Every number is a starting value.
+Status: **built, with provisional numbers** (`DECISIONS.md`, item 10). The rules are tested offline
+and measured with bots; nobody has played them.
 
 Each form keeps its element's passive and adds one of its own, always on once evolved and never
 named in the game. It also reshapes one of its element's three spells; the other two stay as they
 are. The three forms of an element each reshape a different spell. A form changes the matchup
 (section 7) as before; nothing here changes the rating.
 
-How it is built. A passive is a rule in `DuelEngine` keyed by `DuelSetup.PlayerForm`: when an
-event the engine already raises fires, it applies an existing spell effect or changes an existing
-engine value. **New** in the last column marks something the engine cannot express today. A
-changed spell is a second entry in `Spells.json` that names the form and replaces the element's
-spell in that slot; the parser needs that one field.
+How it is built. A passive is a row in `FormTraits.cs`, a table of numbers keyed by
+`DuelSetup.PlayerForm` that `DuelEngine` reads where the rule applies; the numbers are in
+`GameConfig.cs`. A changed spell is an entry in `Spells.json` with a `Form`; it replaces the
+element's spell with the same unlock level. `HealthCost` is the share of maximum health a spell
+takes on top of its energy. A stun that lands on an enemy already open never shortens its opening,
+so Water Jet's short one is safe to cast at any time.
 
 | Form | Element, family | Passive | Changed spell | Better at, worse at | Built from |
 | --- | --- | --- | --- | --- | --- |
 | Inferno | Fire, Force | Every slash after the second in one opening deals 30% more. | **Fire Surge** no longer stops a wind-up; it burns for 3.5 × slash instead of 2.5. | Relentless pressure: punishes long openings against slow enemies; worse at breaking a chain under pressure. | A damage factor in the slash rule, counted from the opening's sequence (`DuelEnemy.Sequence`, already kept for patterns). Fire Surge: `Damage` 3.5, no `Interrupt`. |
-| Phoenix Flame | Fire, Endurance | Below a quarter of maximum health, each attack that lands in an opening heals 3% of maximum health (6% for a heavy or a counter hit). | **Kindle** costs 10 energy and 15% of maximum health instead of 30 energy (it never takes you below 1), and empowers four slashes instead of three. | Fighting on at low health instead of turtling; above a quarter health, no better. | `Heal` (at once) on `PlayerJabHit`, `PlayerSlashHit`, `PlayerHeavyHit` and `CounterHit` while health is under `SacrificeHpThreshold` (0.25). Kindle: `Empower` 0.5 × 4. **New:** a health cost on a spell. |
+| Phoenix Flame | Fire, Endurance | Below a quarter of maximum health, each attack that lands in an opening heals 3% of maximum health (6% for a heavy or a counter hit). | **Kindle** costs 10 energy and 15% of maximum health instead of 30 energy (it never takes you below 1), and empowers four slashes instead of three. | Fighting on at low health instead of turtling; above a quarter health, no better. | `Heal` (at once) on `PlayerJabHit`, `PlayerSlashHit`, `PlayerHeavyHit` and `CounterHit` while health is under `SacrificeHpThreshold` (0.25). Kindle: `Empower` 0.5 × 4, `HealthCost` 0.15. |
 | Plasma | Fire, Insight | Each Rend, Cleave or Feint gives 10 energy when it fires. | **Backdraft** splits: it throws back the next two strikes for 1.4 × slash each instead of one for 2.3. | Trying sequences and casting often; plain slashing gains nothing. | 10 energy on `PatternTriggered` (not Read). Backdraft: `Reflect` 1.4, 2 hits. |
 | Abyssal Current | Water, Insight | While you have not struck the enemy's guard since its last opening, its wind-ups take 15% longer; one deflected attack ends this until the next opening. | **Undertow** holds the enemy for 2 s instead of 1.2 s. | Waiting for openings against quick enemies; nothing for a player who probes the guard. | A second `Slow` factor (0.15) on the front enemy, kept while no `AttackDeflected` has fired since the last `OpeningStarted`; it multiplies with Water Jet's. Undertow: `Stun` 2.0. |
 | Tidal Wrath | Water, Force | Slashes deal more the fuller the energy bar: up to 25% more at a full bar, nothing at an empty one. | **Water Jet** crashes instead of slowing: 1.5 × slash and the enemy is knocked open for 0.6 s. | Weapon play from a saved bar; every spell cast costs damage until the bar refills. | A damage factor from `Energy` in the slash rule. Water Jet: `Damage` 1.5, `Stun` 0.6, no `Slow`. |
-| Mirror Surface | Water, Endurance | A perfect block throws the strike back at the enemy for 0.8 × slash. | **Mend** also throws back the next strike that would land, for 1 × slash; it costs 50 instead of 40. | Timed blocking; nothing for dodging. | The `Reflect` damage rule (amount × slash × element) on `StrikePerfectBlocked`. Mend: `Heal` 0.2 over 3 s, `Reflect` 1.0, 1 hit. |
-| Bedrock | Earth, Endurance | Blocking a strike makes the enemy's next opening last 30% longer; a dodge gives no energy. | **Stoneskin** holds for three hits instead of two; it costs 50 instead of 40. | Holding ground with the guard against armoured enemies; dodging builds nothing. | `ExtendOpening` 0.3 on `StrikeBlocked` or `StrikePerfectBlocked`, keeping the larger of it and Faultline's; dodge energy 0. Stoneskin: `Shield` 0.7, 3 hits. |
+| Mirror Surface | Water, Endurance | A perfect block throws the strike back at the enemy for 0.25 × slash. | **Mend** also throws back the next strike that would land, for 1 × slash; it costs 50 instead of 40. | Timed blocking; nothing for dodging. | The `Reflect` damage rule (amount × slash × element) on `StrikePerfectBlocked`. Mend: `Heal` 0.2 over 3 s, `Reflect` 1.0, 1 hit. |
+| Bedrock | Earth, Endurance | Blocking a strike makes the enemy's next opening last 15% longer; a dodge gives no energy. | **Stoneskin** holds for three hits instead of two; it costs 50 instead of 40. | Holding ground with the guard against armoured enemies; dodging builds nothing. | `ExtendOpening` 0.15 on `StrikeBlocked` or `StrikePerfectBlocked`, keeping the larger of it and Faultline's; dodge energy 0. Stoneskin: `Shield` 0.7, 3 hits. |
 | Verdant Growth | Earth, Wandering | Every strike answered without losing health (a dodge, a perfect block or a parry) restores 1% of maximum health. | **Faultline** puts down roots: the next opening lasts 50% longer and the enemy's wind-ups take 30% longer for 5 s; it costs 60 instead of 50. | Long exchanges with many strikes, such as volleys; no gain in damage, and little against a brute's single charges. | `Heal` 0.01 (at once) on `StrikeDodged`, `StrikePerfectBlocked` and `StrikeParried`. Faultline: `ExtendOpening` 0.5, `Slow` 0.3 for 5 s. |
 | Seismic | Earth, Force | A heavy that breaks the guard leaves an aftershock: the next slash that lands deals double. | **Stone Slam** stuns for 1 s instead of 1.5 s, and the next slash that lands deals double. | Breaking guards, then cutting; nothing for heavy attacks alone. | `Empower` 1.0, 1 hit, on `EnemyStaggered`. Stone Slam: `Stun` 1.0, `Damage` 1.5, `Empower` 1.0, 1 hit. |
-| Galeform | Air, Wandering | Dodges come back twice as fast (0.3 s instead of 0.6 s), but blocks stop only 40% instead of 60%. | **Wind Dash** lets strikes pass through for 1 s instead of 0.5 s, and hits for 1 × slash instead of 1.5. | Fast chains and volleys; blocking is weaker. | `DodgeCooldownSeconds` 0.3 and block reduction 0.4 for this form. Wind Dash: `Evade` 1.0, `Damage` 1.0. |
-| Tempest | Air, Force | A parry's counter hit lands 50% harder, but the dodge loses Air's longer safe window (0.2 s, as for other elements). | **Tailwind** also empowers the next two slashes by 50%; it costs 40 instead of 30. | Meeting strikes head-on; dodging is less forgiving. | Counter hit 3.45 × slash instead of 2.3 for this form; `DodgeInvincibilitySeconds` instead of Air's. Tailwind: `Haste` 0.4 for 5 s, `Empower` 0.5, 2 hits. |
-| Whisper | Air, Insight | Until an enemy lands a clean hit on you, your slashes deal 20% more; the first clean hit ends this for the rest of the fight. | **Stillness** lingers: after it stops a wind-up, the enemy's wind-ups take 30% longer for 4 s. | Flawless, patient play; nothing once hit. | A damage factor in the slash rule while no `StrikeHitPlayer` has fired this fight. Stillness: `Interrupt` (boss too), `Slow` 0.3 for 4 s. |
+| Galeform | Air, Wandering | Dodges come back twice as fast (0.3 s instead of 0.6 s), but blocks stop only 40% instead of 60% (projectiles still 80%). | **Wind Dash** lets strikes pass through for 1 s instead of 0.5 s, and hits for 1 × slash instead of 1.5. | Fast chains and volleys; blocking is weaker. | `DodgeCooldownSeconds` 0.3 and block reduction 0.4 for this form. Wind Dash: `Evade` 1.0, `Damage` 1.0. |
+| Tempest | Air, Force | A parry's counter hit lands 30% harder, but the dodge loses Air's longer safe window (0.2 s, as for other elements). | **Tailwind** also empowers the next two slashes by 50%; it costs 40 instead of 30. | Meeting strikes head-on; dodging is less forgiving. | Counter hit 3.0 × slash instead of 2.3 for this form; `DodgeInvincibilitySeconds` instead of Air's. Tailwind: `Haste` 0.4 for 5 s, `Empower` 0.5, 2 hits. |
+| Whisper | Air, Insight | Until an enemy lands a clean hit on you, your slashes deal 20% more; the first clean hit ends this for the rest of the fight. | **Stillness** lingers: the enemy's wind-ups also take 30% longer for 4 s. | Flawless, patient play; nothing once hit. | A damage factor in the slash rule while no `StrikeHitPlayer` has fired this fight. Stillness: `Interrupt` (boss too), `Slow` 0.3 for 4 s. |
 
-Only Phoenix Flame needs a new primitive. Every passive asks for a correct read first: a long
-opening, a timed answer, a pattern or a guard break. None rewards a jab, a heavy alone, or
-blocking and casting.
+Every passive asks for a correct read first: a long opening, a timed answer, a pattern or a guard
+break. None rewards a jab, a heavy alone, or blocking and casting.
 
-What the simulator should check once these are built:
+### What the simulator checks
 
-- **Bounded gain.** Rating 4 is already won nearly every time, so measure health lost at 4 and
-  win rate at 7, against a creature with none of the form's tags. Played by the reference bot,
-  an evolved character wins at most 5 points more often than an unevolved one; played by a bot
-  that fights the form's way, at most 15 points more.
-- **One input still loses.** Tapping only, heavy attacks only, and blocking and casting only stay
-  at or under 5% at rating 4 for every form. Add perfect blocks only (Mirror Surface), parries
-  only (Tempest) and dodging only, where a fight longer than 3 minutes counts as a loss (Verdant
-  Growth).
-- **Specialisation shows.** Each form's own bot does better than the reference bot with that
-  form, and a bot playing against the form (Galeform blocking, Tempest dodging) does no better
-  than unevolved.
-- **Phoenix Flame's loop.** Over a fight, the health Kindle costs is not repaid by the passive
-  unless the player keeps landing attacks below a quarter health.
+`tools/offline-sim.sh forms` fights one Ash Wolf at a set rating as every form and compares it with
+an unevolved character of the same element played by the same bot. Measured with 1,000 fights per
+cell, so a difference of 2 points is noise.
+
+| Check | Limit | Measured |
+| --- | --- | --- |
+| The reference bot gains from evolving, rating 7 | at most 5 points | −7 to +3 |
+| A bot that fights the form's way gains, rating 7 | at most 15 points | −5 to +14 |
+| Tapping, heavies, blocking and casting, perfect blocks or dodges only, rating 4, 3 minutes | wins at most 5% | 0% to 3%, every form |
+| Parries only: gain from evolving, rating 7 | at most 15 points | 0 to +8; Tempest +16 |
+| The form's own bot against the reference bot with that form | no worse | holds; Phoenix Flame only level |
+| Playing against the form (Galeform blocking, Tempest or Bedrock dodging) | no gain | −7 to 0 |
+| Phoenix Flame, health per fight at rating 7 | Kindle costs more than the passive heals | up to 11% paid, 5% healed |
+
+Three draft numbers broke a check and were lowered:
+
+| Number | Draft | Now | Why |
+| --- | --- | --- | --- |
+| Mirror Surface, strike thrown back by a perfect block | 0.8 × slash | 0.25 | Perfect blocks alone won 76% at rating 4; 0.3 still won 6% |
+| Bedrock, opening after a block | +30% | +15% | With Stoneskin, blocking gained 25 points at rating 7 |
+| Tempest, counter hit | 3.45 × slash | 3.0 | Parries alone gained 24 points at rating 7 |
+
+Known limits:
+
+- **Parries alone win 98% at rating 4 for everyone, unevolved included**, because the counter hit
+  (2.3 × slash) does the work. No form number can change that; it is a question about section 4.
+- The bots react on the exact frame, so longer wind-ups (Abyssal Current, Faultline, Stillness) are
+  worth nothing to them. People should gain more than the table shows.
+- Galeform measures 3 to 7 points below unevolved. A bot whose dodge is still cooling down raises
+  its guard at the last moment and gets a perfect block, which pays better than the extra dodge.
 
 ---
 

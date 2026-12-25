@@ -128,6 +128,7 @@ namespace Fenrir.Presentation
             // Keyboard navigation would leave a button looking stuck in its selected state.
             button.navigation = new Navigation { mode = Navigation.Mode.None };
 
+            button.onClick.AddListener(() => Feedback.Play(SoundCue.UiTap));
             if (onClick != null) button.onClick.AddListener(() => onClick());
 
             Label(rect, "Label", label, BodySize, Bone);

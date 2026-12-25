@@ -59,6 +59,7 @@ namespace Fenrir.Presentation
         private readonly int[] _shownLock = new int[SpellSlots];   // -1 not yet shown, 0 locked, 1 unlocked
         private Vector2 _ultimateHome;
         private float _ultimateDeny, _ultimateCast;
+        private bool  _ultimateReady;
 
         public DuelControls(Transform parent)
         {
@@ -111,6 +112,7 @@ namespace Fenrir.Presentation
                 _ultimate.Detail.text  = Cost(ultimate.Cost);
             }
             _ultimateDeny = _ultimateCast = 0f;
+            _ultimateReady = false;
         }
 
         public void ReleaseAll()
@@ -182,6 +184,10 @@ namespace Fenrir.Presentation
 
             bool hasUltimate = engine.HasUltimate;
             _ultimate.SetVisible(hasUltimate);
+            // Flares once when its cost is first met, on the same condition as the chime.
+            bool ultimateReady = DuelFeedback.UltimateAffordable(engine);
+            if (ultimateReady && !_ultimateReady) _ultimateCast = 1f;
+            _ultimateReady = ultimateReady;
             if (hasUltimate)
                 DrawSpell(_ultimate, true, engine.CanCastUltimate, engine.Energy / engine.Ultimate.Cost,
                           pulse, accent, ref _ultimateDeny, ref _ultimateCast, _ultimateHome, clock, frame);

@@ -325,6 +325,7 @@ namespace Fenrir.Presentation
         /// <summary>Call <see cref="Settle"/> before starting it, never from inside it.</summary>
         private IEnumerator Rest()
         {
+            Feedback.Play(SoundCue.Waystone);
             StartCoroutine(Fx.Fade(_choicesGroup, 0f, ClearSeconds));
             StartCoroutine(Fx.Fade(_promptGroup, 0f, ClearSeconds));
             SetDim(RestDim, SwellSeconds);
@@ -385,7 +386,11 @@ namespace Fenrir.Presentation
 
         private void OnTap() => _tapAction?.Invoke();
 
-        private void Begin() => Finish(_onBegin);
+        private void Begin()
+        {
+            Feedback.Play(SoundCue.UiConfirm);
+            Finish(_onBegin);
+        }
 
         private void OnAccept()
         {

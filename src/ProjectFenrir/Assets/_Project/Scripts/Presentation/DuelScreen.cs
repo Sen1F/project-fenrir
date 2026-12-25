@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using Fenrir.Config;
+using Fenrir.Core;
 using Fenrir.Duel;
 using Fenrir.Run;
 using Fenrir.Traits;
@@ -65,6 +66,7 @@ namespace Fenrir.Presentation
         private const float FlashPhaseSeconds   = 0.6f;
         private const float FlashWarnSeconds    = 0.5f;
         private const float WarnFlashAlpha      = 0.45f;
+        private const float DrainAlpha          = 0.75f;   // death: grey laid over the frozen frame
         private const float HurtEdgeDecay       = 3.5f;
         private const float HitWeightJab        = 0.3f;
         private const float HitWeightSlash      = 0.5f;
@@ -112,7 +114,7 @@ namespace Fenrir.Presentation
         private static readonly Rect ChargeBarAnchors = new Rect(0.45f, 0.232f, 0.1f, 0.008f);
 
         // ── Opening bar ───────────────────────────────────────────────────────
-        private const float OpeningWarnFraction = 0.3f;  // last part of the opening drawn in ember: about to close
+        private const float OpeningWarnFraction = DuelFeedback.OpeningWarnFraction;  // last part of the opening drawn in ember: about to close
         private const float OpeningFlashDecay   = 4f;
         private const float OpeningTrackAlpha   = 0.25f;
         private const float OpeningFadeRate     = 10f;
@@ -242,6 +244,8 @@ namespace Fenrir.Presentation
         private Text  _hint;
         private DuelGesturePad _pad;
         private DuelControls _controls;
+        private DuelFeedback _feedback;
+        private Image _drain;
 
         // ── Fight state ───────────────────────────────────────────────────────
         private DuelEngine _engine;
@@ -291,6 +295,7 @@ namespace Fenrir.Presentation
         protected override void Build()
         {
             _onEvent = HandleEvent;
+            _feedback = new DuelFeedback(ServiceLocator.Get<SoundPlayer>());
 
             _stage      = Ui.Rect(Root, "Stage");
             _enemyLayer = Ui.Rect(_stage, "Enemies");
@@ -348,6 +353,8 @@ namespace Fenrir.Presentation
             _controls.DodgeRight += () => { if (InputLive) _engine.Dodge(StrikeSide.Right); };
             _controls.Spell      += slot => { if (InputLive) TrySpell(slot); };
             _controls.Ultimate   += () => { if (InputLive) TrySpell(DuelEngine.UltimateSlot); };
+
+            _drain = Ui.Solid(Root, "Drain", Ui.Clear);
         }
 
         private void BuildHud()
@@ -429,6 +436,7 @@ namespace Fenrir.Presentation
             {
                 _engine.OnEvent += _onEvent;
                 _subscribed = _engine;
+                _feedback.Begin(_engine);
             }
         }
 
@@ -436,6 +444,7 @@ namespace Fenrir.Presentation
         {
             ReleaseInput();
             Unsubscribe();
+            _feedback.End();
         }
 
         private void Unsubscribe()
@@ -469,6 +478,7 @@ namespace Fenrir.Presentation
             _openingTotal = _openingFlash = _openingAlpha = 0f;
             _rendPending = _readPending = false;
             _hintAge = 0f;
+            _drain.color = Ui.WithAlpha(Ui.Ash, 0f);
             _ghostHp = _engine.PlayerHp;
             _ghostHold = 0f;
             for (int i = 0; i < _hurt.Length; i++) _hurt[i] = 0f;
@@ -546,6 +556,7 @@ namespace Fenrir.Presentation
                 else               _engine.Tick(Mathf.Min(frame, MaxTickSeconds));
             }
 
+            _feedback.Frame(_hitStop > 0f);
             if (_engine.Outcome != DuelOutcome.Ongoing && !_deciding) Decide();
 
             float animDt = _frozen || _hitStop > 0f ? 0f : frame;
@@ -565,6 +576,7 @@ namespace Fenrir.Presentation
             else
             {
                 _frozen = true;
+                StartCoroutine(Fx.Fade(_drain, DrainAlpha, LossFreezeSeconds));
                 StartCoroutine(FinishAfter(LossFreezeSeconds));
             }
         }
@@ -629,7 +641,9 @@ namespace Fenrir.Presentation
         private void TrySpell(int slot)
         {
             bool cast = slot == DuelEngine.UltimateSlot ? _engine.CastUltimate() : _engine.CastSpell(slot);
-            if (!cast) _controls.Deny(slot);
+            if (cast) return;
+            _controls.Deny(slot);
+            _feedback.SpellDenied();
         }
 
         // ── Touch ─────────────────────────────────────────────────────────────
@@ -664,6 +678,7 @@ namespace Fenrir.Presentation
 
         private void HandleEvent(DuelEvent e)
         {
+            _feedback.Handle(e);
             DuelEnemyView view = e.Enemy >= 0 && e.Enemy < _views.Count ? _views[e.Enemy] : null;
             DuelEnemy enemy = e.Enemy >= 0 && e.Enemy < _engine.Enemies.Count ? _engine.Enemies[e.Enemy] : null;
             Color accent = App.Accent;

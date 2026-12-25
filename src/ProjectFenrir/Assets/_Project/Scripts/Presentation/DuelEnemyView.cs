@@ -310,7 +310,7 @@ namespace Fenrir.Presentation
                     sy  *= 1f - RearShrink * rear;
                     oy  += RearLift * rear;
                     ox  += sign * RearShift * rear;
-                    if (p > TrembleFrom)
+                    if (p > TrembleFrom && p < 1f)      // still while a delayed strike is held back
                         ox += Mathf.Sin(clock * TrembleRate) * TrembleAmplitude * (p - TrembleFrom) / (1f - TrembleFrom);
 
                     if (_enemy.CurrentStrike.Unblockable)

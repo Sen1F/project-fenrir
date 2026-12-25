@@ -241,6 +241,7 @@ namespace Fenrir.Presentation
         private IEnumerator Evolve()
         {
             float seed = UnityEngine.Random.value * 100f;
+            Feedback.Play(SoundCue.ShrineResist);
 
             // Resistance: the glow climbs unevenly, as if pushing against something.
             yield return Fx.Over(ResistSeconds, t =>
@@ -256,6 +257,7 @@ namespace Fenrir.Presentation
             _stage.anchoredPosition = Vector2.zero;
 
             // Break: the element takes the whole screen.
+            Feedback.Play(SoundCue.ShrineBreak, HapticCue.Medium);
             App.Backdrop.Flash(_colour, BreakFlashSeconds);
             App.Backdrop.Nudge(UnityEngine.Random.insideUnitCircle.normalized * BreakNudge);
             _shrine.SetGlowLevel(BreakGlow);
@@ -295,6 +297,7 @@ namespace Fenrir.Presentation
 
         private IEnumerator Silent()
         {
+            Feedback.Play(SoundCue.ShrineSilent);
             // Long enough that the player starts to expect something.
             StartCoroutine(Fx.Over(SilentCoolSeconds, t => _shrine.SetGlowLevel(Mathf.Lerp(DormantGlow, ColdGlow, Fx.EaseInOut(t)))));
             yield return Fx.Wait(SilentBeatSeconds);
@@ -305,6 +308,7 @@ namespace Fenrir.Presentation
 
         private IEnumerator Answered()
         {
+            Feedback.Play(SoundCue.ShrineAnswered);
             yield return Fx.Over(PulseUpSeconds, t => _shrine.SetGlowLevel(Mathf.Lerp(DormantGlow, PulseGlow, Fx.EaseOut(t))));
             yield return Fx.Over(PulseDownSeconds, t => _shrine.SetGlowLevel(Mathf.Lerp(PulseGlow, DormantGlow, Fx.EaseInOut(t))));
             yield return ShowOutcomeLine();

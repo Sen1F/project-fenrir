@@ -70,6 +70,9 @@ namespace Fenrir.Presentation
             _run         = new RunController(_save, _accumulator, ServiceLocator.Get<EnemyRoster>(), Emit,
                                              spells: ServiceLocator.Get<SpellBook>());
 
+            SoundPlayer.Create(transform);
+            _run.LeveledUp += _ => Feedback.Play(SoundCue.LevelUp, HapticCue.TripleTap);
+
             BuildCanvas();
             ShowTitle();
         }
@@ -216,6 +219,7 @@ namespace Fenrir.Presentation
         private void ShowTitle()
         {
             Art.Hold(System.Array.Empty<string>());
+            Feedback.Ambience(SoundCue.AmbienceForest);
             Backdrop.SetZone(RunPath.ZoneThreshold, night: false);
             Backdrop.SetAccent(Character.HasAwakened ? Accent : Ui.Ember);
             Backdrop.SetDim(TitleDim, DimChangeSeconds);
@@ -300,6 +304,7 @@ namespace Fenrir.Presentation
 
         private void EnterNode(RunNode node)
         {
+            Feedback.Ambience(node.Kind == NodeKind.Boss ? SoundCue.AmbienceBoss : SoundCue.AmbienceForest);
             switch (node.Kind)
             {
                 case NodeKind.Lore:

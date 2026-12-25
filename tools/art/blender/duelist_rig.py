@@ -266,7 +266,8 @@ class Solver:
         # Hands. The grip is placed relative to the upper chest but along the world's axes.
         centre = on_chest(v3(0, -0.02, 1.64))
         d, edge = blade_axes(c["b"])
-        gr = centre + c["g"]
+        w = c["at"][3]
+        gr = (centre + c["g"]) * (1 - w) + c["at"][:3] * w
         if c["pierce"][0] < 0.5:  # the blade rides on the ground rather than going through it
             tip = gr + d * BLADE_TIP
             if tip[2] < 0.03:
@@ -278,7 +279,8 @@ class Solver:
                 d = nd
         lw = float(np.clip(c["lw"][0], 0, 1))
         lw = lw * lw * (3 - 2 * lw)
-        free = centre + c["l"]
+        w = c["lat"][3]
+        free = (centre + c["l"]) * (1 - w) + c["lat"][:3] * w
         for side, grip, swivel in (("R", gr, c["e"][0]), ("L", free, c["e"][1])):
             sg = 1 if side == "L" else -1
             if side == "L":
@@ -381,7 +383,10 @@ class Solver:
             gap = float(np.linalg.norm(ankle - hip)) - (THIGH + SHIN) * 0.985
             if gap <= 0 or pitch >= 62:
                 break
-            pitch += max(0.4, min(6.0, gap * 160))
+            more = min(62.0, pitch + max(0.4, min(6.0, gap * 160)))
+            if np.linalg.norm(ball + yaw @ rx(more) @ (rest[2] - rest[3]) - hip) >= np.linalg.norm(ankle - hip):
+                break  # a foot out in front gains nothing by it
+            pitch = more
         pole = yaw @ FWD * 0.8 + rh @ FWD * 0.45 + v3(sg * 0.12, 0, 0) + rh @ v3(0, 0, 0.1)
         knee, end, short = two_bone(hip, ankle, THIGH, SHIN, pole)
         self.note(f"leg.{side}", short)

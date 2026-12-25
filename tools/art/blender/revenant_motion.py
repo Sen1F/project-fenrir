@@ -4,7 +4,8 @@ Sides are the player's. Channels (angles in degrees, lengths in metres):
   h hips offset, hr hips (pitch, roll, yaw), c chest (pitch, roll, yaw), n head on top of its aim,
   look how firmly the eyes hold the player, L/R feet (x, y, lift, yaw, heel), g grip from the upper
   chest, b blade (turn, height, roll), l free left hand, lw left hand on the grip, lc its curl,
-  e elbow swing, travel distance behind its mark, pierce lets the blade enter the ground.
+  e elbow swing, travel distance behind its mark, pierce lets the blade enter the ground, at and lat
+  hold the grip and the free hand at a point of the world (x, y, z, how firmly).
 
 Hips first, then shoulders, then steel; every blow drops the hips into the contact and swings the
 chest through at least a right angle, and no blow shares its first third with another.
@@ -21,18 +22,18 @@ import numpy as np
 from duelist_motion import Clip, Curve, key
 from duelist_rig import show_flat
 
-FOOT_L, FOOT_R = (0.17, -0.34, 0, 8, 0), (-0.23, 0.32, 0, -38, 0)
+FOOT_L, FOOT_R = (0.22, -0.42, 0, 10, 0), (-0.29, 0.40, 0, -42, 4)
 
 # Ready: left shoulder to the player, blade low and across, the left claw half raised.
-READY = dict(h=(0.0, 0.03, -0.11), hr=(4, 0, -28), c=(15, -2, -22), n=(2, 3, 0), look=0.9,
+READY = dict(h=(0.0, 0.02, -0.21), hr=(7, 0, -28), c=(27, -2, -22), n=(2, 3, 0), look=0.9,
              L=FOOT_L, R=FOOT_R, g=(-0.42, -0.16, -0.50), b=(-10, -36, 62), l=(0.44, -0.34, -0.34),
-             lw=0, lo=(10, -20), lc=0.3, e=(0, 0), travel=0, pierce=0)
+             lw=0, lo=(10, -20), lc=0.3, e=(0, 0), travel=0, pierce=0, at=(0, 0, 0, 0), lat=(0, 0, 0, 0))
 # Guard: both hands low, the blade laid across the body from hip to the far shoulder.
-GUARD = dict(READY, h=(0.0, 0.07, -0.17), hr=(4, 0, -14), c=(12, 0, -10), n=(4, 0, 0),
+GUARD = dict(READY, h=(0.0, 0.07, -0.24), hr=(4, 0, -14), c=(18, 0, -10), n=(4, 0, 0),
              g=(-0.07, -0.41, -0.32), b=(74, 58, 0), lw=1, e=(10, 6))
 # Open: thrown back on the rear leg, arms wide, chest bare.
-OPEN = dict(READY, h=(-0.05, 0.13, -0.15), hr=(-9, -5, -8), c=(-15, -11, -2), n=(-10, -14, -10), look=0.25,
-            L=(0.24, -0.26, 0, 16, 0), R=(-0.28, 0.36, 0, -42, 0), g=(-0.62, 0.00, -0.44),
+OPEN = dict(READY, h=(-0.05, 0.13, -0.19), hr=(-9, -5, -8), c=(-15, -11, -2), n=(-10, -14, -10), look=0.25,
+            L=(0.28, -0.32, 0, 18, 0), R=(-0.33, 0.42, 0, -44, 0), g=(-0.62, 0.00, -0.44),
             b=(-62, -32, 40), l=(0.62, -0.06, -0.24), lw=0, lo=(-10, 10), lc=0.12, e=(-10, -10))
 
 S, G, O = READY, GUARD, OPEN
@@ -83,6 +84,10 @@ def foot(base, x=None, y=None, lift=None, yaw=None, heel=None):
     return tuple(b if v is None else v for b, v in zip(base, (x, y, lift, yaw, heel)))
 
 
+def behind(base, travel):
+    return foot(base, y=base[1] + travel)
+
+
 L, R_ = FOOT_L, FOOT_R
 
 
@@ -107,6 +112,11 @@ def mend(values, wanted):
     return values
 
 
+def widened(feet):
+    """The skirt hides a narrow stance: the same steps, set further apart."""
+    return {f: (None if v[0] is None else v[0] * 1.3, *v[1:]) for f, v in feet.items()}
+
+
 def take(name, hit, first, last, yaw, lean, go, sink, step, fix, arm=True):
     """Body motion of a sampled cut, reshaped: {frame relative to contact: channels}.
 
@@ -128,6 +138,7 @@ def take(name, hit, first, last, yaw, lean, go, sink, step, fix, arm=True):
     t["h"] = t["h"] * (0.7, go, sink)
     for ch in "LR":
         t[ch] = t[ch] * (0.8, go, step, yaw * 0.8, 1)
+    fix = dict(fix, L=widened(fix["L"]), R=widened(fix["R"]))
     use = ["h", "hr", "c", "L", "R"] + (["g", "l"] if arm else [])
     for ch in use:
         t[ch] = mend(t[ch], {i - first: v for i, v in fix.get(ch, {}).items()})
@@ -148,9 +159,10 @@ SETTLE = {"h": (0.0, 0.70), "hr": (0.0, 0.76), "c": (0.02, 0.86), "g": (0.03, 0.
           "R": (0.16, 0.54), "L": (0.56, 0.84)}
 
 
-def travel_keys(a, b, f0, f1, when, via=None, over=0.05, dip=0.0):
+def travel_keys(a, b, f0, f1, when, via=None, over=0.05, dip=0.0, creep=0.0):
     """Keys that carry the body from pose a to pose b, each channel in its own window, passing the
-    `via` values ({channel: {fraction: value}}) and running a little past the end before it rests."""
+    `via` values ({channel: {fraction: value}}) and running a little past the end before it rests, or
+    with `creep`, stopping that share short of it and closing the rest slowly, like a spring wound."""
     n, keys, via = f1 - f0, [], via or {}
     for ch, (w0, w1) in when.items():
         p, q = np.atleast_1d(np.array(a[ch], float)), np.atleast_1d(np.array(b[ch], float))
@@ -172,7 +184,7 @@ def travel_keys(a, b, f0, f1, when, via=None, over=0.05, dip=0.0):
             mid[2] = min(p[2], q[2]) - dip
             keys.append(key(s + (e - s) * 0.5, h=mid))
         if e < f1 - 0.5:
-            keys += [key(e, **{ch: q + (q - p) * over}), key(f1, **{ch: q})]
+            keys += [key(e, **{ch: q + (q - p) * (-creep if creep else over)}), key(f1, **{ch: q})]
         else:
             keys.append(key(f1, **{ch: q}))
     return keys
@@ -184,7 +196,7 @@ class Blow:
         via: blade and grip on the way up; linked: contact when entered from another blow."""
         self.name, self.contact, self.linked, self.tail, self.chain = name, contact, linked, tail, chain
         self.strike, self.blade, self.via, self.head, self.two = strike, blade, via, head, two
-        self.link_fix, self.info = link_fix or {}, info
+        self.link_fix, self.info = {ch: widened(v) for ch, v in (link_fix or {}).items()}, info
 
 
 def near(turn, to):
@@ -205,7 +217,12 @@ def blow_keys(b, start, contact, turn, link=False):
             for f, v in zip(fr, vals):
                 strike[f][ch] = v
         top.update({ch: strike[first][ch] for ch in b.link_fix})
-    keys = travel_keys(start, top, 0, contact + first, WIND, None if link else b.via, dip=0.03)
+    via = b.via
+    if link:  # a grip that has to change sides goes round the front of the body, not through it
+        p, q = start["g"], top["g"]
+        via = {"g": {t: (m[0], -0.42, m[2]) for t in (0.35, 0.55) for m in [p + (q - p) * t]
+                     if abs(m[0]) < 0.28 and m[1] > -0.30 and p[0] * q[0] < 0 and m[2] < 0.25}}
+    keys = travel_keys(start, top, 0, contact + first, WIND, via, dip=0.04, creep=0.16)
     for f, v in strike.items():
         keys.append(key(contact + f, **v))
     for f, v in b.blade.items():
@@ -215,6 +232,8 @@ def blow_keys(b, start, contact, turn, link=False):
              key((contact + first) * 0.55, lw=hold), key(contact, lw=hold), key(contact + b.chain, lw=hold),
              key((contact + first) * 0.7, look=0.97, e=b.head.get("e", (0, 0)), lo=(0, 0), lc=0.9 if b.two else 0.12),
              key(contact + b.chain, look=0.95, lo=(0, 0), lc=0.9 if b.two else 0.2, e=(0, 0))]
+    n0, n1 = np.array(start["n"], float), np.array(b.head["n"][min(b.head["n"])], float)
+    keys.append(key((contact + first) * 0.62, n=(n0 + n1) / 2 - (5, 0.8 * n1[1], 0.8 * n1[2])))  # the head sinks, then rises to aim
     for f, v in b.head["n"].items():
         keys.append(key(contact + f, n=v))
     return keys
@@ -227,7 +246,9 @@ def settle(b, contact):
     end["b"] = np.array(b.blade[max(b.blade)], float)
     rest = dict(S, b=(near(S["b"][0], end["b"][0] - b.info.get("way", 0) * 0), *S["b"][1:]))
     f0, f1 = contact + last, contact + b.tail
-    keys = travel_keys(end, rest, f0, f1, SETTLE, b.info.get("back"), over=0.04, dip=0.02)
+    low = np.array(S["c"], float)
+    back = {"c": {0.60: low + (10, 0, 0)}, **b.info.get("back", {})}  # stays down behind the blade until its feet are home
+    keys = travel_keys(end, rest, f0, f1, dict(SETTLE, **b.info.get("steps", {})), back, over=0.04, dip=0.07)
     return keys + [key(f0 + (f1 - f0) * 0.25, lw=1.0 if b.two else 0.0), key(f0 + (f1 - f0) * 0.6, lw=0.0),
                    key(f0 + (f1 - f0) * 0.8, lc=S["lc"], lo=S["lo"])]
 
@@ -241,14 +262,15 @@ CUT_LEFT = take("across_right", 11, -5, 8, 0.56, (0.62, 0.60), 0.42, 0.85, 1.6, 
     "R": {-5: (-0.27, 0.32, 0, -58, 4), -4: (-0.27, 0.32, 0, N, N), -3: (-0.26, 0.28, 0.03, N, N), -1: (N, N, 0.10, N, N), 0: (-0.18, -0.52, 0.01, -6, 0), 1: (-0.14, -0.62, 0, 6, 0),
           8: (-0.12, -0.62, 0, 14, 0)},
     "g": {-5: (-0.40, 0.18, 0.06), -4: (-0.43, 0.17, 0.05), -3: (-0.50, 0.08, 0.04), -2: (-0.55, -0.12, 0.02), -1: (-0.42, -0.44, -0.03), 0: (-0.10, -0.58, -0.08), 2: (0.46, -0.34, -0.22), 8: (0.44, 0.02, -0.26)},
-    "l": {-5: (0.30, -0.52, 0.0), -2: (0.50, -0.20, -0.10), 0: (0.60, 0.16, -0.16), 3: (0.04, 0.50, -0.30), 8: (0.02, 0.46, -0.36)},
+    "l": {-5: (0.30, -0.52, 0.0), -4: (0.34, -0.50, 0.0), -3: (0.46, -0.40, -0.04), -2: (0.58, -0.20, -0.09), -1: (0.62, 0.04, -0.13), 0: (0.54, 0.26, -0.18),
+          1: (0.38, 0.42, -0.22), 2: (0.22, 0.50, -0.26), 3: (0.10, 0.52, -0.30), 8: (0.02, 0.46, -0.36)},
 })
 CUT_RIGHT = take("across_left", 11, -5, 8, 0.62, (0.52, 0.50), 0.42, 0.85, 1.0, {
     "h": {-5: (0.09, -0.22, -0.26), 0: (0.0, -0.40, -0.31), 3: (-0.05, -0.44, -0.30), 8: (-0.05, -0.43, -0.30)},
     "L": {-5: (0.24, -0.34, 0, 40, 10), 0: (0.24, -0.34, 0, 12, 24), 8: (0.23, -0.33, 0, 4, 34)},
     "R": {-5: (-0.14, -0.56, 0, 12, 0), 8: (-0.18, -0.62, 0, -12, 0)},
     "g": {-5: (0.34, -0.12, 0.10), -4: (0.36, -0.13, 0.09), -3: (0.38, -0.20, 0.06), -2: (0.36, -0.34, 0.02), -1: (0.20, -0.50, -0.03), 0: (-0.06, -0.58, -0.08), 2: (-0.62, -0.22, -0.04), 8: (-0.56, 0.12, 0.04)},
-    "l": {-5: (0.34, 0.10, -0.40), 0: (0.44, -0.20, -0.36), 3: (0.60, -0.14, -0.20), 8: (0.56, -0.20, -0.28)},
+    "l": {-5: (0.36, 0.06, -0.40), -4: (0.32, -0.04, -0.40), -3: (0.26, -0.20, -0.40), -2: (0.24, -0.36, -0.38), -1: (0.30, -0.42, -0.36), 0: (0.42, -0.36, -0.33), 1: (0.54, -0.24, -0.28), 3: (0.60, -0.14, -0.20), 8: (0.56, -0.20, -0.28)},
 })
 CUT_LOW = take("low_left", 11, -6, 8, 0.58, (0.55, 0.55), 0.40, 1.0, 1.4, {
     "h": {-6: (0.08, 0.10, -0.42), -2: (0.04, -0.06, -0.46), 0: (0.0, -0.26, -0.48), 3: (-0.05, -0.36, -0.48), 8: (-0.05, -0.34, -0.46)},
@@ -299,8 +321,8 @@ _thrust = {
     "g": {-6: (-0.22, 0.40, 0.02), -4: (-0.24, 0.43, 0.02), -2: (-0.32, 0.02, -0.04), -1: (-0.24, -0.44, -0.04), 0: (-0.06, -0.72, 0.0),
           1: (0.0, -0.80, 0.0), 3: (0.02, -0.79, -0.02), 10: (-0.02, -0.70, -0.06)},
     "l": {-6: (0.06, -0.70, 0.10), -4: (0.08, -0.70, 0.08), -2: (0.40, -0.40, -0.06), 0: (0.58, 0.10, -0.20), 2: (0.40, 0.42, -0.22), 10: (0.40, 0.34, -0.30)},
-    "L": {-6: (0.17, -0.30, 0, 8, -10), -4: (0.17, -0.34, 0.05, 8, -16), -2: (0.16, -0.62, 0.10, 6, -16), 0: (0.15, -0.86, 0.0, 4, 0), 10: (0.15, -0.86, 0, 4, 0)},
-    "R": {-6: (-0.23, 0.32, 0, -50, 0), -2: (-0.23, 0.32, 0, -40, 26), 0: (-0.23, 0.30, 0, -24, 44), 2: (-0.23, 0.22, 0, -14, 54), 10: (-0.23, 0.22, 0, -14, 52)},
+    "L": {-6: (0.22, -0.36, 0, 8, -10), -4: (0.22, -0.40, 0.06, 8, -16), -2: (0.22, -0.66, 0.13, 6, -16), 0: (0.21, -0.94, 0.0, 4, 0), 10: (0.21, -0.94, 0, 4, 0)},
+    "R": {-6: (-0.29, 0.36, 0, -52, 0), -2: (-0.29, 0.36, 0, -40, 26), 0: (-0.29, 0.34, 0, -24, 44), 2: (-0.29, 0.26, 0, -14, 54), 10: (-0.29, 0.26, 0, -14, 52)},
 }
 LUNGE = grips({f: {} for f in range(-6, 11)}, _thrust)
 
@@ -335,7 +357,9 @@ BLOWS = [
          {-6: (5, 4, 84), -4: (4, 6, 88), -2: (3, 7, 90), 0: (-1, 9, 90), 2: (-1, 10, 91), 4: (-1, 8, 91), 10: (-2, 4, 89)},
          {"b": {0.45: (9, 4, 76)}, "g": {0.45: (-0.42, 0.12, -0.10)}},
          {"n": {-6: (2, 7, 6), 0: (-4, 0, 0), 10: (-4, 0, 0)}, "e": (34, 0)},
-         back={"b": {0.5: (-6, -24, 76)}, "g": {0.5: (-0.28, -0.44, -0.36)}}),
+         steps={"L": (0.30, 0.62), "R": (0.66, 0.90)},
+         back={"b": {0.30: (6, -22, 80), 0.62: (18, -34, 74)}, "g": {0.35: (-0.20, -0.52, -0.34), 0.62: (-0.34, -0.36, -0.46)},
+               "h": {0.45: (-0.03, -0.20, -0.36)}, "c": {0.40: (36, -2, 8), 0.70: (31, -4, -20)}}),
     Blow("heavy", 52, 36, 48, 12, CUT_HEAVY,
          {-9: flat(-3, 136, 90), -5: flat(-2, 154, 90), -3: (0, 156, 0), -2: (0, 134, 0), -1: (0, 80, 0), 0: (0, 8, 0),
           1: (0, -16, 0), 2: (0, -24, 0), 5: (0, -19, 0), 12: (0, -22, 0)},
@@ -478,12 +502,12 @@ def clips():
     # is gone; three long strides carry it in from 3.2 m behind its mark.
     T = 3.2
     add("rush", "ready", "rushed", 30,
-        key(0, L=(0.17, T - 0.34, 0, 8, 0), R=(-0.23, T + 0.32, 0, -38, 0), travel=T),
+        key(0, L=behind(L, T), R=behind(R_, T), travel=T),
         key(7, h=(-0.03, 0.12, -0.44), hr=(20, -5, -44), c=(52, -10, -52), n=(-24, 6, 4), look=1.0, g=(-0.46, 0.34, -0.12),
-            b=(-160, 10, 70), l=(0.30, -0.56, -0.52), lc=0.0, lo=(0, 0), R=(-0.23, T + 0.36, 0, -40, 14), travel=T),
+            b=(-160, 10, 70), l=(0.30, -0.56, -0.52), lc=0.0, lo=(0, 0), R=(-0.29, T + 0.42, 0, -40, 14), travel=T),
         key(12, h=(-0.03, 0.16, -0.48), hr=(22, -5, -48), c=(56, -10, -58), g=(-0.45, 0.37, -0.10), b=(-166, 14, 70),
-            l=(0.28, -0.58, -0.56), L=(0.17, T - 0.34, 0, 8, 0), R=(-0.23, T + 0.38, 0, -40, 24), travel=T),
-        key(15, h=(0.0, -0.06, -0.30), hr=(24, 0, -20), c=(54, -4, -34), R=(-0.21, T - 0.36, 0.20, -14, 30), L=(0.17, T - 0.34, 0, 8, 30),
+            l=(0.28, -0.58, -0.56), L=behind(L, T), R=(-0.29, T + 0.42, 0, -40, 24), travel=T),
+        key(15, h=(0.0, -0.06, -0.30), hr=(24, 0, -20), c=(54, -4, -34), R=(-0.21, T - 0.36, 0.20, -14, 30), L=foot(behind(L, T), heel=30),
             travel=T - 0.55, g=(-0.50, 0.34, -0.20)),
         key(18, h=(-0.03, -0.12, -0.26), hr=(22, 4, 2), c=(50, 4, -20), R=(-0.19, T - 1.42, 0, -8, 0), L=(0.17, T - 0.80, 0.22, 6, 50),
             travel=T - 1.36, l=(0.50, -0.10, -0.40), b=(-158, 2, 80)),
@@ -497,14 +521,14 @@ def clips():
         key(30, RUSHED), lead=0.5, travel=T, opens=True, chain=30, moves=(12, 29))
 
     # The stalk: circling, closing and drawing off, on the spot; the game supplies the ground speed.
-    low = dict(h=(0.0, 0.0, -0.17), c=(18, -1, -20), hr=(5, 0, -20))
+    low = dict(h=(0.0, 0.0, -0.22), c=(23, -1, -20), hr=(5, 0, -20))
     for name, way, speed, feet, pose, sway, blade in (
-            ("stalk_left", (-1, 0), 0.55, ((0.17, -0.26, 4), (-0.21, 0.24, -30)), dict(low, b=(4, -34, 60), hr=(5, 0, -14), n=(2, 4, 0)), 0.03, 9),
-            ("stalk_right", (1, 0), 0.55, ((0.17, -0.26, 14), (-0.21, 0.24, -30)), dict(low, b=(-34, -34, 66), hr=(5, 0, -28), n=(2, 0, 0)), 0.03, 9),
-            ("stalk_forward", (0, -1), 0.80, ((0.15, -0.10, 6), (-0.17, 0.10, -20)),
+            ("stalk_left", (-1, 0), 0.55, ((0.24, -0.30, 4), (-0.29, 0.28, -34)), dict(low, b=(4, -34, 60), hr=(5, 0, -14), n=(2, 4, 0)), 0.03, 9),
+            ("stalk_right", (1, 0), 0.55, ((0.24, -0.30, 16), (-0.29, 0.28, -30)), dict(low, b=(-34, -34, 66), hr=(5, 0, -28), n=(2, 0, 0)), 0.03, 9),
+            ("stalk_forward", (0, -1), 0.80, ((0.20, -0.10, 8), (-0.23, 0.10, -24)),
              dict(low, c=(24, -2, -20), g=(-0.50, 0.04, -0.46), b=(-112, -30, 72), n=(-4, 2, 0)), 0.05, 12),
-            ("stalk_back", (0, 1), 0.65, ((0.15, -0.08, 6), (-0.18, 0.12, -28)),
-             dict(low, h=(0.0, 0.02, -0.17), c=(10, 0, -24), g=(-0.22, -0.40, -0.34), b=(24, 26, 40), n=(4, 2, 0)), 0.04, 7)):
+            ("stalk_back", (0, 1), 0.65, ((0.20, -0.08, 8), (-0.24, 0.12, -30)),
+             dict(low, h=(0.0, 0.02, -0.22), c=(14, 0, -24), g=(-0.22, -0.40, -0.34), b=(24, 26, 40), n=(4, 2, 0)), 0.04, 7)):
         add(name, name, name, 42, *gait(way, speed, 42, feet, pose, 0.026, sway, blade), loop=True, lead=0,
             speed=speed, wind=(-way[0] * speed * 3, -way[1] * speed * 3))
 
@@ -663,7 +687,7 @@ def clips():
     T = 2.4
     def at(f, y, yaw, x):
         return (x, T + y, f, yaw, 0)
-    walk = dict(S, travel=T, L=(0.17, T - 0.34, 0, 8, 0), R=(-0.23, T + 0.32, 0, -38, 0))
+    walk = dict(S, travel=T, L=behind(L, T), R=behind(R_, T))
     add("approach", "ready", "ready", 84,
         key(0, L=walk["L"], R=walk["R"], travel=T, h=S["h"]),
         key(8, h=(-0.02, 0.0, -0.12), hr=(5, -2, -26), c=(16, -4, -26), g=(-0.56, 0.08, -0.46), b=(-104, -30, 70),
@@ -676,7 +700,7 @@ def clips():
         key(34, L=(0.17, 0.74, 0, 6, 0), R=(-0.18, 1.46, 0, -12, 10), travel=T - 1.46, h=(0.0, 0.0, -0.17),
             c=(19, 0, -26), l=(0.42, -0.10, -0.50)),
         key(41, h=(0.05, 0.0, -0.08), c=(17, 4, -20), hr=(5, 4, -18), R=(-0.20, 0.86, 0.12, -22, 14), travel=T - 1.80),
-        key(48, R=(-0.23, 0.32, 0, -38, 0), L=(0.17, 0.74, 0, 6, 8), travel=T - 2.12, h=(0.0, 0.0, -0.17),
+        key(48, R=R_, L=(0.17, 0.74, 0, 6, 8), travel=T - 2.12, h=(0.0, 0.0, -0.17),
             c=(19, 0, -14), g=(-0.56, 0.12, -0.44), b=(-138, -30, 74), l=(0.40, -0.30, -0.44)),
         key(55, L=(0.17, 0.12, 0.11, 8, 10), travel=T - 2.30, h=(-0.04, 0.0, -0.09), c=(17, -3, -20),
             g=(-0.56, 0.0, -0.44), b=(-112, -24, 70)),
@@ -687,11 +711,11 @@ def clips():
 
     # Opens its arms to show the burning chest, then levels the blade at the player.
     add("taunt", "ready", "ready", 84,
-        key(12, h=(0.0, 0.12, -0.05), hr=(-4, 0, -14), c=(-10, 0, -8), n=(-10, 4, 0), g=(-0.62, -0.10, -0.12),
+        key(12, h=(0.0, 0.12, -0.10), hr=(-4, 0, -14), c=(-10, 0, -8), n=(-10, 4, 0), g=(-0.62, -0.10, -0.12),
             b=(-84, 14, 30), l=(0.64, -0.12, -0.10), lo=(-20, 60), lc=0.05),
-        key(22, h=(0.0, 0.15, -0.02), hr=(-7, 0, -8), c=(-22, 0, -2), n=(-22, 6, 0), look=0.6, g=(-0.66, -0.06, 0.10),
+        key(22, h=(0.0, 0.14, -0.09), hr=(-7, 0, -8), c=(-22, 0, -2), n=(-22, 6, 0), look=0.6, g=(-0.66, -0.06, 0.10),
             b=(-88, 34, 30), l=(0.68, -0.08, 0.12), lo=(-20, 80), lc=0.0),
-        key(32, h=(0.0, 0.15, -0.03), c=(-20, 2, 0), n=(-18, -8, 0), look=0.6, g=(-0.66, -0.06, 0.09),
+        key(32, h=(0.0, 0.14, -0.10), c=(-20, 2, 0), n=(-18, -8, 0), look=0.6, g=(-0.66, -0.06, 0.09),
             b=(-90, 32, 30), l=(0.68, -0.08, 0.11), lc=0.25),
         key(42, h=(-0.01, 0.02, -0.12), hr=(4, -1, -24), c=(12, -3, -6), n=(8, 6, 4), look=1.0,
             g=(-0.20, -0.66, -0.04), b=(4, 11, 88), l=(0.46, -0.06, -0.42), lc=0.7, lo=(0, 0)),
@@ -700,30 +724,48 @@ def clips():
             l=(0.46, -0.10, -0.42)),
         key(72, g=(-0.42, -0.30, -0.36), b=(-16, -24, 70), n=(4, 4, 0)))
 
-    # Folds, plants the blade, kneels behind it, and goes out leaning on it before it falls.
-    add("death", "open", "down", 108,
-        key(5, h=(-0.02, 0.10, -0.30), hr=(10, -2, -10), c=(34, -2, -8), n=(24, -4, 0), look=0.0,
-            g=(-0.46, -0.34, -0.34), b=(-40, -32, 30), l=(0.20, -0.42, -0.36), lc=0.5),
-        key(14, h=(0.02, 0.60, -0.20), hr=(-2, 3, -14), c=(6, 6, -14), n=(-14, 6, 6), g=(-0.40, -0.44, 0.02),
-            b=(-24, -30, 20), l=(0.34, -0.42, 0.0), L=(0.24, 0.16, 0, 14, 0), R=(-0.28, 0.60, 0.07, -42, 10)),
-        key(22, h=(0.0, 0.58, -0.30), hr=(8, 0, -14), c=(28, 0, -12), n=(12, 0, 0), g=(-0.12, -0.50, 0.00),
-            b=flat(-4, -80, 90), l=(0.10, -0.46, 0.0), lw=1, lc=0.9, pierce=1, R=(-0.26, 0.88, 0, -34, 40)),
-        key(30, h=(0.0, 0.58, -0.60), hr=(6, 0, -12), c=(24, 0, -10), n=(20, 0, 0), g=(-0.10, -0.50, 0.12),
-            b=flat(-2, -84, 90), R=(-0.20, 1.14, 0, -16, 62), L=(0.24, 0.16, 0, 14, 0)),
-        key(38, h=(0.0, 0.62, -0.62), hr=(6, 0, -8), c=(30, 0, -8), n=(26, 0, 0), L=(0.20, 0.52, 0.04, 14, 40)),
-        key(45, h=(0.0, 0.66, -0.66), hr=(4, 0, -4), c=(26, 0, -6), n=(18, 0, 0), g=(-0.08, -0.50, 0.14),
-            b=flat(0, -84, 90), L=(0.18, 1.10, 0, 10, 62), R=(-0.20, 1.14, 0, -14, 62)),
-        key(56, h=(0.0, 0.66, -0.65), hr=(2, 0, -4), c=(16, 0, -4), n=(-16, 2, 0), g=(-0.08, -0.52, 0.12), b=flat(0, -84, 90)),
-        key(68, h=(0.0, 0.64, -0.68), hr=(8, 1, -4), c=(38, 3, -4), n=(34, 4, 0), g=(-0.08, -0.46, 0.18), b=flat(0, -83, 90),
-            lw=1),
-        key(76, h=(0.02, 0.60, -0.69), hr=(14, 4, -2), c=(48, 10, 0), n=(38, 8, 0), g=(-0.06, -0.46, 0.18), b=flat(4, -76, 90),
-            lw=0.9, L=(0.18, 1.12, 0, 10, 62), R=(-0.20, 1.16, 0, -14, 62), pierce=1),
-        key(86, h=(0.07, 0.52, -0.80), hr=(52, 10, 8), c=(82, 14, 16), n=(20, 8, 10), g=(-0.20, -0.52, 0.10),
-            b=(16, -14, 40), lw=0, l=(0.40, -0.40, -0.04), pierce=0, lc=0.5),
-        key(90, h=(0.08, 0.50, -0.87), hr=(74, 8, 10), c=(93, 9, 18), n=(4, 6, 24), g=(-0.26, -0.62, -0.12),
-            b=(14, -5, 80), l=(0.32, -0.62, -0.15), e=(-50, -50), L=(0.24, 1.36, 0, 30, 74), R=(-0.24, 1.38, 0, -24, 74)),
-        key(94, h=(0.08, 0.50, -0.85), c=(89, 9, 18), n=(0, 6, 24), g=(-0.26, -0.61, -0.10), b=(14, -4, 86)),
-        key(99, h=(0.08, 0.50, -0.875), hr=(77, 8, 10), c=(93, 9, 18), n=(5, 8, 28), g=(-0.26, -0.62, -0.13), b=(14, -4, 90), l=(0.32, -0.63, -0.17), e=(-50, -50),
-            lc=0.3),
+    # Thrown back two steps, it comes on once more and tries to lift the blade. It cannot: the point
+    # sinks, bites, and it goes down behind it on one knee. It looks up at the player a last time,
+    # then the head goes, the claw slips off the hilt, and it stays there, kneeling at its own sword.
+    kneel = dict(L=(0.30, -0.50, 0, 12, 0), R=(-0.26, 0.54, 0, -14, 74))
+    add("death", "open", "down", 144,
+        key(2, h=(-0.04, 0.20, -0.17), hr=(-12, -3, -10), c=(-30, -6, -6), n=(-30, 4, 0), look=0.0,
+            g=(-0.66, 0.04, -0.20), b=(-74, -12, 40), l=(0.62, -0.16, 0.10)),
+        key(5, h=(-0.02, 0.36, -0.20), hr=(-13, -2, -12), c=(-27, -2, -14), n=(-24, 8, 4), R=(-0.34, 0.58, 0.10, -46, 14),
+            L=foot(O["L"], heel=-14), g=(-0.70, 0.06, -0.10), b=(-92, 2, 40)),
+        key(8.5, R=(-0.34, 0.86, 0, -48, 4), L=foot(O["L"], heel=10)),
+        key(12, h=(0.02, 0.52, -0.27), hr=(0, 3, -20), c=(8, 6, -26), n=(16, 6, 6), L=(0.30, -0.10, 0.10, 18, 4),
+            g=(-0.60, -0.06, -0.44), b=(-78, -36, 40), l=(0.52, -0.30, -0.22)),
+        key(16, h=(0.04, 0.56, -0.34), hr=(10, 4, -22), c=(36, 7, -28), n=(26, 2, 6), L=(0.30, 0.16, 0, 16, 0), R=(-0.34, 0.86, 0, -48, 4),
+            g=(-0.50, -0.20, -0.52), b=(-58, -38, 46), l=(0.24, -0.40, -0.42), lc=0.6),
+        key(23, h=(0.05, 0.52, -0.31), hr=(8, 3, -20), c=(33, 5, -26), n=(20, 0, 4), L=(0.30, 0.16, 0, 16, 0),
+            R=(-0.34, 0.86, 0, -48, 16), l=(0.22, -0.40, -0.40)),
+        key(28, L=(0.31, -0.16, 0.13, 14, 14), h=(0.02, 0.30, -0.25), c=(28, -4, -20), n=(4, -4, 2), look=0.6,
+            g=(-0.44, -0.22, -0.52), b=(-44, -38, 54)),
+        key(33, L=kneel["L"], R=(-0.34, 0.86, 0, -40, 34), h=(-0.02, 0.05, -0.30), hr=(10, -2, -16), c=(32, -5, -14), look=0.8,
+            g=(-0.30, -0.36, -0.46), b=(-26, -36, 64), l=(0.22, -0.46, -0.34), lc=0.2),
+        key(37, R=(-0.32, 0.72, 0.09, -34, 26)),
+        key(42, R=(-0.29, 0.54, 0, -28, 14), L=kneel["L"], h=(-0.01, 0.06, -0.25), hr=(4, 0, -16), c=(18, 0, -14), n=(2, 0, 0), look=0.95,
+            g=(-0.12, -0.44, -0.30), b=(-8, -14, 78), lw=1, lc=0.9, l=(0.10, -0.46, -0.30)),
+        key(49, h=(0.0, 0.08, -0.21), hr=(0, 0, -14), c=(6, 0, -12), n=(4, 2, 0), g=(-0.09, -0.46, -0.10), b=(-3, 14, 84)),
+        key(52, g=(-0.09, -0.46, -0.07), b=(-4, 19, 84), c=(4, 1, -12)),
+        key(54, g=(-0.08, -0.46, -0.10), b=(-1, 14, 85), c=(7, -1, -11)),
+        key(56, g=(-0.08, -0.47, -0.07), b=(-3, 18, 86), c=(5, 1, -11), h=(0.0, 0.07, -0.20), look=0.95, n=(2, 0, 0), at=(0, -0.60, 1.36, 0)),
+        key(61, h=(0.0, 0.05, -0.23), hr=(4, 0, -12), c=(16, 0, -8), n=(14, 0, 0), look=0.5, b=(-1, -34, 88), g=(-0.06, -0.46, 0.0)),
+        key(64, at=(0.0, -0.60, 1.36, 1), b=flat(0, -72, 90), pierce=1, c=(28, 0, -6), h=(0.0, 0.0, -0.25), n=(24, 0, 0), look=0.2),
+        key(70, at=(0.0, -0.61, 1.31, 1), b=flat(0, -72, 90), h=(0.0, 0.01, -0.28), hr=(6, 1, -10), c=(26, 2, -6), n=(22, 4, 0),
+            R=(-0.29, 0.54, 0, -26, 26)),
+        key(77, R=kneel["R"], h=(-0.02, 0.02, -0.545), hr=(8, -2, -8), c=(38, -3, -4), n=(34, 0, 0), look=0.0,
+            at=(0.0, -0.69, 1.04, 1), b=flat(0, -73, 90)),
+        key(80, h=(-0.02, 0.02, -0.515), c=(33, -2, -4), n=(22, 0, 0)),
+        key(85, h=(-0.02, 0.02, -0.53), c=(36, -2, -4), n=(28, 2, 0)),
+        key(97, h=(-0.01, 0.03, -0.515), hr=(5, -1, -8), c=(22, -1, -4), n=(0, 3, 0), look=0.9),
+        key(106, h=(-0.01, 0.03, -0.515), c=(21, -1, -4), n=(-3, 5, 2), look=0.95, lw=1, lc=0.9, l=(0.16, -0.44, -0.10)),
+        key(113, c=(27, 0, -4), n=(8, 5, 2), look=0.5, lw=0.9),
+        key(119, h=(-0.02, 0.0, -0.535), hr=(9, -1, -6), c=(40, 3, -2), n=(38, 6, 2), look=0.0, lw=0, l=(0.28, -0.34, -0.40), lc=0.45),
+        key(124, l=(0.27, -0.06, -0.66), c=(43, 4, -2), n=(42, 8, 2), lc=0.2, lo=(0, 0)),
+        key(129, l=(0.27, -0.16, -0.65), n=(38, 8, 2)),
+        key(134, h=(-0.02, -0.02, -0.54), hr=(10, -1, -6), c=(44, 5, -1), n=(41, 9, 2), l=(0.27, -0.11, -0.66), at=(0.0, -0.70, 1.02, 1),
+            b=flat(0, -74, 90), lc=0.25, **kneel),
         snap=True)
     return out

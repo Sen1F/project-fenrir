@@ -119,18 +119,41 @@ def use(rig, action):
             pb.matrix_basis = Matrix.Identity(4)
 
 
+def needed(values, slack):
+    """Which samples of a curve must be kept for straight lines between them to stay within slack."""
+    keep = np.zeros(len(values), bool)
+    keep[[0, -1]] = True
+    spans = [(0, len(values) - 1)]
+    while spans:
+        a, b = spans.pop()
+        if b - a < 2:
+            continue
+        off = np.abs(values[a:b + 1] - np.linspace(values[a], values[b], b - a + 1))
+        k = int(off.argmax())
+        if off[k] > slack:
+            keep[a + k] = True
+            spans += [(a, a + k), (a + k, b)]
+    return keep
+
+
 @contextlib.contextmanager
-def still_curves_dropped():
+def lean_curves():
     """The exporter keys every channel of every bone. Bones here only turn, so their fixed offsets and
-    scales are left out (half the file); hips and root keep theirs in every clip."""
+    scales are left out; hips and root keep theirs in every clip. Turns keep only the keys that a
+    straight line between their neighbours would miss: by 0.1 degree for the body, 0.5 for cloth."""
     from io_scene_fbx import fbx_utils
 
     node = fbx_utils.AnimationCurveNodeWrapper
     full = node.simplify
 
     def simplify(self, fac, step, force_keep=False):
+        name = self.elem_keys[0]
+        if self.fbx_group[0] == "Lcl Rotation" and self._frame_values_array is not None:
+            slack = 0.5 if any(n in name for n in ("robe", "cape", "hood")) else 0.1
+            self._frame_write_mask_array[:] = [needed(v, slack) for v in self._frame_values_array]
+            return
         full(self, fac, step, force_keep)
-        if self.fbx_group[0] == "Lcl Rotation" or any(n in self.elem_keys[0] for n in ("hips", "root")):
+        if any(n in name for n in ("hips", "root")):
             return
         rest = np.array(self.default_values)[:, None]
         if np.abs(self._frame_values_array - rest).max() < 1e-4:
@@ -173,7 +196,7 @@ def export(path, rig, body, sword, sword_rest, clips, actions):
             print("fbx:", kind, text)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     dg = bpy.context.evaluated_depsgraph_get()
-    with still_curves_dropped():
+    with lean_curves():
         export_fbx_bin.save_single(
             Quiet, sc, dg, path, global_matrix=Matrix.Identity(4), apply_unit_scale=True, global_scale=1.0,
             apply_scale_options="FBX_SCALE_ALL", axis_up="Y", axis_forward="-Z", context_objects=[rig, body, sword],

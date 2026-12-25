@@ -14,7 +14,7 @@ namespace Fenrir.Stage
     /// </summary>
     internal sealed class StagePlayerBody
     {
-        private readonly List<InputDevice> _unplugged = new();
+        private readonly List<InputDevice> _unplugged = new(), _found = new();
         private readonly Dictionary<string, Key> _names = new();
         private readonly HashSet<string> _sent = new();
         private Keyboard _keys, _theirs;
@@ -37,6 +37,29 @@ namespace Fenrir.Stage
             _mouse = InputSystem.AddDevice<Mouse>("StagePlayerMouse");
             _keys.MakeCurrent();
             _mouse.MakeCurrent();
+        }
+
+        /// <summary>Unplugs whatever of the Mac's own came back, such as a mouse that had been asleep. Returns how many did.</summary>
+        public int KeepOthersOut()
+        {
+            if (_keys == null) return 0;
+            int found = 0;
+            foreach (InputDevice device in InputSystem.devices)
+            {
+                if (!device.enabled || device == _keys || device == _mouse || device == _theirs || !(device is Keyboard || device is Pointer)) continue;
+                _found.Add(device);
+            }
+            foreach (InputDevice device in _found)
+            {
+                InputSystem.DisableDevice(device);
+                if (!_unplugged.Contains(device)) _unplugged.Add(device);
+                found++;
+            }
+            if (found == 0) return 0;
+            _found.Clear();
+            _keys.MakeCurrent();
+            _mouse.MakeCurrent();
+            return found;
         }
 
         /// <summary>The real devices play from here on; Escape still closes the game.</summary>

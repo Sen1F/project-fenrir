@@ -5,8 +5,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
 using Fenrir.Duel;
 using Fenrir.Run;
 using UnityEngine;
@@ -32,7 +30,6 @@ namespace Fenrir.Stage
         private const int    Quality = 80, SideQuality = 80;
         private const long   Megabyte = 1 << 20;
         private const int    MostMegabytes = 1000;     // unless it is told otherwise: a stuck run must not fill the disk
-        private const int    AtOnce = 6;               // pictures being packed at the same time
         private const float  AfterAFight = 3.2f;
 
         // The side camera: far enough for a whole body and its blade, past whatever rock is in the way.
@@ -51,16 +48,14 @@ namespace Fenrir.Stage
         private StreamWriter _motion, _events, _clips;
         private StageRecordSound _sound;
         private Camera _side;
-        private RenderTexture _whole, _small, _sideTarget;
-        private Texture2D _copy, _sideCopy;
-        private readonly SemaphoreSlim _room = new(AtOnce);
-        private readonly List<Task> _saving = new();
+        private RenderTexture _sideTarget;
+        private readonly StagePicture _pictures = new();
         private readonly Dictionary<string, Transform> _joints = new();
         private int   _frame, _fight;
         private float _until;
         private string _heard = "";
-        private volatile string _trouble = "";
-        private long  _bytes, _mostBytes;
+        private string _trouble = "";
+        private long  _mostBytes;
         private int   _offSteps;
 
         /// <summary>Whether this run is recorded, and so goes by the game's clock and not the real one.</summary>
@@ -120,7 +115,7 @@ namespace Fenrir.Stage
 
         // ── Each frame ────────────────────────────────────────────────────────
 
-        private bool Recording => _view != null && Time.time < _until && Interlocked.Read(ref _bytes) < _mostBytes;
+        private bool Recording => _view != null && Time.time < _until && _pictures.Bytes < _mostBytes;
 
         private void Update()
         {
@@ -258,7 +253,6 @@ namespace Fenrir.Stage
             _side.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             _sideTarget = new RenderTexture(SideWide, SideHigh, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
             _side.targetTexture = _sideTarget;
-            _sideCopy = new Texture2D(SideWide, SideHigh, TextureFormat.RGB24, false);
 
             // Square to the line between the two, on the mark where its blows land. It stays there: a
             // camera that followed would hide a sliding foot.
@@ -281,71 +275,25 @@ namespace Fenrir.Stage
                 bool recording = Recording;
                 _sound.Take(recording);
                 if (!recording) continue;
-                ShootEyes();
+                _pictures.Screen(FileOf(Pictures[0]), Wide, Quality);
                 _side.Render();
-                Save(_sideTarget, _sideCopy, Pictures[1], SideQuality);
+                _pictures.Save(_sideTarget, FileOf(Pictures[1]), SideQuality, Lifted);
                 _frame++;
             }
         }
 
-        /// <summary>What is on the screen, bars and all, at one size whatever the window's.</summary>
-        private void ShootEyes()
-        {
-            int high = Mathf.RoundToInt(Wide * Screen.height / (float)Screen.width);
-            high -= high % 2;       // a film cannot have an odd line
-            if (_whole == null || _whole.width != Screen.width || _whole.height != Screen.height)
-            {
-                if (_whole != null) _whole.Release();
-                _whole = new RenderTexture(Screen.width, Screen.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            }
-            if (_small == null)
-            {
-                _small = new RenderTexture(Wide, high, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-                _copy  = new Texture2D(Wide, high, TextureFormat.RGB24, false);
-            }
-            ScreenCapture.CaptureScreenshotIntoRenderTexture(_whole);
-            if (SystemInfo.graphicsUVStartsAtTop) Graphics.Blit(_whole, _small, new Vector2(1f, -1f), new Vector2(0f, 1f));
-            else Graphics.Blit(_whole, _small);
-            Save(_small, _copy, Pictures[0], Quality);
-        }
-
-        private void Save(RenderTexture from, Texture2D copy, string kind, int quality)
-        {
-            RenderTexture before = RenderTexture.active;
-            RenderTexture.active = from;
-            copy.ReadPixels(new Rect(0f, 0f, from.width, from.height), 0, 0, false);
-            RenderTexture.active = before;
-
-            byte[] pixels = copy.GetRawTextureData();
-            bool lift = kind == Pictures[1];
-            var format = copy.graphicsFormat;
-            uint wide = (uint)from.width, high = (uint)from.height;
-            string path = Path.Combine(_folder, kind, _frame.ToString("00000") + ".jpg");
-            _room.Wait();
-            _saving.RemoveAll(task => task.IsCompleted);
-            _saving.Add(Task.Run(() =>
-            {
-                try
-                {
-                    if (lift) for (int i = 0; i < pixels.Length; i++) pixels[i] = Lifted[pixels[i]];
-                    byte[] packed = ImageConversion.EncodeArrayToJPG(pixels, format, wide, high, 0, quality);
-                    File.WriteAllBytes(path, packed);
-                    Interlocked.Add(ref _bytes, packed.Length);
-                }
-                catch (Exception ex) { _trouble = ex.Message; }
-                finally { _room.Release(); }
-            }));
-        }
+        private string FileOf(string kind) => Path.Combine(_folder, kind, _frame.ToString("00000") + ".jpg");
 
         // ── The end ───────────────────────────────────────────────────────────
 
         private void OnApplicationQuit()
         {
             if (_folder == null) return;
-            Task.WaitAll(_saving.ToArray());
+            _pictures.Finish();
             foreach (StreamWriter table in new[] { _motion, _events, _clips }) table.Dispose();
             _sound.Dispose();
-            if (_bytes >= _mostBytes) _trouble = $"The run was longer than the {_mostBytes / Megabyte} MB that may be recorded: its end is missing.";
+            _trouble += _pictures.Trouble;
+            if (_pictures.Bytes >= _mostBytes) _trouble += $" The run was longer than the {_mostBytes / Megabyte} MB that may be recorded: its end is missing.";
             if (_offSteps > 0) _trouble += $" {_offSteps} frames did not take 1/{Rate} s by one of the game's clocks.";
             // Written last: without it the recording is not whole.
             File.WriteAllText(Path.Combine(_folder, "recorded.txt"),

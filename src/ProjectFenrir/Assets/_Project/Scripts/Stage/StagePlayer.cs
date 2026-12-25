@@ -50,6 +50,7 @@ namespace Fenrir.Stage
 
         private const int   SkipFrames     = 3;         // a picture holds up the frame it is taken in and the next ones
         private const float PictureApart   = 1.0f;
+        private const int   PictureWide    = 1600, PictureQuality = 88;
         private const float PictureDelay   = 0.05f, CastPictureDelay = 0.35f;
         private const int   MostAlike      = 2, MostPictures = 36;
         private const int   MostErrors     = 20;
@@ -63,6 +64,7 @@ namespace Fenrir.Stage
         private StreamWriter _story;
         private readonly object _writing = new();
         private readonly StagePlayerBody _body = new();
+        private readonly StagePicture _pictures = new();
         private StagePlayerFingers _onTheWay;           // between fights
         private StagePlayerDuelist _duelist;
         private StageScreen _screen;
@@ -474,6 +476,7 @@ namespace Fenrir.Stage
             Interlocked.Exchange(ref _beat, DateTime.UtcNow.Ticks);
             if (_body.TheyPressedEscape) { Finish(PassCode, leave: true); return; }
             if (_finished) return;
+            if (!Style.ForShow) _report.PluggedIn += _body.KeepOthersOut();
             _report.Seconds = Now;
             double frame = Time.unscaledDeltaTime * 1000.0;
             if (_skip > 0) _skip--;
@@ -501,7 +504,7 @@ namespace Fenrir.Stage
             if (_duelist != null)
             {
                 DuelActor actor = _view != null && _view.Duel != null ? _view.Duel.Enemy : null;
-                if (actor != null) _report.Contacts.Watch(actor.Clip, actor.ClipTime, actor.Body.Timing(actor.Clip).Contact, _duelist.Engine.Time);
+                if (actor != null) _report.Contacts.Watch(actor.Clip, actor.ClipTime, actor.Body.Timing(actor.Clip).Contact, _duelist.Engine.Time, thrown: actor.Clip.StartsWith(ActorClips.Thrown));
                 if (_skip > 0) _report.Inputs.Disturbed();
                 if (Now > _handsAt) LookAtHands();
                 _duelist.Frame(Passed);
@@ -548,15 +551,22 @@ namespace Fenrir.Stage
 
         private void Shoot(string label)
         {
-            // Saving one holds the picture up, which is no way to be watched.
-            if (_report.Pictures.Count >= MostPictures || _finished || Style.ForShow) return;
+            // It still costs a little, which is no way to be watched.
+            // A recording has them all already.
+            if (_report.Pictures.Count >= MostPictures || _finished || Style.ForShow || StageRecord.Wanted) return;
             _taken[label] = Often(label) + 1;
-            string file = $"{_report.Pictures.Count + 1:00}_{label}.png";
+            string file = $"{_report.Pictures.Count + 1:00}_{label}.jpg";
             _report.Pictures.Add(file);
-            ScreenCapture.CaptureScreenshot(Path.Combine(_request.Folder, file));
+            StartCoroutine(AtTheEndOfTheFrame(Path.Combine(_request.Folder, file)));
             _lastPicture = Now;
             _skip = SkipFrames;
             _report.Inputs.Disturbed();
+        }
+
+        private IEnumerator AtTheEndOfTheFrame(string path)
+        {
+            yield return new WaitForEndOfFrame();
+            _pictures.Screen(path, PictureWide, PictureQuality);
         }
 
         // ── The log and the end ───────────────────────────────────────────────
@@ -620,6 +630,9 @@ namespace Fenrir.Stage
                 _report.Screen    = $"{Screen.width}x{Screen.height} {Screen.fullScreenMode}";
                 _report.Quality   = $"{StageQuality.ForThisMachine().Name} quality{(pipeline != null ? $" at {pipeline.renderScale:F2} of the screen" : "")}";
                 _report.MemoryEnd = Memory();
+                _pictures.Finish();
+                if (_pictures.Trouble.Length > 0) _report.Notes.Add("A picture is missing: " + _pictures.Trouble);
+                _report.LeftWith  = code;
                 Write();
                 // Whoever watched may play on from here, by hand.
                 if (!Style.ForShow) _body.Unplug();

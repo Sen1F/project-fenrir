@@ -137,6 +137,27 @@ namespace Fenrir.Tests.EditMode
             }
         }
 
+        // The screen stands still for longer than the fight lets itself be moved by one frame. A hold that
+        // falls into it is rightly a tap: to the fight it was that short.
+        [Test]
+        public void AStall_LosesNoInput_ButAHold()
+        {
+            for (int seed = 1; seed <= 3; seed++)
+            {
+                DuelEngine engine = Fire(seed);
+                var bench = new StagePlayerBench(engine, PlayStyle.Good, seed);
+                for (int i = 1; engine.Outcome == DuelOutcome.Ongoing && bench.Clock < 90f; i++)
+                {
+                    float frame = i % 30 == 0 ? 0.6f : 1f / 30f;
+                    bench.Give(frame);
+                    engine.Tick(1f / 30f);
+                    bench.Look(frame);
+                }
+                bench.Dispose();
+                Assert.AreEqual(0, bench.Ledger.CountOf(input => input.Fate == PlayFate.Lost && input.Move != PlayMove.Hold), $"lost, seed {seed}");
+            }
+        }
+
         [Test]
         public void TheSameSeed_PlaysTheSameFight()
         {

@@ -55,6 +55,8 @@ namespace Fenrir.Stage
         /// <summary>Presses on the way to the fight that nothing came of.</summary>
         public readonly List<string> Ignored  = new();
         public double MemoryStart, MemoryFight, MemoryMost, MemoryEnd;      // megabytes
+        public int    LeftWith;                                           // what the app gave back to whoever started it
+        public int    PluggedIn;                                          // times the Mac's own keyboard or mouse came back and was unplugged again
         public float  Unfocused;                                          // seconds
         /// <summary>Why the run could not be carried through; empty if it was.</summary>
         public string Stopped = "";
@@ -86,7 +88,7 @@ namespace Fenrir.Stage
                 Fail(style.MustRetry && Fights.Count < 2, "No second try followed the defeat.");
                 Fail(style.Frantic && Inputs.All.Count < PlayLimits.WildInputs, $"Only {Inputs.All.Count} inputs were sent.");
                 Fail(!style.Idle && Inputs.CountOf(i => i.Answered) == 0, "The game answered no input at all.");
-                Fail(Contacts.Gaps.Count + Contacts.Unseen == 0, "No blow of the enemy's was seen to land or miss.");
+                Fail(Contacts.Gaps.Count + Contacts.Unseen + Contacts.Thrown == 0, "No blow of the enemy's was seen to land or miss.");
             }
 
             // Pressing two things in the same instant leaves room for doubt about which was answered.
@@ -168,7 +170,10 @@ namespace Fenrir.Stage
                 Line($"  {row.Move,-12}{sent,6}{Of(row.Move, PlayFate.Done),6}{Of(row.Move, PlayFate.Kept),6}{Of(row.Move, PlayFate.Lost),6}"
                    + $"{Twice(row.Move),7}{N(own.Average),7}{N(own.Longest),7}");
             }
+            foreach (PlayInput lost in Inputs.All)
+                if (lost.Fate == PlayFate.Lost) Line($"  lost: {lost.Move} {lost.Hand} at {N(lost.Begun)} s");
             foreach (string unasked in Inputs.Unasked) Line($"  unasked: {unasked}");
+            if (PluggedIn > 0) Line($"  the Mac's own keyboard or mouse came back {PluggedIn} times and was unplugged again");
             Line();
 
             if (Edges != null)
@@ -197,7 +202,7 @@ namespace Fenrir.Stage
             Line();
 
             Line("BLOWS, PICTURE AGAINST RULES");
-            Line($"  {Contacts.Gaps.Count} compared: {N(Contacts.Gaps.Average)} ms apart on average, {N(Contacts.Gaps.Longest)} ms at most; {Contacts.Unseen} not shown");
+            Line($"  {Contacts.Gaps.Count} compared: {N(Contacts.Gaps.Average)} ms apart on average, {N(Contacts.Gaps.Longest)} ms at most; {Contacts.Unseen} not shown, {Contacts.Thrown} thrown and so not compared");
             if (Contacts.Furthest.Length > 0) Line($"  furthest off: {Contacts.Furthest}");
             Line();
 
@@ -356,6 +361,7 @@ namespace Fenrir.Stage
             }
             json.Close();
 
+            json.Put("leftWith", LeftWith);
             json.Put("power", Power);
             json.Put("framesJudged", Request.FramesCount);
             json.Open("contacts");

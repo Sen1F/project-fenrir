@@ -266,17 +266,20 @@ namespace Fenrir.Stage
     {
         private string _clip = "";
         private float  _time, _contact, _fight, _rate;
+        private bool   _thrown;
 
         /// <summary>Milliseconds between the two, early or late.</summary>
         public readonly PlaySpread Gaps = new();
         /// <summary>Blows that landed in the rules while the picture showed none.</summary>
         public int Unseen { get; private set; }
+        /// <summary>Things thrown. The clip ends its part when they leave the hand, so it has no contact to compare.</summary>
+        public int Thrown { get; private set; }
         /// <summary>The blow that was furthest off, and what was on screen then; empty if there was none.</summary>
         public string Furthest { get; private set; } = "";
 
         /// <param name="contact">Where in the clip the blade arrives; 0 if this clip is not a blow.</param>
         /// <param name="fight">The rules' clock.</param>
-        public void Watch(string clip, float time, float contact, float fight)
+        public void Watch(string clip, float time, float contact, float fight, bool thrown = false)
         {
             float passed = fight - _fight;
             if (clip == _clip && passed > 0f && time > _time) _rate = (time - _time) / passed;
@@ -285,12 +288,14 @@ namespace Fenrir.Stage
             _time    = time;
             _contact = contact;
             _fight   = fight;
+            _thrown  = thrown;
         }
 
         /// <summary>A blow has just landed, been met or been avoided in the rules. Judged from the frame before,
         /// because the picture may already be showing what came of it.</summary>
         public void Landed(float fight)
         {
+            if (_thrown) { Thrown++; return; }
             if (_contact <= 0f) { Unseen++; return; }
             if (_rate <= 0f) return;         // seen for less than two frames
             float shown = _time + _rate * (fight - _fight);

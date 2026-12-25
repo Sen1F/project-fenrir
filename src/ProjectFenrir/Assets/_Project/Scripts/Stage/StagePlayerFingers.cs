@@ -156,9 +156,10 @@ namespace Fenrir.Stage
                 Doing doing = _doing[i];
                 float gone = now - doing.Start;
                 // The game reads a flick from where the pointer was when the button went down, and only while
-                // it is down. When a frame takes long, both have to be left standing for one.
+                // it is down. However long a frame takes, whatever is pressed is down for one, and a flick has
+                // one to be seen in.
                 if (doing.Way.UsesMouse && !(doing.Way.IsFlick && doing.Frames == 0)) Move(doing, gone);
-                bool over = now >= doing.End && (!doing.Way.IsFlick || doing.Seen);
+                bool over = now >= doing.End && doing.Frames > 0 && (!doing.Way.IsFlick || doing.Seen);
                 CountIt(doing, over, now - seconds * 0.5f, gone);
                 doing.Frames++;
                 doing.Seen |= Travelled(doing);

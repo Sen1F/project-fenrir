@@ -196,6 +196,10 @@ namespace Fenrir.Tests.EditMode
             contacts.Watch("idle", 0f, 0f, 0.6f);
             contacts.Landed(0.6f);
             Assert.AreEqual(1, contacts.Unseen);
+            contacts.Watch("blow_thrown", 0.4f, 0.5f, 0.7f, thrown: true);
+            contacts.Landed(0.9f);
+            Assert.AreEqual(1, contacts.Thrown);
+            Assert.AreEqual(1, contacts.Gaps.Count);
         }
 
         // ── The way in and the brief ──────────────────────────────────────────

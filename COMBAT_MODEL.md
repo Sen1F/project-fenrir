@@ -155,8 +155,8 @@ Growth is deliberately small. Level opens options; it does not win fights (GDD, 
 
 A **build** is level + element + form. Element gives its passive: Fire, jabs and slashes deal
 10% more and clean hits taken hurt 10% more; Water, 10 energy per dodge; Earth, blocks stop 70%;
-Air, the dodge's first window lasts 0.25 s. A form changes the matchup (section 7) and unlocks
-the ultimate; what else it adds in combat is open question 2.
+Air, the dodge's first window lasts 0.25 s. A form changes the matchup (section 7), unlocks
+the ultimate, and adds a passive and one changed spell (section 9).
 
 ---
 
@@ -436,8 +436,8 @@ a cold hollow note when it stays silent, or a soft pulse when it has already ans
 ## 11. Open questions for the owner
 
 1. **Approve the model**, or say what to change: the scale, the spell list, the patterns.
-2. **What a form changes in combat.** Proposed in section 9, "Forms in combat": approve the
-   table or say which rows to change.
+2. **What a form changes in combat.** Built provisionally as in section 9, "Forms in combat":
+   after playing, approve the table or say which rows to change.
 3. **Ultimates.** One per element now; one per form later?
 4. **Matchup table.** The four enemy tags and which form family is strong or weak against
    each are first drafts (section 7, Matchup).

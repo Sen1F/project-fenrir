@@ -16,7 +16,7 @@ Ticket-level plan for the first-person run-based slice (`SLICE_DESIGN.md`; comba
 - S-08 Generated art images (`tools/art`, `Resources/Art`).
 - S-09 Fixes: element derivation from all 16 seed bytes; dictionary configs loading empty;
   trait values missing from the save; evolution candidates sorted best first.
-- S-10 EditMode tests for duel, run and config, run offline (294 passing at the time of writing).
+- S-10 EditMode tests for duel, run and config, run offline (450 passing at the time of writing).
 - S-11 Presentation layer (`Scripts/Presentation`): UI kit, forest backdrop and app shell.
 - S-12 Screens: title, codex, journal, awakening, path, encounter, duel, shrine, death, summary.
 - S-13 Touch gestures and Editor key mapping for the duel.
@@ -28,33 +28,34 @@ Ticket-level plan for the first-person run-based slice (`SLICE_DESIGN.md`; comba
   recovery and stagger.
 - S-24 Combat rules rebuilt as defend then punish: guard and openings, slashes, parry, patterns,
   spells, run levels, the 1-10 difficulty rating and build matchup.
+- S-23 Combat frames used by the duel screen.
 - S-25 Difficulty calibrated with the simulator against a player who misses one reaction in five.
+- S-26 Duel screen rebuilt for the new input: slashes, guard, spell and ultimate buttons, openings.
+- S-27 `Spells.json` loaded by the app and passed to the run.
+- S-28 Rendered Ash Wolf and Ember Stag; creature images held per fight.
+- S-29 Run rules: one trait judgement per fight, equal XP, earlier shrines, retry rule,
+  re-sized thresholds, save version `0.3.0`.
+- S-30 First-fight lesson, pause, settings, skips, safer saves.
+- S-31 Generated sound and iOS haptics.
+- S-32 A passive and a changed spell for each form.
 
-## To do
+Presentation work is compiled but has not been run.
 
-- S-26 Rebuild the duel screen for the new input: slash directions, guard button, spell and
-  ultimate buttons, openings. It still has the earlier controls.
-- S-27 Load `Spells.json` in the app and pass it to the run; until then duels in the game have
-  no spells.
-- S-23 Use the combat frames in the duel screen.
-- S-16 Tune thresholds and duel timings from playtests. Open decisions are in `DECISIONS.md`.
+## Left to V1
 
-## Blocked on a Unity licence
-
-The Unity account is suspended, so the Editor has no licence. Nothing has been run or seen in the
-Editor and the game has not been played.
-
-- S-17 Open the project in the Editor; fix compile and import problems.
-- S-18 Run the Unity Test Runner EditMode suite, including `SaveManagerTests`
-  (which cannot run offline).
+- S-17 Finish the first Editor import (under way); fix compile and import problems; commit the
+  `.meta` files.
+- S-18 Run the Unity Test Runner EditMode suite, including `SaveManagerTests`.
 - S-19 First playtest of a full run.
-- S-20 iOS device build and Keychain check.
+- S-33 Automated playthrough and a one-command build.
+- S-20 Choose the signing team; iOS device build; check Keychain, haptics, sound and memory.
+- S-34 Level-up flare and new-spell light after a fight (`COMBAT_MODEL.md` section 10).
+- S-16 Tune thresholds, difficulty and duel timings from playtests.
+- S-35 Delete the superseded 3D code once the slice has been played (`DECISIONS.md`, item 7).
 
 ## Open decisions for the owner
 
-- Approve or change the twelve signature thresholds.
-- Should a player who meets no signature at the final shrine receive the closest form?
-- Delete the superseded 3D scripts (`Entities`, `World`, `Input`, parts of `UI`) and the
-  `EmberForest` scene, or keep them?
+Listed in `DECISIONS.md`. They are built as recommended, provisionally, and judged by playing.
+
 - Currency has no designed source and is left out of the slice.
 - Combat questions: `COMBAT_MODEL.md`, "Open questions for the owner".

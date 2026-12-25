@@ -137,7 +137,7 @@ public static partial class Sim
                 {
                     if (answer == 0 && seen <= 0.12f) { StopHands(); if (engine.CanDodge) { engine.Evade(move); answered = true; } else block = true; }
                     else if (answer == 1 && seen <= 0.15f) { StopHands(); engine.Sweep(WayAgainst(enemy.CurrentStrike.Side), Hand.Left); answered = true; }
-                    else if (answer == 2 && seen <= 0.15f) { StopHands(); block = true; if (seen <= 0.02f) answered = true; }
+                    else if (answer == 2 && seen <= 0.15f) { StopHands(); block = true; }   // held until the blow has landed
                 }
                 // A lash thrown early in the warning lays a mark and leaves time for the answer.
                 if (!flicked && seen > 0.45f && style != CasterStyle.WeaponOnly && engine.Hands.IsFree(Hand.Right) && !pouring && !drawing)

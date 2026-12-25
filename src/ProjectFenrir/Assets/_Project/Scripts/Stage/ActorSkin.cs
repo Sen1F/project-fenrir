@@ -5,6 +5,9 @@ namespace Fenrir.Stage
     /// <summary>What a creature is made of, by the names its model uses, and its weapon, which alone heats up.</summary>
     public sealed class ActorSkin
     {
+        // Which cracks of the surface fall where: here burning ones cross the shoulders as well as the chest.
+        private static readonly Vector4 ArmourShift = new(0.860f, 0.790f, 0f, 0f);
+
         public Material Body, Cloth, Metal, Ember, Blade;
 
         public Material[] All => new[] { Body, Cloth, Metal, Ember, Blade };
@@ -41,12 +44,14 @@ namespace Fenrir.Stage
             metal.SetFloat(StageMaterials.Id.Ember, painted ? 1f : 0.25f);
             if (painted)
             {
+                metal.SetFloat(StageMaterials.Id.Veins, 1f);
                 metal.SetTexture(StageMaterials.Id.OwnSurface, plate);
                 metal.SetTexture(StageMaterials.Id.Rust, rust);
             }
 
             Material blade = materials.Make("StageActor");
             blade.CopyPropertiesFromMaterial(metal);
+            if (painted) metal.SetVector(StageMaterials.Id.Shift, ArmourShift);
             // Only the thin edge is marked as one; the rust would swallow the heat of the rest, which is the warning.
             if (painted) blade.SetFloat(StageMaterials.Id.HeatFlat, 1.5f);
 

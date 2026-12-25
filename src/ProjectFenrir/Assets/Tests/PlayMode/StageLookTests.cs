@@ -23,7 +23,7 @@ namespace Fenrir.Tests.PlayMode
         private const float  Frame          = 1f / 60f;
         private const int    TimeoutMs      = 10 * 60 * 1000;
         private const int    Width = 2560, Height = 1600;
-        private const float  Tell           = 0.9f, BeforeContact = 0.12f, AfterHit = 0.16f, Ease = 1.5f, OutOfReach = 1.2f;
+        private const float  Tell           = 0.9f, BeforeContact = 0.12f, AfterHit = 0.16f, Ease = 1.5f;
         private const float  Near           = 0.5f, Flight = 0.15f, AfterStrike = 0.25f, StepsBefore = 0.20f;
         private const int    EvasionEvery   = 2;
         private static readonly Color Accent = new Color(1f, 0.45f, 0.12f);
@@ -149,10 +149,14 @@ namespace Fenrir.Tests.PlayMode
 
             void Go(float seconds) { for (float t = 0f; t < seconds; t += Frame) actor.Advance(Frame, _view.Eyes.Position); }
 
-            actor.Wait(OutOfReach, onGuard: false);
+            actor.Wait(StageDuel.StalkMetres, onGuard: false);
             Go(Ease);
             yield return null;     // the skin follows the joints once a frame of the engine
-            Shoot($"{creature}_idle");
+            Shoot($"{creature}_stalking");
+            actor.Wait(0f, onGuard: true);
+            Go(Ease);
+            yield return null;
+            Shoot($"{creature}_near");
             foreach (Blow blow in (Blow[])Enum.GetValues(typeof(Blow)))
             {
                 actor.Wait(0f, onGuard: true);

@@ -37,6 +37,8 @@ namespace Fenrir.Stage
             public static readonly int Gloss       = Shader.PropertyToID("_Gloss");
             public static readonly int Rim         = Shader.PropertyToID("_Rim");
             public static readonly int Ember       = Shader.PropertyToID("_Ember");
+            public static readonly int Shift       = Shader.PropertyToID("_Shift");
+            public static readonly int Veins       = Shader.PropertyToID("_Veins");
             public static readonly int Glow        = Shader.PropertyToID("_Glow");
             public static readonly int Edge        = Shader.PropertyToID("_Edge");
             public static readonly int Sway        = Shader.PropertyToID("_Sway");

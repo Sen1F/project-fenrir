@@ -10,10 +10,12 @@ Shader "Fenrir/Stage/Actor"
         [NoScaleOffset] _Rust ("Colour over it", 2D) = "white" {}
         [NoScaleOffset] _Surface ("Surface: height, cracks, slope", 2D) = "black" {}
         _Scale ("Texture repeats per metre", Float) = 1.2
+        _Shift ("Where on the surface it begins", Vector) = (0, 0, 0, 0)
         _Bump ("Relief", Float) = 0.6
         _Gloss ("Gloss", Range(0, 1)) = 0.4
         _Rim ("Rim light", Float) = 1
         _Ember ("Ember share", Range(0, 1)) = 0
+        _Veins ("Glow of the cracks in its own surface, 0 for the stage's embers", Range(0, 4)) = 0
         _Glow ("Glows all over", Range(0, 1)) = 0
         _Edge ("Blade edge share", Range(0, 1)) = 0
         _Sway ("Hanging share", Range(0, 1)) = 0
@@ -41,11 +43,13 @@ Shader "Fenrir/Stage/Actor"
         CBUFFER_START(UnityPerMaterial)
             half4 _Base;
             half4 _HeatColor;
+            float4 _Shift;
             float _Scale;
             half  _Bump;
             half  _Gloss;
             half  _Rim;
             half  _Ember;
+            half  _Veins;
             half  _Glow;
             half  _Edge;
             half  _Sway;
@@ -75,6 +79,23 @@ Shader "Fenrir/Stage/Actor"
             #pragma vertex Vert
             #pragma fragment Frag
 
+            // Fire in the cracks of a surface of its own. They are a few millimetres wide, which is less than
+            // a pixel from where an enemy stalks and is averaged away with the plate around them, so a line
+            // is never cut thinner than a pixel or so. How much of the fire a place has widens the line;
+            // it hardly dims it: a crack burns or it has gone out.
+            #define VEIN_SLOPE 30.0             // how fast the packed distance grows, per repeat of the surface
+            #define VEIN_BED   0.05             // what is left of a crack's zero in the smaller mipmaps
+            half3 Veins(half crack, half paint, float2 uv, float3 where, half flicker)
+            {
+                half texel = length(fwidth(uv)) * 0.7 * VEIN_SLOPE;
+                half width = max(0.05 + 0.10 * paint, texel * 1.3);
+                half core = saturate(1.0 - max(crack - VEIN_BED, 0.0) / width);
+                half halo = saturate(1.0 - crack / (width * 4.0));
+                half breath = 0.86 + 0.14 * sin(_StageTime * 1.3 + dot(where, float3(1.1, 1.7, 0.9)));
+                half alight = smoothstep(0.02, 0.30, paint) * lerp(0.7, 1.0, paint);
+                return _StageEmberColor.rgb * half3(1.0, 0.60, 0.45) * (core * core + halo * halo * 0.08) * alight * breath * flicker;
+            }
+
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
@@ -91,7 +112,7 @@ Shader "Fenrir/Stage/Actor"
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS   = TransformObjectToWorldNormal(v.normalOS);
                 o.color      = v.color;
-                o.uv         = v.uv * _Scale;
+                o.uv         = v.uv * _Scale + _Shift.xy;
                 return o;
             }
 
@@ -131,7 +152,9 @@ Shader "Fenrir/Stage/Actor"
                 color += (_StageSunColor.rgb * shine + _StageKeyColor.rgb * cool * 2.2) * shade;
 
                 half ember = saturate(i.color.g * _Ember + _Hurt * 0.5);
-                color += StageEmbers(surface.g, ember, surface.r, i.positionWS, flicker) * (1.0 + _Hurt * 2.0);
+                half3 cracks = _Veins > 0.0 ? Veins(surface.g, ember, i.uv, i.positionWS, flicker) * _Veins
+                                            : StageEmbers(surface.g, ember, surface.r, i.positionWS, flicker);
+                color += cracks * (1.0 + _Hurt * 2.0);
                 color += _StageEmberColor.rgb * _Glow * i.color.g * (0.8 + 0.4 * surface.r) * flicker;
 
                 half hot = _Edge * i.color.b;
@@ -173,7 +196,7 @@ Shader "Fenrir/Stage/Actor"
                 p -= _StageSunDir.xyz / _StageSunDir.y * drop;
                 p.y = _ShadowGround + 0.015;
                 o.positionCS = TransformWorldToHClip(p);
-                o.uv = v.uv * _Scale;
+                o.uv = v.uv * _Scale + _Shift.xy;
                 o.fade = saturate(1.0 - drop * 0.30);
                 return o;
             }

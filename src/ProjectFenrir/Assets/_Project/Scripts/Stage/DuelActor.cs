@@ -46,6 +46,7 @@ namespace Fenrir.Stage
         private const float HeatSeconds   = 0.55f;    // the blade reaches full heat over this long before contact
         private const float HeatCooling   = 3.2f;     // per second
         private const float HeavyHeat     = 1.5f;
+        private const float VeinsLent     = 0.45f;    // the share of the armour's fire that goes into the blade at full heat
         private const float HurtSeconds   = 0.45f;
         private const float DeathBurnsAfter   = 4.9f;
         private const float DeathBurnSeconds  = 2.4f;
@@ -74,7 +75,7 @@ namespace Fenrir.Stage
         private bool  _blowing;
         private BlowPacing _pacing;
         private float _blowElapsed, _blowUntil, _heatMost, _tense;
-        private float _heat, _hurt;
+        private float _heat, _hurt, _veins;
 
         public IActorBody Body => _body;
         /// <summary>The hand without the sword, for what it throws.</summary>
@@ -97,6 +98,7 @@ namespace Fenrir.Stage
             actor.OffHand = Array.Find(actor._body.Joints, joint => joint.name.ToLowerInvariant().Replace('_', '.').Contains("hand.l")) ?? actor._body.Chest;
             if (actor._body.Has(ActorClips.Rush)) actor._rush = new Steps(actor._body, ActorClips.Rush, root.transform);
             foreach (Material m in actor._body.Skin.All) m.SetFloat(StageMaterials.Id.ShadowGround, at.y);
+            actor._veins = actor._body.Skin.Metal.GetFloat(StageMaterials.Id.Veins);
             actor._feet = Footing.For(actor._body.Joints);
             actor.Advance(0f);
             return actor;
@@ -556,6 +558,8 @@ namespace Fenrir.Stage
                 _kindled = Mathf.MoveTowards(_kindled, _kindling, seconds / KindleSeconds);
                 _body.Skin.Ember.SetFloat(StageMaterials.Id.Glow, _kindled);
             }
+            // A warning is read off the blade, so the cracks in the armour burn lower while it heats.
+            _body.Skin.Metal.SetFloat(StageMaterials.Id.Veins, _veins * _kindled * (1f - VeinsLent * Mathf.Clamp01(_heat)));
 
             if (!_dead) return;
             _deadFor += seconds;

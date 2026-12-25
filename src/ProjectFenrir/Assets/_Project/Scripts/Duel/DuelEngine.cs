@@ -561,7 +561,7 @@ namespace Fenrir.Duel
                     : natural;
             }
             enemy.Exchanges++;
-            Raise(new DuelEvent(DuelEventType.StringStarted, index, count: enemy.ChainLength));
+            Raise(new DuelEvent(DuelEventType.StringStarted, index, detail: (int)enemy.Pattern.Use, count: enemy.ChainLength));
             BeginTelegraph(index);
         }
 
@@ -571,9 +571,17 @@ namespace Fenrir.Duel
         /// </summary>
         private AttackPattern PickString(DuelEnemy enemy)
         {
-            var known = new List<AttackPattern>();
-            foreach (AttackPattern candidate in enemy.Definition.Strings)
-                if (candidate.MinRating <= enemy.Rating && candidate.MinExchange <= enemy.Exchanges) known.Add(candidate);
+            if (enemy.Provoked != StringUse.Ordinary)
+            {
+                // Out of the ordinary round: its rush or its throw, never the same one twice running.
+                StringUse use  = enemy.Provoked;
+                enemy.Provoked = StringUse.Ordinary;
+                List<AttackPattern> special = Known(enemy, use);
+                if (special.Count > 1) special.Remove(enemy.LastProvoked);
+                if (special.Count > 0) return enemy.LastProvoked = special[_rng.Next(special.Count)];
+            }
+
+            List<AttackPattern> known = Known(enemy, StringUse.Ordinary);
             if (known.Count == 0) known.Add(enemy.Definition.Strings[0]);
 
             AnswerKind habit = Habit();
@@ -588,6 +596,14 @@ namespace Fenrir.Duel
         }
 
         /// <summary>The answer the player gave to each of the last few blows, if it was the same one.</summary>
+        private static List<AttackPattern> Known(DuelEnemy enemy, StringUse use)
+        {
+            var known = new List<AttackPattern>();
+            foreach (AttackPattern candidate in enemy.Definition.Strings)
+                if (candidate.Use == use && candidate.MinRating <= enemy.Rating && candidate.MinExchange <= enemy.Exchanges) known.Add(candidate);
+            return known;
+        }
+
         private AnswerKind Habit()
         {
             int n = _answers.Count;

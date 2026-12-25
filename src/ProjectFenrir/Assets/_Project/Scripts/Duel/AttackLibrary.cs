@@ -33,6 +33,9 @@ namespace Fenrir.Duel
     }
 
     /// <summary>A named sequence of strikes an enemy performs without pausing.</summary>
+    /// <summary>When an enemy throws a string: in the ordinary round, as its rush at a player drawing energy, or from a distance.</summary>
+    public enum StringUse { Ordinary, Rush, Thrown }
+
     public sealed class AttackPattern
     {
         public readonly string   Name;
@@ -45,6 +48,7 @@ namespace Fenrir.Duel
         public int    MinExchange;
         /// <summary>The habit this string answers: chosen when the player keeps meeting blows this way.</summary>
         public AnswerKind Counters = AnswerKind.None;
+        public StringUse Use = StringUse.Ordinary;
 
         public AttackPattern(string name, params Strike[] strikes)
         {

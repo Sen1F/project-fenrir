@@ -389,8 +389,12 @@ namespace Fenrir.Duel
                 // Drawing gives up the combo; and an enemy that is not open comes for it.
                 enemy.Combo = 0;
                 enemy.Sequence.Clear();
-                if (enemy.State == EnemyState.Idle && enemy.StateTimer > GameConfig.ChannelNoticeSeconds)
-                    enemy.StateTimer = GameConfig.ChannelNoticeSeconds;
+                // It answers with its rush, which has a warning of its own.
+                if (enemy.State == EnemyState.Idle)
+                {
+                    enemy.Provoked   = StringUse.Rush;
+                    enemy.StateTimer = Math.Min(enemy.StateTimer, GameConfig.ChannelNoticeSeconds);
+                }
             }
             Raise(new DuelEvent(DuelEventType.ChannelStarted, FrontIndex, flag: threat));
         }

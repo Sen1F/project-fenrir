@@ -227,6 +227,9 @@ namespace Fenrir.Duel
         public float      GuardCeiling    { get; internal set; } = GameConfig.EnemyGuardMax;
         /// <summary>Its guard is broken: the long opening is under way.</summary>
         public bool       Broken          { get; internal set; }
+        /// <summary>The kind of string it will throw next, when something has provoked one out of the ordinary round.</summary>
+        internal StringUse Provoked;
+        internal AttackPattern LastProvoked;
         /// <summary>
         /// It has caught as many attacks on its guard as it will: the next one it knocks away. A
         /// stance the player can read before being greedy.

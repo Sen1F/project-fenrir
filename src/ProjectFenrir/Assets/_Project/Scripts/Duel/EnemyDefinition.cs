@@ -212,6 +212,11 @@ namespace Fenrir.Duel
                     MinExchange = (int)Optional(entry, "MinExchange", owner, 0f),
                 };
                 if (entry.TryGetValue("Attack", out object attack) && attack is string attackId) pattern.AttackId = attackId;
+                if (entry.TryGetValue("Use", out object use))
+                {
+                    if (use is not string useText || !Enum.TryParse(useText, false, out pattern.Use) || pattern.Use.ToString() != useText)
+                        throw new FormatException($"EnemyDefinitions: unknown 'Use' in string '{name}' of '{owner}'.");
+                }
                 if (entry.TryGetValue("Counters", out object counters))
                 {
                     if (counters is not string text || !Enum.TryParse(text, false, out AnswerKind kind)
@@ -221,7 +226,7 @@ namespace Fenrir.Duel
                 }
                 strings.Add(pattern);
             }
-            if (strings.Count > 0 && !strings.Exists(s => s.MinRating <= GameConfig.RatingMin && s.MinExchange == 0))
+            if (strings.Count > 0 && !strings.Exists(s => s.Use == StringUse.Ordinary && s.MinRating <= GameConfig.RatingMin && s.MinExchange == 0))
                 throw new FormatException($"EnemyDefinitions: '{owner}' needs a string it knows at every rating from the first exchange.");
             return strings.ToArray();
         }

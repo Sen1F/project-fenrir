@@ -115,6 +115,10 @@
             { "Side": "Low", "Tell": 0.50, "Damage": 1.0 },
             { "Side": "Right", "Tell": 0.45, "Damage": 1.0 }
           ] },
+        { "Id": "ember_rush", "Attack": "SlowCombo", "Use": "Rush", "MinRating": 1,
+          "Blows": [ { "Side": "Thrust", "Tell": 0.55, "Damage": 1.2 }, { "Side": "Right", "Tell": 0.45, "Damage": 1.0 } ] },
+        { "Id": "cinder_leap", "Attack": "SlowCombo", "Use": "Rush", "MinRating": 1,
+          "Blows": [ { "Side": "Overhead", "Tell": 0.6, "Damage": 1.2 }, { "Side": "Low", "Tell": 0.48, "Damage": 1.0 } ] },
         { "Id": "pall", "Attack": "SlowCombo", "MinRating": 6,
           "Blows": [
             { "Side": "Left", "Tell": 0.55, "Damage": 1.0 },

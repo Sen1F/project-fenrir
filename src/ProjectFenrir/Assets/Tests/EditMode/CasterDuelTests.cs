@@ -331,6 +331,32 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void DrawingOutsideAnOpeningIsAnsweredByARushThatVaries()
+        {
+            EnemyDefinition enemy = Swordsman(speed: 0.001f);
+            enemy.Strings = new[]
+            {
+                enemy.Strings[0],
+                new AttackPattern("rush_a", new Strike(StrikeSide.Thrust, 0.5f, 1f)) { Use = StringUse.Rush },
+                new AttackPattern("rush_b", new Strike(StrikeSide.Low, 0.5f, 1f)) { Use = StringUse.Rush },
+            };
+            DuelEngine engine = Fight(enemy, energy: 0f);
+            var rushes = new List<StrikeSide>();
+            engine.OnEvent += e => { if (e.Type == DuelEventType.StringStarted && e.Detail == (int)StringUse.Rush) rushes.Add(engine.Front.CurrentStrike.Side); };
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.IsTrue(engine.Channel(true));
+                Advance(engine, GameConfig.ChannelNoticeSeconds + 0.1f);
+                Assert.AreEqual(i + 1, rushes.Count, "the rush comes within the notice time");
+                Assert.AreEqual(EnemyState.Telegraph, engine.Front.State, "and it has a warning of its own");
+                engine.Channel(false);
+                while (engine.Front.State != EnemyState.Idle) engine.Tick(Step);
+                Advance(engine, 1f);
+            }
+            Assert.AreNotEqual(rushes[0], rushes[1]);
+        }
+
+        [Test]
         public void WithoutAKitTheOldSwordStays()
         {
             var setup = new DuelSetup { PlayerElement = Element.Fire, Seed = 7 };

@@ -17,6 +17,7 @@ namespace Fenrir.Duel
         private const int HandShift = 8;   // a kept cast remembers its hand above its direction
 
         private Caster _caster;
+        private Temper _temper;
         private AgainstDefinition _against;                // the element's pair against the enemy in front
         private bool   _guardFresh;
         private readonly float[] _poured = new float[2];   // damage dealt by the pour under way, by hand
@@ -32,6 +33,8 @@ namespace Fenrir.Duel
         public bool IsStreaming   => _caster != null && _caster.Streaming;
         /// <summary>The share of the conjured weapon's uses that is left: 1 fresh, 0 none held.</summary>
         public float WeaponLeft   => _caster != null ? _caster.WeaponLeft : 0f;
+        /// <summary>The element's temper in this fight (for Fire, its heat), or null if it has none.</summary>
+        public Temper Temper => _temper;
         /// <summary>Marks lying on the enemy in front.</summary>
         public int  Marks => Front != null && MarkKind is StatusKind kind ? Front.Statuses.Stacks(kind) : 0;
 
@@ -46,6 +49,7 @@ namespace Fenrir.Duel
             if (_setup.Kit == null) return;
             _caster  = new Caster(_setup.Kit, this, _setup.CastModifiers);
             _against = _setup.Kit.AgainstEnemy(_enemies[0].Definition.Id);
+            if (_setup.Kit.Temper != null) _temper = new Temper(_setup.Kit.Temper);
             Energy   = Math.Min(GameConfig.EnergyMax, Math.Max(0f, _setup.CasterEnergy ?? GameConfig.EnergyMax));
             foreach (DuelEnemy enemy in _enemies)
             {
@@ -176,6 +180,7 @@ namespace Fenrir.Duel
             foreach (DuelEnemy enemy in _enemies)
                 if (!enemy.IsDead) next = Math.Min(next, enemy.Statuses.NextChangeIn);
             if ((_buffered == Intent.Jab || _buffered == Intent.Slash) && _caster.IsFree((Hand)(_bufferedArg >> HandShift))) next = 0f;
+            if (_temper != null) next = Math.Min(next, _temper.NextChangeIn);
             return next;
         }
 
@@ -184,6 +189,10 @@ namespace Fenrir.Duel
             if (!IsCaster) return;
             _caster.Tick(dt);
             SyncCaster();
+            if (_temper == null) return;
+            int before = _temper.Stage;
+            if (_temper.Tick(dt, out bool spent))
+                Raise(new DuelEvent(DuelEventType.TemperChanged, FrontIndex, flag: spent, detail: _temper.Stage, count: before));
         }
 
         private void SyncCaster()
@@ -241,7 +250,14 @@ namespace Fenrir.Duel
         /// <summary>Lays a mark if this element's marks come from that.</summary>
         private void MarkFrom(MarkSource source, int index)
         {
-            if (!IsCaster || !_setup.Kit.MarksFrom.Contains(source)) return;
+            if (!IsCaster) return;
+            if (_temper != null && _temper.Definition.RisesOn(source))
+            {
+                int before = _temper.Stage;
+                if (_temper.Raise())
+                    Raise(new DuelEvent(DuelEventType.TemperChanged, index, detail: _temper.Stage, count: before));
+            }
+            if (!_setup.Kit.MarksFrom.Contains(source)) return;
             DuelEnemy enemy = _enemies[index];
             if (enemy.IsDead || enemy.IsOpen) return;
             int now = enemy.Statuses.Add(_setup.Kit.Mark, 1 + (_setup.CastModifiers?.ExtraStacks ?? 0));
@@ -445,6 +461,7 @@ namespace Fenrir.Duel
                     enemy.Guard = Math.Min(GameConfig.EnemyGuardMax, enemy.Guard + _against.GuardedPourMend);
             }
             if (_empowerHits > 0) slashes *= 1f + _empowerBonus;
+            if (_temper != null) slashes *= _temper.PourScale;
 
             float dealt = DamageEnemy(target, slashes * _slashDamage * ElementalMultiplier(_setup.PlayerElement, enemy.Definition.Element), open);
             _poured[hand == Hand.Left ? 0 : 1] += dealt;

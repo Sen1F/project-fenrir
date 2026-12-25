@@ -739,6 +739,7 @@ namespace Fenrir.Duel
                                 : _form.BlockReduction is float formReduction ? formReduction
                                 : _setup.PlayerElement == Element.Earth    ? GameConfig.EarthBlockReduction
                                 : GameConfig.BaseBlockDamageReduction;
+                if (_temper != null) reduction *= _temper.GuardScale;
                 damage = Shielded(damage * (1f - reduction));
                 NoteAnswer(AnswerKind.Guard);
                 GainEnergy(GameConfig.EnergyGainBlock);

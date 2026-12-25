@@ -293,6 +293,44 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void HeatRisesWithFlicksInAStringCoolsAndWhiteFlaresOut()
+        {
+            DuelEngine engine = Fight(Swordsman(tell: 3f));
+            Assert.AreEqual("Cold", engine.Temper.StageName);
+            while (engine.Front.State != EnemyState.Telegraph) engine.Tick(Step);
+            engine.Sweep(CastWay.Right);
+            Advance(engine, 0.7f);
+            Assert.AreEqual("Flame", engine.Temper.StageName);
+            engine.Sweep(CastWay.Left);
+            Advance(engine, 0.7f);
+            Assert.AreEqual("White", engine.Temper.StageName);
+            Assert.Greater(engine.Temper.PourScale, 1f);
+            Assert.Less(engine.Temper.GuardScale, 1f);
+        }
+
+        [Test]
+        public void HeatCoolsWhenLeftAlone()
+        {
+            var heat = new Temper(Fire().Temper);
+            heat.Raise();
+            Assert.IsFalse(heat.Tick(1.9f, out _));
+            Assert.IsTrue(heat.Tick(0.2f, out bool spent));
+            Assert.IsFalse(spent);
+            Assert.AreEqual(0, heat.Stage);
+        }
+
+        [Test]
+        public void WhiteHeatFlaresOutToColdHoweverItIsFed()
+        {
+            var heat = new Temper(Fire().Temper);
+            heat.Raise(); heat.Raise();
+            bool spent = false;
+            for (int i = 0; i < 5 && !spent; i++) { heat.Raise(); heat.Tick(1f, out spent); }
+            Assert.IsTrue(spent);
+            Assert.AreEqual(0, heat.Stage);
+        }
+
+        [Test]
         public void WithoutAKitTheOldSwordStays()
         {
             var setup = new DuelSetup { PlayerElement = Element.Fire, Seed = 7 };

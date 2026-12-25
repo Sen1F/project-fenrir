@@ -104,6 +104,33 @@ namespace Fenrir.Casting
                         $"{name} Draw", "'Steps' above 0 and a 'StepSeconds' above 0");
             }
 
+            if (map.TryGetValue("Temper", out object rawTemper))
+            {
+                string where = $"{name} Temper";
+                Dictionary<string, object> temper = Map(rawTemper, where);
+                var stages = new List<string>();
+                foreach (object stage in ListOf(temper, "Stages")) stages.Add(stage as string ?? "");
+                var up = new List<MarkSource>();
+                foreach (object raw in ListOf(temper, "UpOn"))
+                {
+                    if (!(raw is string text) || !Enum.TryParse(text, false, out MarkSource source) || !Enum.IsDefined(typeof(MarkSource), source))
+                        throw new FormatException($"Casting: {where} has an unknown entry in 'UpOn'.");
+                    up.Add(source);
+                }
+                kit.Temper = new TemperDefinition
+                {
+                    Name        = Text(temper, "Name", where),
+                    Stages      = stages.ToArray(),
+                    UpOn        = up.ToArray(),
+                    CoolSeconds = Number(temper, "CoolSeconds", where, 0f),
+                    TopSeconds  = Number(temper, "TopSeconds", where, 0f),
+                    PourScale   = Scales(temper, "PourScale", where, stages.Count),
+                    GuardScale  = Scales(temper, "GuardScale", where, stages.Count),
+                };
+                Require(stages.Count >= 2 && !stages.Contains(""), where, "at least two named 'Stages'");
+                Require(kit.Temper.CoolSeconds >= 0f && kit.Temper.TopSeconds >= 0f, where, "times of at least 0");
+            }
+
             if (map.ContainsKey("Against"))
                 foreach (object raw in ListOf(map, "Against"))
                 {
@@ -116,6 +143,16 @@ namespace Fenrir.Casting
                         GuardedPourMend = Number(against, "GuardedPourMend", name, 0f),
                     });
                 }
+        }
+
+        /// <summary>One number for each stage of a temper, or none.</summary>
+        private static float[] Scales(Dictionary<string, object> map, string key, string where, int stages)
+        {
+            if (!map.ContainsKey(key)) return Array.Empty<float>();
+            var values = new List<float>();
+            foreach (object raw in ListOf(map, key)) values.Add(Convert.ToSingle(raw, System.Globalization.CultureInfo.InvariantCulture));
+            Require(values.Count == stages && values.TrueForAll(v => v >= 0f), where, $"one '{key}' of at least 0 for each stage");
+            return values.ToArray();
         }
 
         private static StatusDefinition ReadStatus(Dictionary<string, object> map)

@@ -8,6 +8,8 @@
       "Mark": "Burning",
       "MarksFrom": [ "Parry", "FlickInString" ],
       "Draw": { "StepSeconds": 0.5, "Steps": [ 5, 10, 15, 20 ] },
+      "Temper": { "Name": "Heat", "Stages": [ "Cold", "Flame", "White" ], "UpOn": [ "Parry", "FlickInString" ],
+                  "CoolSeconds": 2, "TopSeconds": 4, "PourScale": [ 1, 1.15, 1.35 ], "GuardScale": [ 1, 1, 0.7 ] },
       "Against": [
         { "Enemy": "ash_revenant", "EmpowerCasts": 2, "GuardedPourMend": 10 }
       ],

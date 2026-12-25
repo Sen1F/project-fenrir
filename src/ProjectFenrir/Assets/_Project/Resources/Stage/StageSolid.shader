@@ -23,6 +23,7 @@ Shader "Fenrir/Stage/Solid"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "StageCommon.hlsl"
+            #include "SpellLight.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Base;
@@ -84,6 +85,8 @@ Shader "Fenrir/Stage/Solid"
                 light += _StageSunColor.rgb * saturate(facingSun) * i.light.a;
                 light += _StageFireColor.rgb * i.light.g * flicker * lerp(0.6, 1.3, height);
                 light += _StageKeyColor.rgb * saturate(dot(n, toEye)) * 0.35 * open;
+
+                light += SpellLight(p, n);
 
                 half edge = 1.0 - saturate(dot(n, toEye));
                 edge *= edge; edge *= edge;

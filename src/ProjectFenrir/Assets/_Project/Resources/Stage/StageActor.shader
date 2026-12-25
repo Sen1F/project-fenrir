@@ -29,6 +29,7 @@ Shader "Fenrir/Stage/Actor"
 
         HLSLINCLUDE
         #include "StageCommon.hlsl"
+        #include "SpellLight.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
             half4 _Base;
@@ -107,6 +108,7 @@ Shader "Fenrir/Stage/Actor"
                 light += _StageKeyColor.rgb * saturate(dot(n, normalize(toEye + half3(-0.55, 0.75, 0))));
                 light += _StageSunColor.rgb * saturate(sun);
                 light += _StageFireColor.rgb * saturate(0.35 - n.y * 0.4 + abs(n.x) * 0.5) * 0.10 * flicker;
+                light += SpellLight(i.positionWS, n);
                 half3 color = _Base.rgb * light * shade;
 
                 // The fire behind catches every edge. This is what draws the figure.

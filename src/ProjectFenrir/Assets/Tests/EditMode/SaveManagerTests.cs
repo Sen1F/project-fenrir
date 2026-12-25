@@ -1,9 +1,11 @@
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Fenrir.Config;
 using Fenrir.Save;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Fenrir.Tests.EditMode
 {
@@ -161,6 +163,8 @@ namespace Fenrir.Tests.EditMode
                 File.WriteAllText(_tempPath, broken);
                 var manager = new SaveManager(overridePath: _tempPath);
 
+                // The parser's own wording follows, and it is Unity's to change.
+                LogAssert.Expect(LogType.Error, new Regex("could not be parsed|is empty"));
                 Assert.IsFalse(await manager.LoadAsync());
                 Assert.AreEqual(SaveLoadStatus.SetAside, manager.LastLoad);
                 Assert.IsFalse(File.Exists(_tempPath));

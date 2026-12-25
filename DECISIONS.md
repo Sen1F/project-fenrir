@@ -41,7 +41,7 @@ Item 15 (drawn or rendered 2D creature art) is closed by the move to 3D: enemies
 | 13 Run length | A: wait for the first playtest | Waiting |
 | 14 What dying costs | A: retry the same fight at the health it was entered with | Open |
 | 16 Rerolls | A: keep both rules | Built provisionally |
-| 17 Permanence of the skill path | Not built | Open |
+| 17 Permanence of the skill path | Not built | Decided: A |
 | 18 Speed of boss phases | Only the gaps between chains speed up | Open |
 | 19 Full spell list | The twelve spells, four ultimates and twelve form variants | Open |
 
@@ -219,6 +219,10 @@ The choices cannot be undone. Traits, level and forms reset each run.
 - **A (recommended):** the path belongs to the character and stays across runs; a new character
   walks another one. About nine choices in a whole game.
 - B: the path starts over with each run.
+
+**Decided 2026-12-25: A.** Also decided: from the seventh choice on, at most one door in three may take
+a move away for good, clearly marked; and only first victories and proven feats open doors, never
+repetition (`PROGRESSION.md`).
 
 ## 18. Speed of the boss phases
 

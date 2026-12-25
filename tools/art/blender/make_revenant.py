@@ -431,6 +431,7 @@ def film(s, path, order):
         st = tr.strips.new(n, i, s["actions"][n])
         st.action_frame_start, st.action_frame_end = f0, order[k][1] + 0.999
         st.frame_start = i
+        st.extrapolation = "NOTHING"  # held, the last strip would cover every frame before it
         if not st.action_slot:
             st.action_slot = s["actions"][n].slots[0]
         use.append(tr)

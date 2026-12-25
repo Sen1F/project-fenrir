@@ -10,8 +10,8 @@ heavier sword.
 
 | Pack | Author | Licence | Clips sampled | Used in |
 | --- | --- | --- | --- | --- |
-| Universal Animation Library 2 | Quaternius | CC0 | `Sword_Heavy_Combo` | `blow_right`, `blow_low`, `blow_overhead`, `blow_heavy` and the links into them |
-| Universal Animation Library 2 | Quaternius | CC0 | `Sword_Regular_Combo` | `blow_left` and the links into it |
+| Universal Animation Library 2 | Quaternius | CC0 | `Sword_Heavy_Combo` | `blow_left`, `blow_low`, `blow_overhead`, `blow_heavy` and the links into them |
+| Universal Animation Library 2 | Quaternius | CC0 | `Sword_Regular_Combo` | `blow_right` and the links into it |
 
 Studied for timing only, nothing taken:
 

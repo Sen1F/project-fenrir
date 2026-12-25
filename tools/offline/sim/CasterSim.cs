@@ -14,6 +14,9 @@ public static partial class Sim
 {
     private enum CasterStyle { SpendsWell, Hoards, FreeCastsOnly, WeaponOnly, DrawsAtEveryChance, KindleThenPour, GreatCasts, WeaponAndDraw }
 
+    /// <summary>Whether the simulated players act on the enemy showing that it is wary. Off for the "blind" rows.</summary>
+    private static bool _casterReads = true;
+
     private sealed class CasterTally
     {
         public bool Won; public float Seconds; public int Breaks; public float HpLeft;
@@ -89,6 +92,13 @@ public static partial class Sim
             Console.WriteLine($"{id} at rating {rating} against a level {CalibrationLevel} Fire caster: health {e.Front.MaxHp / e.SlashDamage:F1} S, "
                             + $"a blow {e.Front.StrikeUnit / e.PlayerMaxHp:P0} of the player's health. {players} players per row, up to {TriesCap} tries.");
         }
+        if (rows == "blind")
+        {
+            _casterReads = false;
+            foreach (double miss in new[] { 0.20, 0.10 })
+                Console.WriteLine($"  pours, never reads that it is wary, misses {miss,4:P0}   {Row(CasterStyle.SpendsWell, miss)}");
+            return;
+        }
         if (rows == "all")
         {
         foreach (double miss in new[] { 0.35, 0.20, 0.10, 0.05 })
@@ -141,7 +151,7 @@ public static partial class Sim
             else if (e.Type == DuelEventType.GuardBroken) { broken++; drawFirst = false; }
             // A player who reads that it is ready for the pour draws first instead; a missed read walks into the answer.
             else if (e.Type == DuelEventType.EnemyWary)
-                drawFirst = rng.NextDouble() >= miss
+                drawFirst = _casterReads && rng.NextDouble() >= miss
                          && ((style == CasterStyle.SpendsWell && e.Detail >= 10) || (style == CasterStyle.GreatCasts && e.Detail == 1)
                              || (style == CasterStyle.KindleThenPour && e.Detail == 11));
         };
@@ -153,7 +163,7 @@ public static partial class Sim
         engine.OnEvent += e =>
         {
             if (e.Type == DuelEventType.GuardBroken) wary = 0;
-            else if (e.Type == DuelEventType.EnemyWary && rng.NextDouble() >= miss) wary = e.Detail;
+            else if (e.Type == DuelEventType.EnemyWary && _casterReads && rng.NextDouble() >= miss) wary = e.Detail;
         };
 
         void StopHands()

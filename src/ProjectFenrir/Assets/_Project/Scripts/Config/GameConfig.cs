@@ -93,6 +93,44 @@ namespace Fenrir.Config
         /// <summary>The start of an attack's recovery that neither an evasion nor the guard can cut short.</summary>
         public const float AttackCommitSeconds    = 0.15f;
 
+        // ── Casting (SPELLCASTING.md); an element's own numbers are in Casting.json ──
+        /// <summary>A press on a hand held this long is a hold, not a tap: a stream, or with both hands the great cast. No flick is read after it.</summary>
+        public const float StreamAfterSeconds     = 0.22f;
+        /// <summary>A stream will not start on less energy than this.</summary>
+        public const float StreamMinEnergy        = 10f;
+        /// <summary>The hand is useless this long after a cast that found no energy.</summary>
+        public const float CastFizzleRecoverSeconds = 0.3f;
+        /// <summary>Each landing of a stream on a standing guard brings the enemy's next string this much nearer.</summary>
+        public const float StreamProvokeSeconds   = 0.08f;
+        /// <summary>A stream's landing is this share of a slash, before the kit's own factor.</summary>
+        public const float StreamDamageFraction   = 0.3f;
+        /// <summary>
+        /// Channelling: nothing for the first moment, then a step of energy every half second, each
+        /// a little larger than the last up to the largest. About 25 a second, never 35.
+        /// </summary>
+        public const float ChannelStartSeconds    = 0.5f;
+        public const float ChannelStepSeconds     = 0.5f;
+        public const float ChannelStepEnergy      = 10f;
+        public const float ChannelStepGrowth      = 2f;
+        public const float ChannelStepMax         = 16f;
+        /// <summary>An enemy that sees the player channel begins its answer within this long.</summary>
+        public const float ChannelNoticeSeconds   = 0.5f;
+        /// <summary>A spell cast by both hands together: its numbers are multiplied by this, and it is paid for twice.</summary>
+        public const float TogetherSpellFactor    = 1.5f;
+        /// <summary>
+        /// The hidden traits' two energy signals, now that energy only comes back by channelling: a
+        /// paid cast made with at least the high share still held, and one that leaves no more than
+        /// the low share.
+        /// </summary>
+        public const float CasterHighEnergyFraction = 0.7f;
+        public const float CasterLowEnergyFraction  = 0.15f;
+        /// <summary>An enemy with strings stalks at a distance for no longer than this before it comes.</summary>
+        public const float StalkMaxSeconds        = 3f;
+        /// <summary>At or below this distance (0 in reach, 1 stalking) an enemy counts as near: cuts reach it and casts fly their short flight.</summary>
+        public const float NearDistance           = 0.5f;
+        /// <summary>How long an enemy takes to draw off to its stalking distance after an exchange.</summary>
+        public const float DrawOffSeconds         = 0.6f;
+
         // ── Duel: the enemy's guard (COMBAT_MODEL.md §4) ─────────────────────
         public const float EnemyGuardMax          = 100f;
         public const float GuardWearParry         = 25f;

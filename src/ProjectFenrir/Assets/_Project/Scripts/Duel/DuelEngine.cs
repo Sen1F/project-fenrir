@@ -18,7 +18,7 @@ namespace Fenrir.Duel
     ///
     /// Has no UnityEngine dependency: every rule here is unit-tested without the Editor.
     /// </summary>
-    public sealed class DuelEngine
+    public sealed partial class DuelEngine
     {
         private enum PlayerAction { Ready, Charging, Recovering, HitStun }
 

@@ -384,10 +384,13 @@ namespace Fenrir.Duel
                                                            GameConfig.DuelMinSubstepSeconds));
                 Time      += step;
                 remaining -= step;
+                // Every clock moves before anyone acts: a kept input that happens now must see how
+                // near the blow is now, not where it stood when the step began.
+                foreach (DuelEnemy enemy in _enemies) AdvanceEnemy(enemy, step);
                 TickPlayer(step);
 
                 for (int i = 0; i < _enemies.Count && Outcome == DuelOutcome.Ongoing; i++)
-                    TickEnemy(i, step);
+                    TickEnemy(i);
                 OnTick?.Invoke();
             }
         }
@@ -403,11 +406,16 @@ namespace Fenrir.Duel
         /// <summary>Seconds until the player is next free to do something they could not, so a kept input lands on that instant.</summary>
         private float NextPlayerChangeIn()
         {
+            // Freed by something other than a timer (a parry, a dropped charge): it happens at once.
+            if (_buffered == Intent.Evade ? CanDodge : _buffered != Intent.None && CanAct) return 0f;
+
             float next = float.PositiveInfinity;
             if ((_action == PlayerAction.Recovering || _action == PlayerAction.HitStun) && _actionTimer > 0f)
                 next = _actionTimer;
             if (_committedUntil > Time) next = Math.Min(next, _committedUntil - Time);
             if (_buffered == Intent.Evade && _dodgeReadyAt > Time) next = Math.Min(next, _dodgeReadyAt - Time);
+            // A guard held through an evasion engages as it ends, and its perfect window starts there.
+            if (_blockHeld && IsDodging) next = Math.Min(next, _dodgeStart + GameConfig.DodgeDurationSeconds - Time);
             return next;
         }
 
@@ -450,21 +458,25 @@ namespace Fenrir.Duel
             FlushBuffer();
         }
 
-        private void TickEnemy(int index, float dt)
+        private void AdvanceEnemy(DuelEnemy enemy, float dt)
         {
-            DuelEnemy enemy = _enemies[index];
             if (enemy.IsDead) return;
 
             // Left alone, the guard comes back; the more hurt the enemy, the more slowly.
-            if (!enemy.IsOpen && enemy.Guard < GameConfig.EnemyGuardMax
-                && Time - enemy.GuardWornAt >= GameConfig.GuardRecoverDelaySeconds)
+            float recovering = Math.Min(dt, Time - enemy.GuardWornAt - GameConfig.GuardRecoverDelaySeconds);
+            if (!enemy.IsOpen && enemy.Guard < GameConfig.EnemyGuardMax && recovering > 0f)
             {
                 float share = GameConfig.GuardRecoverMinShare + (1f - GameConfig.GuardRecoverMinShare) * enemy.HpFraction;
-                enemy.Guard = Math.Min(GameConfig.EnemyGuardMax, enemy.Guard + GameConfig.GuardRecoverPerSecond * share * dt);
+                enemy.Guard = Math.Min(GameConfig.EnemyGuardMax, enemy.Guard + GameConfig.GuardRecoverPerSecond * share * recovering);
             }
 
             enemy.StateTimer -= dt;
-            if (enemy.StateTimer > 0f) return;
+        }
+
+        private void TickEnemy(int index)
+        {
+            DuelEnemy enemy = _enemies[index];
+            if (enemy.IsDead || enemy.StateTimer > 0f) return;
 
             // The state ended part-way through the step; the next one starts at that instant.
             float overshoot = enemy.StateTimer;

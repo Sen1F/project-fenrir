@@ -80,7 +80,7 @@ namespace Fenrir.Stage
         {
             Look = ThrownLook.Cinder, Straight = true, Whip = 1.3f, Set = 6f / 60f,
             Wind = A(V(0.114f, -0.135f, 0.430f), V(-0.20f, 0.52f, 0.83f), V(-0.95f, -0.10f, 0.20f), FingerShape.Fist, V(-0.012f, 0.020f, 0.004f)),
-            Past = A(V(0.050f, -0.080f, 0.640f), V(-0.222f, 0.100f, 0.96f), V(-0.90f, -0.42f, 0f), FingerShape.Fist, V(-0.065f, 0.065f, 0.055f)),
+            Past = A(V(0.050f, -0.056f, 0.655f), V(-0.215f, 0.110f, 0.96f), V(-0.90f, -0.42f, 0f), FingerShape.Fist, V(-0.065f, 0.080f, 0.062f)),
             Hips = V(0.4f, -2.6f, 0.8f), Weight = V(-0.006f, -0.010f, 0.055f),
         };
         // The heel of the hand, fingers up.

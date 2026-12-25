@@ -363,7 +363,7 @@ namespace Fenrir.Stage
             bool    wing = shot.Look == ThrownLook.Wing;
             bool    spear = shot.Look == ThrownLook.Cinder || shot.Look == ThrownLook.Straight;
             shot.Body = Fx.Bodies.Take(fan ? BodyShape.Crescent : spear ? BodyShape.Jet : BodyShape.Orb);
-            Fx.Bodies.Power(shot.Body, wing ? 1.25f : spear ? SpearPower : fan ? 0.72f + 0.2f * shot.Power : 1.9f);
+            Fx.Bodies.Power(shot.Body, wing ? 1.25f : spear ? (shot.Look == ThrownLook.Cinder ? NeedlePower : SpearPower) : fan ? 0.72f + 0.2f * shot.Power : 1.9f);
             if (spear)
             {
                 Fx.Bodies.Point(shot.Body, 1f);
@@ -373,7 +373,8 @@ namespace Fenrir.Stage
             switch (shot.Look)
             {
                 case ThrownLook.Cinder:      // a needle, and the sparks come after it
-                    Wreath(shot.From, way, 5, 0.35f, 0.014f, 0.022f);
+                    Wreath(shot.From, way, 10, 0.9f, 0.017f, 0.030f);
+                    Glow(shot.From + way * 0.05f, 0.10f, 0.07f, 1.0f);     // short and hard
                     for (int n = swarm.Some(12); n > 0; n--)
                     {
                         float late = time + swarm.Range(0.03f, 0.14f);
@@ -436,9 +437,9 @@ namespace Fenrir.Stage
             Vector3 root = Vector3.Lerp(shot.From, shot.Target, Mathf.Clamp01((share - RootHolds) / (1f - RootHolds)) * RootFollows);
             // It is a shape from the moment it leaves, not a spot that grows into one.
             Vector3 tip  = point + way * Mathf.Lerp(FirstLength * Vector3.Distance(shot.From, shot.Target), 0.05f, share);
-            Fx.Bodies.Span(shot.Body, root, thick ? 0.036f : 0.016f, tip, thick ? 0.120f : 0.055f);
+            Fx.Bodies.Span(shot.Body, root, thick ? 0.036f : 0.027f, tip, thick ? 0.120f : 0.085f);
         }
-        private const float RootHolds = 0.60f, RootFollows = 0.12f, FirstLength = 0.30f, SpearPower = 1.35f, SpearLasts = 0.13f;
+        private const float RootHolds = 0.60f, RootFollows = 0.12f, FirstLength = 0.30f, SpearPower = 1.35f, NeedlePower = 1.7f, SpearLasts = 0.13f;
 
         // A short tongue of fire from the hand itself.
         private void Breath(Vector3 from, Vector3 way, int pieces, float wide, float slowest, float fastest, float size)

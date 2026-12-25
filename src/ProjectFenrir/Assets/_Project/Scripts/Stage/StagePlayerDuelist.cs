@@ -93,7 +93,9 @@ namespace Fenrir.Stage
             _edges?.Look(now);
 
             if (_ticking && float.IsPositiveInfinity(FreeFrom) && _engine.CanDodge) FreeFrom = now;
-            if (!HandsOff && _engine.Outcome == DuelOutcome.Ongoing) Act(See(now), now);
+            // Nothing is taken during the entrance; whoever sees that waits for it to end.
+            bool entrance = _engine.Time <= 0f && StoodFor < StartSeconds;
+            if (!HandsOff && !entrance && _engine.Outcome == DuelOutcome.Ongoing) Act(See(now), now);
 
             float x = Fingers.X, y = Fingers.Y;
             Fingers.Step(now, seconds);

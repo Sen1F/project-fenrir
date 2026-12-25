@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Records what the fight is reviewed by. The scripted player plays a finished Mac app in fixed steps of
 # time, every frame is saved, and the frames are cut into moments. Needs a development build. The app
-# opens a window and is silent; it keeps to a save folder of its own.
+# opens a window behind the others and is silent; it keeps to a save folder and settings of its own.
 #
 #   tools/stage-record.sh [--app Fenrir.app] [--seeds "1 2 3"] [--poor-seed 1] [--hands mouse|trackpad]
 #                         [--keep-raw]
@@ -64,16 +64,9 @@ fi
 # Only what this script makes.
 rm -rf "$OUT"/{raw,moments,blind,play} "$OUT"/{index.txt,blind-key.csv,jobs.json} "$OUT"/film-made-from-fixed-steps-*(N)
 
-source "$ROOT/tools/game-lock.sh"
-PID=""
-stop() {
-  [[ -n "$PID" ]] && kill -0 "$PID" 2>/dev/null || return 0
-  kill "$PID" 2>/dev/null
-  for i in {1..50}; do kill -0 "$PID" 2>/dev/null || return 0; sleep 0.1; done
-  kill -9 "$PID" 2>/dev/null
-}
-trap 'stop; exit 130' INT TERM HUP
-trap "stop; end_turn" EXIT
+source "$ROOT/tools/game-lock.sh"; source "$ROOT/tools/stage-app.sh"
+trap 'exit 130' INT TERM HUP
+trap "stop_app; forget_app; end_turn" EXIT
 owners() { stat -f '%m %z' "$OWNER_SAVE" 2>/dev/null || print none; }
 
 runs=()
@@ -84,17 +77,14 @@ record() {      # style seed
   local raw="$OUT/raw/$1-$2" play="$OUT/play/$1-$2" before="$(owners)" began=$SECONDS
   mkdir -p "$raw" "$play"
   print -r -- "== recording the $1 player, seed $2"
-  "$APP/Contents/MacOS/$NAME" -logFile "$play/player.log" -stageRecord "$raw" -stageRecordMost "$room" -stagePlayer "$play" -stagePlayerStyle "$1" \
-    -stagePlayerHands "$HANDS" -stagePlayerSeed "$2" -stagePlayerSeconds "$FIGHT_SECONDS" -stagePlayerPower "fixed steps" >/dev/null 2>&1 &
-  PID=$!
+  start_app window "$play/player.log" -stageRecord "$raw" -stageRecordMost "$room" -stagePlayer "$play" -stagePlayerStyle "$1" \
+    -stagePlayerHands "$HANDS" -stagePlayerSeed "$2" -stagePlayerSeconds "$FIGHT_SECONDS" -stagePlayerPower "fixed steps"
   while kill -0 "$PID" 2>/dev/null; do
-    (( SECONDS - began < REAL_SECONDS )) || { stop; print "   stopped after $REAL_SECONDS s"; break; }
+    (( SECONDS - began < REAL_SECONDS )) || { stop_app; print "   stopped after $REAL_SECONDS s"; break; }
     sleep 0.5
   done
-  wait "$PID" 2>/dev/null
   PID=""
   end_turn
-  rm -f "$play"/*.png(N)       # its own pictures, all of which are among the frames
   [[ "$(owners)" == "$before" ]] || print "   The owner's save changed meanwhile. The app may have been open elsewhere; if not, this is serious."
   if [[ ! -f "$raw/recorded.txt" ]]; then
     print "   The app ended without closing the recording. The last it did:"
@@ -110,6 +100,7 @@ record() {      # style seed
 }
 
 mkdir -p "$OUT/raw"
+ready_app "$APP" || sorry "The app could not be copied."
 record good "$SEEDS[1]" || exit 2
 record poor "$POOR" || exit 2
 lacking="$(python3 -B "$TOOLS/cut.py" $runs --missing)" || exit 2

@@ -72,7 +72,8 @@ namespace Fenrir.Stage
 
         private int   _skip, _presses, _breaks;
         private float _memoryAt, _handsAt, _askedAgain = -1f;
-        private bool  _finished, _closing;
+        private bool  _finished, _closing, _throws;
+        private readonly Dictionary<FireBolt, Vector3> _flying = new();     // where each was last
         private volatile string _doing = "starting";
         private long  _beat;
 
@@ -380,6 +381,8 @@ namespace Fenrir.Stage
             int number = _report.Fights.Count + 1;
             float began = Now;
             _breaks = 0;
+            _throws = false;
+            _flying.Clear();
             _view = FindAnyObjectByType<PlaceView>();
             if (_view == null || _view.Duel == null || _view.Duel.Enemy == null)
                 _report.Notes.Add("No enemy was found on the stage, so its blows could not be compared with the rules.");
@@ -418,6 +421,7 @@ namespace Fenrir.Stage
             }
 
             engine.OnEvent -= OnRules;
+            _report.Contacts.Close();
             DuelEnemy enemy = engine.Front ?? (engine.Enemies.Count > 0 ? engine.Enemies[0] : null);
             _report.Fights.Add(new PlayedFight
             {
@@ -444,14 +448,16 @@ namespace Fenrir.Stage
         {
             switch (e.Type)
             {
-                case DuelEventType.TelegraphStarted: Want("windup"); break;
+                case DuelEventType.TelegraphStarted: _throws = _duelist.Engine.Front?.CurrentStrike.Projectile ?? false; Want("windup"); break;
                 case DuelEventType.StrikeDodged:
                 case DuelEventType.StrikeBlocked:
                 case DuelEventType.StrikePerfectBlocked:
                 case DuelEventType.StrikeParried:
                 case DuelEventType.StrikeReflected:
                 case DuelEventType.StrikeHitPlayer:
-                    if (_view != null && _view.Duel != null && _view.Duel.Enemy != null) _report.Contacts.Landed(_duelist.Engine.Time);
+                    if (_view == null || _view.Duel == null || _view.Duel.Enemy == null) { }
+                    else if (_throws) _report.Contacts.ThrowLanded(_duelist.Engine.Time);
+                    else _report.Contacts.Landed(_duelist.Engine.Time);
                     Want(e.Type switch
                     {
                         DuelEventType.StrikeHitPlayer => "hit",
@@ -504,7 +510,8 @@ namespace Fenrir.Stage
             if (_duelist != null)
             {
                 DuelActor actor = _view != null && _view.Duel != null ? _view.Duel.Enemy : null;
-                if (actor != null) _report.Contacts.Watch(actor.Clip, actor.ClipTime, actor.Body.Timing(actor.Clip).Contact, _duelist.Engine.Time, thrown: actor.Clip.StartsWith(ActorClips.Thrown));
+                if (actor != null) _report.Contacts.Watch(actor.Clip, actor.ClipTime, actor.Body.Timing(actor.Clip).Contact, _duelist.Engine.Time);
+                WatchThrows(actor);
                 if (_skip > 0) _report.Inputs.Disturbed();
                 if (Now > _handsAt) LookAtHands();
                 _duelist.Frame(Passed);
@@ -516,6 +523,18 @@ namespace Fenrir.Stage
             string label = _wanted;
             _wanted = null;
             Shoot(label);
+        }
+
+        /// <summary>What was in the air and is not any more has arrived; with the player, if it ended nearer to them.</summary>
+        private void WatchThrows(DuelActor enemy)
+        {
+            foreach (FireBolt bolt in _view.GetComponentsInChildren<FireBolt>(true))
+            {
+                if (bolt.Flying) { _flying[bolt] = bolt.transform.GetChild(0).position; continue; }
+                if (!_flying.TryGetValue(bolt, out Vector3 last)) continue;
+                _flying.Remove(bolt);
+                if (Vector3.Distance(last, _view.Eyes.Head.position) < Vector3.Distance(last, enemy.Body.Chest.position)) _report.Contacts.ThrowArrived(_duelist.Engine.Time);
+            }
         }
 
         /// <summary>Everything drawn that hangs from the player's eyes: the hands and what they hold.</summary>

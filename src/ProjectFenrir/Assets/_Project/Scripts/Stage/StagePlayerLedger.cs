@@ -266,20 +266,23 @@ namespace Fenrir.Stage
     {
         private string _clip = "";
         private float  _time, _contact, _fight, _rate;
-        private bool   _thrown;
+        private float  _landed = -1f, _arrived = -1f;    // of a thing thrown, until the other half is known
+        private const float Together = 1f;             // seconds within which the two must be the same throw
 
         /// <summary>Milliseconds between the two, early or late.</summary>
         public readonly PlaySpread Gaps = new();
         /// <summary>Blows that landed in the rules while the picture showed none.</summary>
         public int Unseen { get; private set; }
-        /// <summary>Things thrown. The clip ends its part when they leave the hand, so it has no contact to compare.</summary>
+        /// <summary>Things thrown whose arrival was compared.</summary>
         public int Thrown { get; private set; }
+        /// <summary>Things that landed in the rules and were not seen to arrive.</summary>
+        public int NeverCame { get; private set; }
         /// <summary>The blow that was furthest off, and what was on screen then; empty if there was none.</summary>
         public string Furthest { get; private set; } = "";
 
         /// <param name="contact">Where in the clip the blade arrives; 0 if this clip is not a blow.</param>
         /// <param name="fight">The rules' clock.</param>
-        public void Watch(string clip, float time, float contact, float fight, bool thrown = false)
+        public void Watch(string clip, float time, float contact, float fight)
         {
             float passed = fight - _fight;
             if (clip == _clip && passed > 0f && time > _time) _rate = (time - _time) / passed;
@@ -288,14 +291,13 @@ namespace Fenrir.Stage
             _time    = time;
             _contact = contact;
             _fight   = fight;
-            _thrown  = thrown;
+            Await(fight);
         }
 
         /// <summary>A blow has just landed, been met or been avoided in the rules. Judged from the frame before,
         /// because the picture may already be showing what came of it.</summary>
         public void Landed(float fight)
         {
-            if (_thrown) { Thrown++; return; }
             if (_contact <= 0f) { Unseen++; return; }
             if (_rate <= 0f) return;         // seen for less than two frames
             float shown = _time + _rate * (fight - _fight);
@@ -303,6 +305,49 @@ namespace Fenrir.Stage
             if (gap > Gaps.Longest)
                 Furthest = FormattableString.Invariant($"at {fight:F2} s of its fight, {_clip} stood at {shown:F3} s with its contact at {_contact:F3}, playing at {_rate:F2} of the fight's speed");
             Gaps.Add(gap);
+        }
+
+        // ── What it throws ────────────────────────────────────────────────────
+
+        /// <summary>The rules landed a throw. Its clip ended with the hand; what counts is the thing itself.</summary>
+        public void ThrowLanded(float fight)
+        {
+            if (_landed >= 0f) NeverCame++;
+            _landed = fight;
+            Match();
+        }
+
+        /// <summary>The thing thrown reached the player on screen.</summary>
+        public void ThrowArrived(float fight)
+        {
+            _arrived = fight;
+            Match();
+        }
+
+        private void Match()
+        {
+            if (_landed < 0f || _arrived < 0f) return;
+            double gap = Math.Abs(_landed - _arrived) * 1000.0;
+            if (gap > Together * 1000.0) { _arrived = -1f; return; }
+            if (gap > Gaps.Longest)
+                Furthest = FormattableString.Invariant($"at {_landed:F2} s of its fight a throw landed, which was seen to arrive at {_arrived:F2} s");
+            Gaps.Add(gap);
+            Thrown++;
+            _landed = _arrived = -1f;
+        }
+
+        private void Await(float fight)
+        {
+            if (_landed >= 0f && fight - _landed > Together) { NeverCame++; _landed = -1f; }
+            // One that the rules never landed was broken off in the air.
+            if (_arrived >= 0f && fight - _arrived > Together) _arrived = -1f;
+        }
+
+        /// <summary>The fight is over: what has not come will not.</summary>
+        public void Close()
+        {
+            if (_landed >= 0f) NeverCame++;
+            _landed = _arrived = -1f;
         }
     }
 }

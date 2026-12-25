@@ -196,10 +196,31 @@ namespace Fenrir.Tests.EditMode
             contacts.Watch("idle", 0f, 0f, 0.6f);
             contacts.Landed(0.6f);
             Assert.AreEqual(1, contacts.Unseen);
-            contacts.Watch("blow_thrown", 0.4f, 0.5f, 0.7f, thrown: true);
-            contacts.Landed(0.9f);
-            Assert.AreEqual(1, contacts.Thrown);
-            Assert.AreEqual(1, contacts.Gaps.Count);
+        }
+
+        [Test]
+        public void AThrow_IsJudgedByItsArrival()
+        {
+            var contacts = new StagePlayerContacts();
+            contacts.ThrowArrived(1.00f);
+            contacts.ThrowLanded(1.02f);
+            Assert.AreEqual(20.0, contacts.Gaps.Longest, 0.5);
+            // Late on screen: found all the same.
+            contacts.ThrowLanded(3.0f);
+            contacts.Watch("guard", 0f, 0f, 3.1f);
+            contacts.ThrowArrived(3.2f);
+            Assert.AreEqual(200.0, contacts.Gaps.Longest, 0.5);
+            Assert.AreEqual(2, contacts.Thrown);
+            // One that was broken off in the air is nobody's fault; one that lands unseen is.
+            contacts.ThrowArrived(5f);
+            contacts.Watch("guard", 0f, 0f, 6.5f);
+            contacts.ThrowLanded(7f);
+            contacts.Watch("guard", 0f, 0f, 8.5f);
+            Assert.AreEqual(1, contacts.NeverCame);
+            contacts.ThrowLanded(9f);
+            contacts.Close();
+            Assert.AreEqual(2, contacts.NeverCame);
+            Assert.AreEqual(2, contacts.Gaps.Count);
         }
 
         // ── The way in and the brief ──────────────────────────────────────────
@@ -294,6 +315,7 @@ namespace Fenrir.Tests.EditMode
                 ["slow frames"] = r => { for (int i = 0; i < 300; i++) r.FightFrames.Add(22); },
                 ["a stutter"]   = r => r.FightFrames.Add(PlayLimits.FrameLongest + 1),
                 ["contact"]     = r => { r.Contacts.Watch("cut", 0.2f, 0.5f, 1.0f); r.Contacts.Watch("cut", 0.3f, 0.5f, 1.1f); r.Contacts.Landed(1.1f); },
+                ["throw"]       = r => { r.Contacts.ThrowLanded(2f); r.Contacts.Close(); },
                 ["memory"]      = r => r.MemoryEnd = r.MemoryFight + PlayLimits.GrowthMb + 1,
             };
             foreach (KeyValuePair<string, Action<StagePlayerReport>> fault in faults)

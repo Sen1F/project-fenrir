@@ -57,6 +57,7 @@ namespace Fenrir.Stage
         private string _trouble = "";
         private long  _mostBytes;
         private int   _offSteps;
+        private float _realClock;
 
         /// <summary>Whether this run is recorded, and so goes by the game's clock and not the real one.</summary>
         public static readonly bool Wanted = Folder() != null;
@@ -166,7 +167,8 @@ namespace Fenrir.Stage
         {
             if (_view != null && _screen != null) Follow();
             if (!Recording) { _heard = ""; return; }
-            if (Mathf.Abs(Time.deltaTime - Step) > Step * 0.01f || Mathf.Abs(Time.unscaledDeltaTime - Step) > Step * 0.01f) _offSteps++;
+            if (Mathf.Abs(Time.deltaTime - Step) > Step * 0.01f) _offSteps++;
+            _realClock += Time.unscaledDeltaTime;
             WriteMotion();
             _heard = "";
         }
@@ -294,10 +296,10 @@ namespace Fenrir.Stage
             _sound.Dispose();
             _trouble += _pictures.Trouble;
             if (_pictures.Bytes >= _mostBytes) _trouble += $" The run was longer than the {_mostBytes / Megabyte} MB that may be recorded: its end is missing.";
-            if (_offSteps > 0) _trouble += $" {_offSteps} frames did not take 1/{Rate} s by one of the game's clocks.";
+            if (_offSteps > 0) _trouble += $" {_offSteps} frames did not take 1/{Rate} s.";
             // Written last: without it the recording is not whole.
             File.WriteAllText(Path.Combine(_folder, "recorded.txt"),
-                $"frames {_frame}\nrate {Rate}\nwindow {Screen.width}x{Screen.height}\nbuild {Application.version} {Application.buildGUID}\ntrouble {_trouble}\n");
+                $"frames {_frame}\nrate {Rate}\nwindow {Screen.width}x{Screen.height}\nunscaled {_realClock:F1} s for {_frame * Step:F1} s\nbuild {Application.version} {Application.buildGUID}\ntrouble {_trouble}\n");
         }
     }
 }

@@ -88,7 +88,7 @@ namespace Fenrir.Stage
                 Fail(style.MustRetry && Fights.Count < 2, "No second try followed the defeat.");
                 Fail(style.Frantic && Inputs.All.Count < PlayLimits.WildInputs, $"Only {Inputs.All.Count} inputs were sent.");
                 Fail(!style.Idle && Inputs.CountOf(i => i.Answered) == 0, "The game answered no input at all.");
-                Fail(Contacts.Gaps.Count + Contacts.Unseen + Contacts.Thrown == 0, "No blow of the enemy's was seen to land or miss.");
+                Fail(Contacts.Gaps.Count + Contacts.Unseen + Contacts.NeverCame == 0, "No blow of the enemy's was seen to land or miss.");
             }
 
             // Pressing two things in the same instant leaves room for doubt about which was answered.
@@ -105,6 +105,7 @@ namespace Fenrir.Stage
             foreach (double again in Agains) Over(reasons, "From asking for another try to being able to act took", again, PlayLimits.Again, "s");
             Over(reasons, "Inputs are answered late: on average", Inputs.Lateness().Average, PlayLimits.InputAverage, "ms");
             Over(reasons, "The picture's contact is off the rules' by up to", Contacts.Gaps.Longest, PlayLimits.Contact, "ms");
+            Fail(Contacts.NeverCame > 0, $"{Contacts.NeverCame} throws landed that were not seen to arrive.");
             Fail(Contacts.Unseen > 0, $"{Contacts.Unseen} blows landed that the picture did not show.");
             if (Request.FramesCount)
             {
@@ -202,7 +203,7 @@ namespace Fenrir.Stage
             Line();
 
             Line("BLOWS, PICTURE AGAINST RULES");
-            Line($"  {Contacts.Gaps.Count} compared: {N(Contacts.Gaps.Average)} ms apart on average, {N(Contacts.Gaps.Longest)} ms at most; {Contacts.Unseen} not shown, {Contacts.Thrown} thrown and so not compared");
+            Line($"  {Contacts.Gaps.Count} compared: {N(Contacts.Gaps.Average)} ms apart on average, {N(Contacts.Gaps.Longest)} ms at most; {Contacts.Unseen} not shown, {Contacts.Thrown} of them thrown, {Contacts.NeverCame} thrown and never seen to arrive");
             if (Contacts.Furthest.Length > 0) Line($"  furthest off: {Contacts.Furthest}");
             Line();
 
@@ -369,6 +370,8 @@ namespace Fenrir.Stage
             json.Put("averageMs", Contacts.Gaps.Average);
             json.Put("mostMs", Contacts.Gaps.Longest);
             json.Put("notShown", Contacts.Unseen);
+            json.Put("thrown", Contacts.Thrown);
+            json.Put("neverCame", Contacts.NeverCame);
             json.Put("furthest", Contacts.Furthest);
             json.Close();
 

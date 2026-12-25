@@ -24,9 +24,9 @@ namespace Fenrir.Editor
         private const int    BrandingSize  = 2048;
         private const float  LaunchFill    = 100f;   // percent of the screen
 
-        // The window a Mac build opens in: the shape of a phone, so it is judged as one.
+        // A Mac fills the display it is on. This is the window it shrinks to when asked for one.
         private const int WindowWidth  = 1600;
-        private const int WindowHeight = 740;
+        private const int WindowHeight = 900;
 
         // The same near-black as the game's own background, so the launch screen has no edge.
         private static readonly Color Ink = new Color(0.030f, 0.025f, 0.030f, 1f);
@@ -60,7 +60,9 @@ namespace Fenrir.Editor
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, BundleId);
             // The Mac build is for trying the game quickly, and only Mono is installed for it.
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
-            PlayerSettings.fullScreenMode      = FullScreenMode.Windowed;
+            PlayerSettings.fullScreenMode      = FullScreenMode.FullScreenWindow;
+            PlayerSettings.defaultIsNativeResolution = true;
+            PlayerSettings.allowFullscreenSwitch     = true;
             PlayerSettings.defaultScreenWidth  = WindowWidth;
             PlayerSettings.defaultScreenHeight = WindowHeight;
             PlayerSettings.resizableWindow     = true;

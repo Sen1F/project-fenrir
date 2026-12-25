@@ -4,12 +4,16 @@ using UnityEngine.UI;
 
 namespace Fenrir.Presentation
 {
-    /// <summary>Sound and haptics, on or off. Each button shows its state and flips it.</summary>
+    /// <summary>
+    /// Sound, and haptics on a phone or the full screen on a computer. Each button shows its state and
+    /// flips it.
+    /// </summary>
     public sealed class SettingsScreen : SliceScreen
     {
         private const string HeadingText   = "Settings";
         private const string SoundFormat   = "Sound  ·  {0}";
         private const string HapticsFormat = "Haptics  ·  {0}";
+        private const string ScreenFormat  = "Full screen  ·  {0}";
         private const string On = "on", Off = "off";
         private const string BackCaption   = "Back";
 
@@ -18,7 +22,13 @@ namespace Fenrir.Presentation
         private const float ButtonLeft = 0.34f, ButtonRight = 0.66f;
         private const float SoundBottom = 0.50f, HapticsBottom = 0.34f;
 
+        // The window a computer gets when it leaves the full screen, as a share of the display.
+        private const float WindowShare = 0.8f;
+
+        private static bool OnComputer => !Application.isMobilePlatform;
+
         private Button _sound, _haptics;
+        private bool _fullScreen;
         private Action _onBack;
         private bool _done;
 
@@ -36,7 +46,8 @@ namespace Fenrir.Presentation
 
             _haptics = Ui.TextButton(Root, "Haptics", "", () =>
             {
-                FeedbackSettings.HapticsOn = !FeedbackSettings.HapticsOn;
+                if (OnComputer) SwitchScreen();
+                else FeedbackSettings.HapticsOn = !FeedbackSettings.HapticsOn;
                 Refresh();
             });
             Ui.Anchor((RectTransform)_haptics.transform, ButtonLeft, HapticsBottom, ButtonRight, HapticsBottom + Ui.TouchHeight);
@@ -48,6 +59,7 @@ namespace Fenrir.Presentation
         {
             _onBack = onBack;
             _done   = false;
+            _fullScreen = Screen.fullScreen;
             Refresh();
             App.Present(this);
         }
@@ -57,7 +69,18 @@ namespace Fenrir.Presentation
         private void Refresh()
         {
             Ui.SetCaption(_sound,   string.Format(SoundFormat,   FeedbackSettings.SoundOn   ? On : Off));
-            Ui.SetCaption(_haptics, string.Format(HapticsFormat, FeedbackSettings.HapticsOn ? On : Off));
+            Ui.SetCaption(_haptics, OnComputer ? string.Format(ScreenFormat, _fullScreen ? On : Off)
+                                               : string.Format(HapticsFormat, FeedbackSettings.HapticsOn ? On : Off));
+        }
+
+        // The change only takes hold at the end of the frame, so what was asked for is remembered.
+        private void SwitchScreen()
+        {
+            _fullScreen = !_fullScreen;
+            Resolution display = Screen.currentResolution;
+            float share = _fullScreen ? 1f : WindowShare;
+            Screen.SetResolution(Mathf.RoundToInt(display.width * share), Mathf.RoundToInt(display.height * share),
+                                 _fullScreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
         }
 
         private void OnBack()

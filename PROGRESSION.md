@@ -481,7 +481,7 @@ When new places are built, their enemies and feats join the list. The number sta
 | | Question it answers | Comes from | Lasts for |
 | --- | --- | --- | --- |
 | Element | What were you given? | The awakening | The character |
-| Path | What have you chosen? | First victories and feats, nine at most | The character (question 1) |
+| Path | What have you chosen? | First victories and feats, nine at most | The character, for good |
 | Level | How far into this run are you? | Every stage of the run | The run |
 | Form, and its ultimate | What did your behaviour make of you? | The hidden traits, at a shrine | The run |
 
@@ -732,17 +732,16 @@ Blade are the ones people will talk about, but they need two more blocks, oath a
 
 ---
 
-## 8. Questions for the owner
+## 8. Decided by the owner, 2026-12-25
 
-1. **Does the path belong to the character or to the run?** *Recommended: to the character, for good.* Forms already change
-   with each run, and a choice that is undone by the next run is not a choice. Against it: only a new character sees other
-   doors, and in one element that one meets about two thirds of the same doors again.
-2. **May a door take a move away for good?** Four skills do: One Breath (no drawing), Never Step Again, Hollow (no guard),
-   The Great Nothing (no great cast). A fifth, Nobody Dies at Flood, changes when anything can die. *Recommended: yes*, at most
-   one such door in three, only from the seventh choice on, and always with "for good" on it. They are the doors people will remember, and the ones that
-   can be regretted most.
-3. **Are first times the only thing that opens a door?** Then the ninth door asks for four real feats, and some players will
-   never see it. *Recommended: yes.* The alternative is to give the last doors for finished runs, which is repetition.
+1. **The path belongs to the character, for good.** Forms still change with each run. A new character walks another path; in
+   the same element it meets about two thirds of the same doors again.
+2. **A door may take a move away for good:** at most one such door in three, only from the seventh choice on, and always with
+   "for good" on it. These are One Breath (no drawing), Never Step Again, Hollow (no guard) and The Great Nothing (no great
+   cast). Nobody Dies at Flood, which changes when anything can die, is marked in the same way.
+3. **Only first victories and proven feats open a door,** never repetition. Some players will not reach the ninth.
+
+The first six Fire skills are built after the owner has judged the Fire duel.
 
 ---
 

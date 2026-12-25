@@ -94,11 +94,11 @@ almost nothing. Timings and energy values are the ones in `COMBAT_MODEL.md` and 
 - **Dodge:** any dodge is safe during its first 0.2 s. A dodge away from the strike's side is
   safe for the whole 0.4 s. An overhead strike is avoided by either side during the
   invincibility window only.
-- **Block:** 60% damage reduction (more against projectiles). A block raised within 0.2 s before
+- **Block:** 70% damage reduction (more against projectiles). A block raised within 0.2 s before
   impact is a perfect block: no damage, enemy stunned 1.5 s.
 - **Parry:** a slash *toward* the incoming strike (swipe left against a strike from the left,
   right against one from the right, up against an overhead) in the last 0.3 s before impact
-  turns the strike aside: no damage, the enemy is stunned 1.5 s and takes a counter hit. A parry
+  turns the strike aside: no damage, the enemy is stunned 2 s and takes a light counter hit. A parry
   that is early, late or in the wrong direction is just a slash at a guarding enemy, and the
   strike lands in full.
 - **Unblockable strikes** (the Emberlord's Meteor Plunge) cannot be blocked or parried; dodge

@@ -49,9 +49,9 @@ never misread.
 | Answer | Rule | Result |
 | --- | --- | --- |
 | Dodge | Safe for its first 0.2 s (Air 0.25 s). A dodge away from the strike's side is safe for the whole 0.4 s. An overhead strike is only avoided inside the first window. Ready again 0.6 s after it ends | No damage |
-| Block | Held when the strike lands | 60% less damage (Earth 70%, projectiles 80%) |
+| Block | Held when the strike lands | 70% less damage (Earth and projectiles 80%) |
 | Perfect block | Block raised no more than 0.2 s before impact | No damage; enemy stunned 1.5 s |
-| Parry | A slash toward the strike (left against left, right against right, up against overhead) no more than 0.3 s before impact | No damage; enemy stunned 1.5 s and takes a counter hit |
+| Parry | A slash toward the strike (left against left, right against right, up against overhead) no more than 0.3 s before impact | No damage; enemy stunned 2 s and takes a light counter hit |
 | Nothing, or a mistimed answer | | Full damage; a charge is interrupted; the current pattern is lost |
 
 Unblockable strikes cannot be blocked or parried, and never deliver the killing blow: they
@@ -70,7 +70,8 @@ An enemy is **open** while stunned, staggered, or recovering after its chain.
 | --- | --- |
 | The player took no clean hit during it | 1.4 s |
 | The player took a clean hit | 0.4 s |
-| Stunned (parry, perfect block, some spells) | 1.5 s |
+| Stunned (perfect block, some spells) | 1.5 s |
+| Stunned by a parry | 2 s |
 | Staggered (heavy attack) | 0.8 s |
 
 | Attack | Damage | Recovery | Energy | Notes |
@@ -78,7 +79,7 @@ An enemy is **open** while stunned, staggered, or recovering after its chain.
 | Jab | 0.55 × slash | 0.20 s | +5 | |
 | Slash | 1.0 × slash | 0.30 s | +8 | Direction matters for patterns and parries |
 | Heavy | 2.3 × slash | 0.60 s | +15 | 0.5 s charge; breaks a guard and staggers; cannot block or parry while charging, and a dodge drops the charge |
-| Counter hit (from a parry) | 2.3 × slash | none | +25 | Automatic |
+| Counter hit (from a parry) | 0.2 × slash | none | +25 | Automatic. Small on purpose: a parry is paid in opening time, so it is worth nothing to a player who does not attack |
 
 Into a **guarding** enemy, a jab or slash is deflected: 10% damage, no energy, 0.45 s recovery.
 After a stagger the enemy cannot be staggered again for 2.5 s, and a heavy into its guard in
@@ -154,7 +155,7 @@ Level resets with the run.
 Growth is deliberately small. Level opens options; it does not win fights (GDD, "Skill > Level").
 
 A **build** is level + element + form. Element gives its passive: Fire, jabs and slashes deal
-10% more and clean hits taken hurt 10% more; Water, 10 energy per dodge; Earth, blocks stop 70%;
+10% more and clean hits taken hurt 10% more; Water, 10 energy per dodge; Earth, blocks stop 80%;
 Air, the dodge's first window lasts 0.25 s. A form changes the matchup (section 7) and unlocks
 the ultimate; what else it adds in combat is open question 2.
 
@@ -251,7 +252,7 @@ plays like its rating:
 
 | Creature | Level | Health | Damage | Tempo | Character |
 | --- | --- | --- | --- | --- | --- |
-| Ash Wolf | 1 (pack at the Ember Fields: 4) | 1.0 | 1.0 | 1.0 | The baseline; single lunges |
+| Ash Wolf | 1, in packs too | 1.0 | 1.0 | 1.0 | The baseline; single lunges |
 | Flame Sprite | 2 | 1.0 | 1.5 | 1.2 | Quick, throws volleys of projectiles |
 | Ember Stag | 3 | 1.0 | 0.6 | 0.85 | Slow, single charges |
 | Inferno Wisp | 4 | 0.8 | 0.8 | 1.25 | Fast spiralling bursts; night only |
@@ -275,10 +276,10 @@ at full health, unevolved, against one Ash Wolf.
 | Rating | Target win rate | Measured win rate | Target health lost in a win | Measured health lost |
 | --- | --- | --- | --- | --- |
 | 2 | 98% or more | 100% | under 15% | 9% |
-| 4 | 90% or more | 97% to 99% | 20% to 40% | 21% to 23% |
-| 7 | 50% to 65% | 59% to 64% | | |
-| 8 | 30% to 45% | 37% to 38% | | |
-| 10 | under 10% | 6% to 9% | | |
+| 4 | 90% or more | 98% to 99% | 20% to 40% | 21% to 23% |
+| 7 | 50% to 65% | 61% to 64% | | |
+| 8 | 30% to 45% | 35% to 39% | | |
+| 10 | under 10% | 5% to 9% | | |
 
 A range is the spread across the four elements. No single input may be enough on its own; at
 rating 4:
@@ -288,6 +289,22 @@ rating 4:
 | Tapping only | 0% |
 | Heavy attacks only | 4% |
 | Blocking and casting only | 0% |
+| Parrying only | 1% (47% for a player who misses only one in ten, after three minutes on average) |
+
+`tools/offline-sim.sh forms` plays whole runs in twelve styles per element. A style that dies 41
+times in one fight gives up. Measured with 60 runs per cell; "before" is the rules with a 2.3 ×
+slash counter hit, 60% blocks and the Ember Fields pack at level 4.
+
+| Style, at 20% missed reactions | Deaths a run, before | now | Runs given up, before | now |
+| --- | --- | --- | --- | --- |
+| Reckless (breaks guards, blocks half the time): Fire | 46 | 8 | 100% | 0% |
+| the same: Earth, Air | 32, 43 | 1, 4 | 57%, 98% | 0% |
+| Blocks and takes every pack: Fire, Air | 22, 20 | 7, 6 | 0% | 0% |
+| Blocks, casts nothing: Air | 23 | 9 | 37% | 3% |
+
+Every other style gives up in no run. At 35% missed the last row still gives up at the Emberlord in
+42% of runs (85% before): such a player is mostly Galeform, whose block is the weaker one, against
+a boss that form is weak to.
 
 The simulated player reacts on the exact frame, so people will land below these numbers. If the
 numbers in the rating table do not produce the targets, the table changes, not the targets.
@@ -324,7 +341,7 @@ so Water Jet's short one is safe to cast at any time.
 | Form | Element, family | Passive | Changed spell | Better at, worse at | Built from |
 | --- | --- | --- | --- | --- | --- |
 | Inferno | Fire, Force | Every slash after the second in one opening deals 30% more. | **Fire Surge** no longer stops a wind-up; it burns for 3.5 × slash instead of 2.5. | Relentless pressure: punishes long openings against slow enemies; worse at breaking a chain under pressure. | A damage factor in the slash rule, counted from the opening's sequence (`DuelEnemy.Sequence`, already kept for patterns). Fire Surge: `Damage` 3.5, no `Interrupt`. |
-| Phoenix Flame | Fire, Endurance | Below a quarter of maximum health, each attack that lands in an opening heals 3% of maximum health (6% for a heavy or a counter hit). | **Kindle** costs 10 energy and 15% of maximum health instead of 30 energy (it never takes you below 1), and empowers four slashes instead of three. | Fighting on at low health instead of turtling; above a quarter health, no better. | `Heal` (at once) on `PlayerJabHit`, `PlayerSlashHit`, `PlayerHeavyHit` and `CounterHit` while health is under `SacrificeHpThreshold` (0.25). Kindle: `Empower` 0.5 × 4, `HealthCost` 0.15. |
+| Phoenix Flame | Fire, Endurance | Below a quarter of maximum health, each attack that lands in an opening heals 3% of maximum health (6% for a heavy). | **Kindle** costs 10 energy and 15% of maximum health instead of 30 energy (it never takes you below 1), and empowers four slashes instead of three. | Fighting on at low health instead of turtling; above a quarter health, no better. | `Heal` (at once) on `PlayerJabHit`, `PlayerSlashHit`, `PlayerHeavyHit` and `CounterHit` while health is under `SacrificeHpThreshold` (0.25). Kindle: `Empower` 0.5 × 4, `HealthCost` 0.15. |
 | Plasma | Fire, Insight | Each Rend, Cleave or Feint gives 10 energy when it fires. | **Backdraft** splits: it throws back the next two strikes for 1.4 × slash each instead of one for 2.3. | Trying sequences and casting often; plain slashing gains nothing. | 10 energy on `PatternTriggered` (not Read). Backdraft: `Reflect` 1.4, 2 hits. |
 | Abyssal Current | Water, Insight | While you have not struck the enemy's guard since its last opening, its wind-ups take 15% longer; one deflected attack ends this until the next opening. | **Undertow** holds the enemy for 2 s instead of 1.2 s. | Waiting for openings against quick enemies; nothing for a player who probes the guard. | A second `Slow` factor (0.15) on the front enemy, kept while no `AttackDeflected` has fired since the last `OpeningStarted`; it multiplies with Water Jet's. Undertow: `Stun` 2.0. |
 | Tidal Wrath | Water, Force | Slashes deal more the fuller the energy bar: up to 25% more at a full bar, nothing at an empty one. | **Water Jet** crashes instead of slowing: 1.5 × slash and the enemy is knocked open for 0.6 s. | Weapon play from a saved bar; every spell cast costs damage until the bar refills. | A damage factor from `Energy` in the slash rule. Water Jet: `Damage` 1.5, `Stun` 0.6, no `Slow`. |
@@ -332,8 +349,8 @@ so Water Jet's short one is safe to cast at any time.
 | Bedrock | Earth, Endurance | Blocking a strike makes the enemy's next opening last 15% longer; a dodge gives no energy. | **Stoneskin** holds for three hits instead of two; it costs 50 instead of 40. | Holding ground with the guard against armoured enemies; dodging builds nothing. | `ExtendOpening` 0.15 on `StrikeBlocked` or `StrikePerfectBlocked`, keeping the larger of it and Faultline's; dodge energy 0. Stoneskin: `Shield` 0.7, 3 hits. |
 | Verdant Growth | Earth, Wandering | Every strike answered without losing health (a dodge, a perfect block or a parry) restores 1% of maximum health. | **Faultline** puts down roots: the next opening lasts 50% longer and the enemy's wind-ups take 30% longer for 5 s; it costs 60 instead of 50. | Long exchanges with many strikes, such as volleys; no gain in damage, and little against a brute's single charges. | `Heal` 0.01 (at once) on `StrikeDodged`, `StrikePerfectBlocked` and `StrikeParried`. Faultline: `ExtendOpening` 0.5, `Slow` 0.3 for 5 s. |
 | Seismic | Earth, Force | A heavy that breaks the guard leaves an aftershock: the next slash that lands deals double. | **Stone Slam** stuns for 1 s instead of 1.5 s, and the next slash that lands deals double. | Breaking guards, then cutting; nothing for heavy attacks alone. | `Empower` 1.0, 1 hit, on `EnemyStaggered`. Stone Slam: `Stun` 1.0, `Damage` 1.5, `Empower` 1.0, 1 hit. |
-| Galeform | Air, Wandering | Dodges come back twice as fast (0.3 s instead of 0.6 s), but blocks stop only 40% instead of 60% (projectiles still 80%). | **Wind Dash** lets strikes pass through for 1 s instead of 0.5 s, and hits for 1 × slash instead of 1.5. | Fast chains and volleys; blocking is weaker. | `DodgeCooldownSeconds` 0.3 and block reduction 0.4 for this form. Wind Dash: `Evade` 1.0, `Damage` 1.0. |
-| Tempest | Air, Force | A parry's counter hit lands 30% harder, but the dodge loses Air's longer safe window (0.2 s, as for other elements). | **Tailwind** also empowers the next two slashes by 50%; it costs 40 instead of 30. | Meeting strikes head-on; dodging is less forgiving. | Counter hit 3.0 × slash instead of 2.3 for this form; `DodgeInvincibilitySeconds` instead of Air's. Tailwind: `Haste` 0.4 for 5 s, `Empower` 0.5, 2 hits. |
+| Galeform | Air, Wandering | Dodges come back twice as fast (0.3 s instead of 0.6 s), but blocks stop only 60% instead of 70% (projectiles still 80%). | **Wind Dash** lets strikes pass through for 1 s instead of 0.5 s, and hits for 1 × slash instead of 1.5. | Fast chains and volleys; blocking is weaker. | `DodgeCooldownSeconds` 0.3 and block reduction 0.6 for this form. Wind Dash: `Evade` 1.0, `Damage` 1.0. |
+| Tempest | Air, Force | A parry holds the enemy open 30% longer (2.6 s instead of 2 s), but the dodge loses Air's longer safe window (0.2 s, as for other elements). | **Tailwind** also empowers the next two slashes by 50%; it costs 40 instead of 30. | Meeting strikes head-on; dodging is less forgiving. | Parry stun 2.6 s instead of 2 s for this form; `DodgeInvincibilitySeconds` instead of Air's. Tailwind: `Haste` 0.4 for 5 s, `Empower` 0.5, 2 hits. |
 | Whisper | Air, Insight | Until an enemy lands a clean hit on you, your slashes deal 20% more; the first clean hit ends this for the rest of the fight. | **Stillness** lingers: the enemy's wind-ups also take 30% longer for 4 s. | Flawless, patient play; nothing once hit. | A damage factor in the slash rule while no `StrikeHitPlayer` has fired this fight. Stillness: `Interrupt` (boss too), `Slow` 0.3 for 4 s. |
 
 Every passive asks for a correct read first: a long opening, a timed answer, a pattern or a guard
@@ -347,29 +364,38 @@ cell, so a difference of 2 points is noise.
 
 | Check | Limit | Measured |
 | --- | --- | --- |
-| The reference bot gains from evolving, rating 7 | at most 5 points | −7 to +3 |
-| A bot that fights the form's way gains, rating 7 | at most 15 points | −5 to +14 |
+| The reference bot gains from evolving, rating 7 | at most 5 points | −8 to +3 |
+| A bot that fights the form's way gains, rating 7 | at most 15 points | −5 to +10 |
 | Tapping, heavies, blocking and casting, perfect blocks or dodges only, rating 4, 3 minutes | wins at most 5% | 0% to 3%, every form |
-| Parries only: gain from evolving, rating 7 | at most 15 points | 0 to +8; Tempest +16 |
+| Parries only, rating 4, fought to the end | wins at most 10% | 2%; Phoenix Flame 5%, Verdant Growth 9% |
+| Parries only: gain from evolving, rating 7 | at most 15 points | 0; no form wins any |
 | The form's own bot against the reference bot with that form | no worse | holds; Phoenix Flame only level |
-| Playing against the form (Galeform blocking, Tempest or Bedrock dodging) | no gain | −7 to 0 |
+| Playing against the form (Galeform blocking, Tempest or Bedrock dodging) | no gain | −9 to 0 |
 | Phoenix Flame, health per fight at rating 7 | Kindle costs more than the passive heals | up to 11% paid, 5% healed |
 
-Three draft numbers broke a check and were lowered:
+Numbers that broke a check or stopped a style of play, and were changed:
 
 | Number | Draft | Now | Why |
 | --- | --- | --- | --- |
 | Mirror Surface, strike thrown back by a perfect block | 0.8 × slash | 0.25 | Perfect blocks alone won 76% at rating 4; 0.3 still won 6% |
 | Bedrock, opening after a block | +30% | +15% | With Stoneskin, blocking gained 25 points at rating 7 |
-| Tempest, counter hit | 3.45 × slash | 3.0 | Parries alone gained 24 points at rating 7 |
+| Counter hit, everyone | 2.3 × slash | 0.2 | Parries alone won 98% at rating 4; 0.3 still won 4% to 6%, and 20% as Phoenix Flame or Verdant Growth |
+| Opening after a parry | 1.5 s | 2 s | Pays for the counter hit: a parrying player who also slashes wins as often as before |
+| Tempest | counter hit 3.45 × slash | parry stun 2.6 s | The counter hit no longer carries the reward |
+| Phoenix Flame, heal from a counter hit | 6% | 3%, as a slash | At 6% a player who only parries could heal through the misses |
+| Block | 60%, Earth 70% | 70%, Earth 80% | Fire and Air players who mainly block died about 20 times a run |
+| Galeform, block | 40% | 60% | Blocking as Galeform could not get past the Emberlord |
+| Ember Fields pack | level 4 | level 1 | Three wolves stopped the reckless style in most runs |
 
 Known limits:
 
-- **Parries alone win 98% at rating 4 for everyone, unevolved included**, because the counter hit
-  (2.3 × slash) does the work. No form number can change that; it is a question about section 4.
+- Tempest's longer parry stun saves health at rating 4 but wins no more fights at rating 7, where
+  the bot needs three openings with it or without it.
+- Kindle as Phoenix Flame costs 15% of maximum health. The bots cast it only with health to spare; a
+  blocking one that casts it whenever it can gives up at the Ember Fields pack in every run.
 - The bots react on the exact frame, so longer wind-ups (Abyssal Current, Faultline, Stillness) are
   worth nothing to them. People should gain more than the table shows.
-- Galeform measures 3 to 7 points below unevolved. A bot whose dodge is still cooling down raises
+- Galeform measures 4 to 8 points below unevolved. A bot whose dodge is still cooling down raises
   its guard at the last moment and gets a perfect block, which pays better than the extra dodge.
 
 ---

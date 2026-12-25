@@ -35,6 +35,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
   `0.3.0`: a run in progress from an older save is dropped
 - Dodging and the attack mix are judged once per won fight, path choices feed the traits, and
   the twelve form thresholds are re-sized from simulated runs
+- Balance: a parry pays with a longer opening (2 s) and not with its counter hit, which is now
+  0.2 × slash; blocks stop 70% (Earth 80%, Galeform 60%); the Ember Fields pack fights at level 1
 - Evolution candidates are returned best fit first
 - The single elemental ability is replaced by spells, and the counter by a directional parry.
   `COMBAT_SYSTEM.md` is superseded for duel rules

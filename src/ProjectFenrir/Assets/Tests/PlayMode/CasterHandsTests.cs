@@ -142,7 +142,8 @@ namespace Fenrir.Tests.PlayMode
         }
 
         private const int   FilmWidth = 1280, FilmHeight = 800, HitStopFrames = 2;
-        private const int   TapFrames = 8, SweepFrames = 10, PourFrames = 66, DrawFrames = 126, FarFrames = 22, StringFrames = 18;      // from the call until it lands; between two in a string
+        private const int   TapFrames = 8, SweepFrames = 10, PourFrames = 96, DrawFrames = 126, FarFrames = 22, StringFrames = 18;      // from the call until it lands; between two in a string
+        private const int   SwingFrames = 36, GuardMeets = 48, GuardFrames = 78, ReachFrames = 2, ParryStops = 4, GuardStops = 3;   // from the start of the enemy's blow to its contact; when a guard is hit and lowered; of the stops
         private const int   Before = 6, NearShown = 42, FarShown = 60, StringShown = 72, HoldShown = 24;
         private const int   Settles = 150, LeadsFor = 78, AfterStraight = 40;
         private const float HitStopPace = 0.05f, FarAway = 2.2f;
@@ -175,6 +176,12 @@ namespace Fenrir.Tests.PlayMode
             yield return new Blows("hold_pour_right", Hand.Right, 's', false, false);
             yield return new Blows("hold_pour_left", Hand.Left, 's', false, false);
             yield return new Blows("hold_draw", Hand.Right, 'e', false, false);
+            yield return new Blows("hold_guard_left_leads", Hand.Both, 'g', false, false);
+            yield return new Blows("hold_guard_right_leads", Hand.Both, 'g', false, true);
+            // Against a sword that is really swung, by the hands the fight gives them to.
+            yield return new Blows("parry_swing_left", Hand.Left, '1', false, false);
+            yield return new Blows("parry_swing_right", Hand.Right, '2', false, false);
+            yield return new Blows("parry_swing_overhead", Hand.Both, '3', false, false);
             yield return new Blows("parry_left_by_left", Hand.Left, 'L', false, false);
             yield return new Blows("parry_right_by_left", Hand.Left, 'R', false, false);
             yield return new Blows("parry_left_by_right", Hand.Right, 'L', false, false);
@@ -183,10 +190,20 @@ namespace Fenrir.Tests.PlayMode
         }
 
         private static bool Sweeps(char what) => what == 'w' || what == 'h' || what == 'u' || what == 'd';
+        private static bool Swung(char what) => what >= '1' && what <= '3';
+        private static Blow BlowIn(in Blows blow) => blow.What == '1' ? Blow.Left : blow.What == '2' ? Blow.Right : blow.What == '3' ? Blow.Overhead : blow.Leads ? Blow.Right : Blow.Left;
+        private static int  Shown(in Blows blow) => blow.What switch
+        {
+            's' => PourFrames + HoldShown,
+            'e' => DrawFrames + HoldShown,
+            'g' => GuardFrames + HoldShown,
+            _   => Swung(blow.What) ? SwingFrames + NearShown : Strings(blow.What) ? StringShown : blow.Far ? FarShown : NearShown,
+        };
         private static bool Strings(char what) => what == 'c' || what == 'x';
 
         // t a tap, p the palm that follows a straight, w h u d a sweep outwards, inwards, up and down, c a jab and
-        // then a straight, x a straight and then the same hand outwards, s pouring, e drawing, L R O B a parry.
+        // then a straight, x a straight and then the same hand outwards, s pouring, e drawing, g the guard, L R O B a parry,
+        // 1 2 3 a parry of a blow the enemy really strikes.
         private void Do(in Blows blow, int frame, Vector3 target, float flight)
         {
             bool right = blow.Hand == Hand.Right;
@@ -199,6 +216,26 @@ namespace Fenrir.Tests.PlayMode
             if (blow.What == 'e')
             {
                 if (frame >= 0 && frame <= DrawFrames) _hands.Channel(frame < DrawFrames, frame / 30 * 0.25f);
+                return;
+            }
+            if (blow.What == 'g')
+            {
+                if (frame == 0) _hands.Ward(Hand.Both, true);
+                if (frame == GuardMeets - SwingFrames) _view.Duel.BlowStarted(BlowIn(blow), SwingFrames * Frame, true);
+                if (frame == GuardFrames) _hands.Ward(Hand.Both, false);
+                if (frame != GuardMeets) return;
+                float side = BlowIn(blow) == Blow.Left ? 1f : -1f;
+                _hands.WardStruck(1f, false);
+                _view.Eyes.Knock(new Vector3(1f, side * 2.6f, -side * 2f), new Vector3(side * 0.03f, 0f, -0.10f));     // as the fight does it
+                _view.Eyes.Shake(0.45f);
+                return;
+            }
+            if (Swung(blow.What))
+            {
+                if (frame == 0) _view.Duel.BlowStarted(BlowIn(blow), SwingFrames * Frame, true);
+                if (frame != SwingFrames) return;
+                _view.Duel.KnockedAside(BlowIn(blow));
+                _hands.Deflect(blow.Hand, BlowIn(blow));
                 return;
             }
             if (frame == StringFrames && blow.What == 'c') _hands.Bolt(right ? Hand.Left : Hand.Right, target, flight);
@@ -252,11 +289,11 @@ namespace Fenrir.Tests.PlayMode
                     if (blow.Far) enemy.position = stands + Vector3.ProjectOnPlane(stands - head.position, Vector3.up).normalized * FarAway;
                     else enemy.position = stands;
                 }
-                void Go(float pace)
+                void Go(float pace, float hands = -1f)
                 {
                     _view.Advance(Frame * pace);
                     Put();
-                    _hands.Advance(Frame * pace);
+                    _hands.Advance(Frame * (hands < 0f ? pace : hands));
                 }
                 for (int i = 0; i < Settles; i++) Go(1f);
                 if (blow.Leads)
@@ -272,14 +309,18 @@ namespace Fenrir.Tests.PlayMode
                 string frames = Path.Combine(root, blow.Name);
                 Directory.CreateDirectory(frames);
                 Quaternion looked = head.localRotation;
-                int landed = _hands.Landed, loosed = _hands.Loosed, stopped = 0, still = -1, stood = 0, shown = blow.What == 's' ? PourFrames + HoldShown : blow.What == 'e' ? DrawFrames + HoldShown : Strings(blow.What) ? StringShown : blow.Far ? FarShown : NearShown;
+                int landed = _hands.Landed, loosed = _hands.Loosed, stopped = 0, still = -1, stood = 0, shown = Shown(blow);
                 float flight = (blow.Far ? FarFrames : Sweeps(blow.What) ? SweepFrames : TapFrames) * Frame;
                 Hand striking = blow.Hand;
                 for (int i = -Before; i < shown; i++)
                 {
                     Do(blow, i, Target(), flight);
                     if (i == StringFrames && blow.What == 'c') striking = blow.Hand == Hand.Left ? Hand.Right : Hand.Left;
-                    Go(stopped-- > 0 ? HitStopPace : 1f);
+                    // The scene stops itself in a parry; the hand still closes on the blade, then stands in the same stop.
+                    int met = i - SwingFrames;
+                    if (Swung(blow.What) && met >= 0) Go(1f, met >= ReachFrames && met < ParryStops ? HitStopPace : 1f);
+                    else if (blow.What == 'g' && i > GuardMeets && i <= GuardMeets + GuardStops) Go(HitStopPace);
+                    else Go(stopped-- > 0 ? HitStopPace : 1f);
                     bool lands = _hands.Landed != landed, leaves = _hands.Loosed != loosed;
                     if (lands)
                     {

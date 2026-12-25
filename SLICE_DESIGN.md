@@ -111,9 +111,15 @@ data; its temper, heat, is in the rules. The other three are a draft.
 
 The character grows along a path. After each choice the player sees the next three and nothing
 beyond them. The choice is final: the two not taken are gone, with no redo and no reset. The
-skills are strange and particular to this game, not percentages. The design is in
-`PROGRESSION.md`; nothing of it is built. Levels and XP last for one run, and forms come from the
-hidden traits.
+skills are strange and particular to this game, not percentages.
+
+- The path belongs to the character and stays across runs.
+- From the seventh choice on, at most one door in three may take a move away for good, clearly
+  marked.
+- Only first victories and proven feats open a door, never repetition.
+
+The design is `PROGRESSION.md`, on `chore/progression` until it is merged; nothing of it is built.
+Levels and XP last for one run, and forms come from the hidden traits.
 
 ### Level and difficulty
 
@@ -152,8 +158,8 @@ window and Burn are not in the slice. The speed bonus shortens only the gaps bet
 A player's first fight teaches by having the player do each thing, one short line at a time. For a
 caster the first fight teaches evading, flicking, pouring and drawing; the weapon, Kindle and the
 great cast wait for the second. Patterns, ratings and traits are never mentioned. The lesson can
-be skipped, and once finished or skipped it never returns. The lesson in the code (`DuelLesson`)
-still teaches the sword controls.
+be skipped, and once finished or skipped it never returns. `DuelLesson` has the caster's four
+steps; no screen starts it that way yet.
 
 ---
 
@@ -233,10 +239,22 @@ of its reactions). *Early* means the Ashwood Shrine answers it.
 
 ## Art direction
 
-Silhouette and glow, in 3D: near-black shapes with rim light, glowing ember cracks, fog, drifting
-sparks, a burning horizon. Dark but readable: the enemy's weapon and the direction of a blow must
-always be clear. The player sees forearms and hands holding the element. Enemies are animated 3D
-models made by scripts in Blender (`tools/art/blender`); the Ash Revenant is the first.
+The duel is meant to look hyperrealistic. What is built is short of that.
+
+- Bare human forearms and hands, lit by the element they hold, entering from the lower corners.
+- The element is a material with weight. A construct forms from the hand, acts and falls apart.
+- Grey daylight or dusk and wet dark rock; orange only where something burns.
+- The body leads: hip, shoulder, fist, and the element a moment later.
+- Blocking raises a shield of the element, shown only while the guard is held. Fire's is a round
+  construct of flame before the forearm, clear enough to read the enemy through.
+- The enemy's weapon and the direction of a blow must always be clear.
+
+Each element has many named moves in four tiers: basics, core, advanced (learned on the path) and
+ultimate (late and rare). The first duel uses only Fire's basics, its pour, its parry and its
+shield. Playable combat and convincing movement come before more moves.
+
+Enemies are animated 3D models made by scripts in Blender (`tools/art/blender`); the Ash Revenant
+is the first.
 
 The 2D run screens use white-on-transparent masks from `Resources/Art`, tinted in code
 (`tools/art/build.py`).

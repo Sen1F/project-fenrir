@@ -1,3 +1,4 @@
+using Fenrir.Config;
 using UnityEngine;
 
 namespace Fenrir.Presentation
@@ -29,11 +30,11 @@ namespace Fenrir.Presentation
             set { _haptics = value; Write(HapticsKey, value); }
         }
 
-        private static bool Read(string key) => PlayerPrefs.GetString(key, On) != Off;
+        private static bool Read(string key) => PlayerPrefs.GetString(DevicePrefs.Key(key), On) != Off;
 
         private static void Write(string key, bool value)
         {
-            PlayerPrefs.SetString(key, value ? On : Off);
+            PlayerPrefs.SetString(DevicePrefs.Key(key), value ? On : Off);
             PlayerPrefs.Save();
         }
     }

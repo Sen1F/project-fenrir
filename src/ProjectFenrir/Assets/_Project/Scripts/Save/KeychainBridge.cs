@@ -61,7 +61,7 @@ namespace Fenrir.Save
 #if UNITY_IOS && !UNITY_EDITOR
             return Keychain_GetSeed(key);
 #else
-            return PlayerPrefs.GetString(key, null);
+            return PlayerPrefs.GetString(Config.DevicePrefs.Key(key), null);
 #endif
         }
 
@@ -71,7 +71,7 @@ namespace Fenrir.Save
 #if UNITY_IOS && !UNITY_EDITOR
             return Keychain_SetSeed(key, value);
 #else
-            PlayerPrefs.SetString(key, value);
+            PlayerPrefs.SetString(Config.DevicePrefs.Key(key), value);
             PlayerPrefs.Save();
             return true;
 #endif

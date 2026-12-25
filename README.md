@@ -182,10 +182,20 @@ Engineering process: [PLAN.md](PLAN.md) is ticket-level source of truth,
 There is nothing to play yet. To check the rules without the Editor, on a Mac with a
 Unity 6 install (6000.4.9f1):
 
-- `tools/offline-compile.sh` compiles all three assemblies.
+- `tools/offline-compile.sh` compiles every assembly, as the Editor and as an iPhone build see them.
 - `tools/offline-test.sh` runs the EditMode tests on stand-ins for UnityEngine and NUnit.
 - `tools/offline-sim.sh` plays whole runs with scripted play styles;
   `tools/offline-sim.sh calibrate` measures each difficulty rating.
+
+With a licensed Editor, `tools/unity-verify.sh` does the rest in batch mode: it imports the
+project, runs the EditMode tests, plays the game from awakening to a second summary through its
+own interface, and builds the Mac app, the Xcode project and the simulator app. Close the project
+in the Editor first.
+
+- Name steps to run only those: `import`, `editmode`, `playthrough`, `macos`, `ios`, `simulator`.
+- `--windowed playthrough` lets you watch the playthrough.
+- Logs, results and screenshots go to `build/verify`, builds to `build`; git ignores both.
+- `FENRIR_APPLE_TEAM_ID` sets the signing team for the Xcode project. It is not stored.
 
 The Unity Test Runner (Window → General → Test Runner → EditMode) is the authoritative
 suite; it needs a licensed Editor. CI runs documentation linting only, because Unity

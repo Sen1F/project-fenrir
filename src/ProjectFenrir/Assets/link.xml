@@ -1,0 +1,7 @@
+<linker>
+  <!-- JsonUtility reads and writes these by reflection, which the IL2CPP stripper cannot see. -->
+  <assembly fullname="Fenrir.Runtime">
+    <type fullname="Fenrir.Save.*" preserve="all"/>
+    <type fullname="Fenrir.Traits.TraitProfile*" preserve="all"/>
+  </assembly>
+</linker>

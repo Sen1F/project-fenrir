@@ -51,6 +51,12 @@ namespace Fenrir.Core
             _owner = true;
         }
 
+        // Lets the app be torn down and started again in one session.
+        private void OnDestroy()
+        {
+            if (_owner) _claimed = false;
+        }
+
         private async void Start()
         {
             if (!_owner) return;

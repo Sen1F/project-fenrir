@@ -26,10 +26,13 @@ namespace Fenrir.Save
         /// <summary>What the last <see cref="LoadAsync"/> came to.</summary>
         public SaveLoadStatus LastLoad { get; private set; } = SaveLoadStatus.NoSave;
 
+        /// <summary>Where the save lives when set; null means the app's own folder. Set by the automated playthrough.</summary>
+        internal static string FolderOverride;
+
         public SaveManager(string overridePath = null)
         {
             _savePath = overridePath
-                ?? Path.Combine(Application.persistentDataPath, Config.GameConfig.SaveFileName);
+                ?? Path.Combine(FolderOverride ?? Application.persistentDataPath, Config.GameConfig.SaveFileName);
         }
 
         /// <summary>

@@ -15,10 +15,13 @@ namespace Fenrir.Presentation
         private const string DeathsKey  = "fenrir_deaths_seen";
         private const string ShrinesKey = "fenrir_shrines_seen";
 
+        /// <summary>Every key used here, for the playthrough to clear its own copies of.</summary>
+        internal static readonly string[] Keys = { LessonKey, SpellsKey, DeathsKey, ShrinesKey };
+
         /// <summary>The lesson from where it was left, or null once it is finished or skipped.</summary>
         public static DuelLesson ResumeLesson()
         {
-            var lesson = new DuelLesson(PlayerPrefs.GetInt(LessonKey, 0));
+            var lesson = new DuelLesson(PlayerPrefs.GetInt(DevicePrefs.Key(LessonKey), 0));
             return lesson.Active ? lesson : null;
         }
 
@@ -27,7 +30,7 @@ namespace Fenrir.Presentation
         /// <summary>The level up to which this run's spells have been announced.</summary>
         public static int SpellsToldLevel
         {
-            get => PlayerPrefs.GetInt(SpellsKey, 0);
+            get => PlayerPrefs.GetInt(DevicePrefs.Key(SpellsKey), 0);
             set => Write(SpellsKey, value);
         }
 
@@ -45,7 +48,7 @@ namespace Fenrir.Presentation
 
         private static bool CountSeen(string key)
         {
-            int seen = PlayerPrefs.GetInt(key, 0);
+            int seen = PlayerPrefs.GetInt(DevicePrefs.Key(key), 0);
             if (seen >= GameConfig.SequencesBeforeSkip) return true;
             Write(key, seen + 1);
             return false;
@@ -53,7 +56,7 @@ namespace Fenrir.Presentation
 
         private static void Write(string key, int value)
         {
-            PlayerPrefs.SetInt(key, value);
+            PlayerPrefs.SetInt(DevicePrefs.Key(key), value);
             PlayerPrefs.Save();
         }
     }

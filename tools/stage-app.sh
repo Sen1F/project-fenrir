@@ -6,12 +6,18 @@
 #
 #   ready_app APP            makes the copy; sets NAME
 #   start_app window|full LOG arg…   starts it; sets PID. A window opens behind whatever is in front.
+#                            Fails when the screen is locked: the app would wait for ever to be shown.
+#   still_playing            for the loop that waits for it: fails once it has ended, and stops it when
+#                            the screen is locked meanwhile, which sets LOCKED
 #   stop_app                 stops the one that was started, and nothing else
 PLAYED_ID=com.fenrir.projectfenrir.stageplayer
 PLAYED="$ROOT/build/stage-app/Fenrir.app"
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 WINDOW=(-screen-fullscreen 0 -screen-width 1280 -screen-height 720)
-PID=""
+LOCK_LOOK_SECONDS=5
+PID=""; LOCKED=""; last_look=0
+
+screen_locked() { ioreg -n Root -d1 -a 2>/dev/null | grep -A1 CGSSessionScreenIsLocked | grep -q '<true/>'; }
 
 ready_app() {
   local plist="$PLAYED/Contents/Info.plist"
@@ -25,6 +31,8 @@ ready_app() {
 
 start_app() {
   local how="$1" log="$2" front=""; shift 2
+  LOCKED=""
+  screen_locked && { LOCKED=1; print -u2 "the screen is locked"; return 1; }
   # Unity remembers the last window; each run begins without one. A covered window must not be put to sleep.
   defaults delete "$PLAYED_ID" >/dev/null 2>&1
   defaults write "$PLAYED_ID" NSAppSleepDisabled -bool YES
@@ -37,6 +45,17 @@ start_app() {
     [[ -n "$PID" ]] && return 0
     sleep 0.1
   done
+  return 1
+}
+
+still_playing() {
+  kill -0 "$PID" 2>/dev/null || return 1
+  (( SECONDS - last_look >= LOCK_LOOK_SECONDS )) || return 0
+  last_look=$SECONDS
+  screen_locked || return 0
+  LOCKED=1
+  print -u2 "the screen is locked"
+  stop_app
   return 1
 }
 

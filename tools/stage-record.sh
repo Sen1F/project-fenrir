@@ -16,7 +16,8 @@
 #
 # While the game runs it holds the lock that Unity runs under too, and waits for it first: see game-lock.sh.
 # It plays the good player with the first seed and the poor one, then further seeds only while moments are
-# missing. Leaves with 0 if everything was found, 1 if something is missing, 2 if it could not record.
+# missing. Leaves with 0 if everything was found, 1 if something is missing, 2 if it could not record,
+# as when the screen is locked.
 setopt no_unset pipe_fail
 SELF="$0"; ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/build/macos/Fenrir.app"; SEEDS=(1 2 3); POOR=1; HANDS=mouse; KEEP=""
@@ -61,10 +62,11 @@ PICTURES="$OUT/.tool/pictures"
 if [[ ! -x "$PICTURES" || "$TOOLS/pictures.swift" -nt "$PICTURES" ]]; then
   xcrun swiftc -O -suppress-warnings -o "$PICTURES" "$TOOLS/pictures.swift" || sorry "The picture tool could not be compiled. It needs Xcode's command line tools."
 fi
+source "$ROOT/tools/game-lock.sh"; source "$ROOT/tools/stage-app.sh"
+! screen_locked || sorry "the screen is locked"
 # Only what this script makes.
 rm -rf "$OUT"/{raw,moments,blind,play} "$OUT"/{index.txt,blind-key.csv,jobs.json} "$OUT"/film-made-from-fixed-steps-*(N)
 
-source "$ROOT/tools/game-lock.sh"; source "$ROOT/tools/stage-app.sh"
 trap 'exit 130' INT TERM HUP
 trap "stop_app; forget_app; end_turn" EXIT
 owners() { stat -f '%m %z' "$OWNER_SAVE" 2>/dev/null || print none; }
@@ -78,11 +80,13 @@ record() {      # style seed
   mkdir -p "$raw" "$play"
   print -r -- "== recording the $1 player, seed $2"
   start_app window "$play/player.log" -stageRecord "$raw" -stageRecordMost "$room" -stagePlayer "$play" -stagePlayerStyle "$1" \
-    -stagePlayerHands "$HANDS" -stagePlayerSeed "$2" -stagePlayerSeconds "$FIGHT_SECONDS" -stagePlayerPower "fixed steps"
-  while kill -0 "$PID" 2>/dev/null; do
+    -stagePlayerHands "$HANDS" -stagePlayerSeed "$2" -stagePlayerSeconds "$FIGHT_SECONDS" -stagePlayerPower "fixed steps" \
+    || { [[ -n "$LOCKED" ]] || print -u2 "The app did not start."; exit 2; }
+  while still_playing; do
     (( SECONDS - began < REAL_SECONDS )) || { stop_app; print "   stopped after $REAL_SECONDS s"; break; }
     sleep 0.5
   done
+  [[ -z "$LOCKED" ]] || exit 2
   PID=""
   end_turn
   [[ "$(owners)" == "$before" ]] || print "   The owner's save changed meanwhile. The app may have been open elsewhere; if not, this is serious."

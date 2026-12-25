@@ -11,7 +11,8 @@
 # --to-the-end plays one fight until somebody falls, however long that takes (ten minutes at most).
 # While the game runs it holds the lock that Unity runs under too, and waits for it first: see game-lock.sh.
 # "all" plays good with the mouse, good with a trackpad, then poor, frantic, idle and edges.
-# Leaves with 0 if every run passed, 1 if one failed, 2 if the app could not be played at all.
+# Leaves with 0 if every run passed, 1 if one failed, 2 if the app could not be played at all, as when
+# the screen is locked: nothing is shown then, and the app stands still.
 setopt no_unset pipe_fail
 SELF="$0"; ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/build/macos/Fenrir.app"; STYLE=good; HANDS=mouse; SEED=1; SECONDS_MOST=260; OUT=""; ENDLESS=(); HOW=window
@@ -65,13 +66,15 @@ play() {
   print -r -- "== $style, $hands, seed $SEED"
   [[ "$HOW" == full ]] && how="$power" || how="$power, in a window"
   start_app $HOW "$dir/player.log" -stagePlayer "$dir" -stagePlayerStyle "$style" \
-    -stagePlayerHands "$hands" -stagePlayerSeed "$SEED" -stagePlayerSeconds "$SECONDS_MOST" -stagePlayerPower "$how" $ENDLESS
+    -stagePlayerHands "$hands" -stagePlayerSeed "$SEED" -stagePlayerSeconds "$SECONDS_MOST" -stagePlayerPower "$how" $ENDLESS \
+    || { [[ -n "$LOCKED" ]] || print -u2 "The app did not start."; exit 2; }
   # The app has its own limits; this one is for when they do not work either.
   local most=$(( SECONDS + SECONDS_MOST + 45 )) late=""
-  while kill -0 "$PID" 2>/dev/null; do
+  while still_playing; do
     (( SECONDS < most )) || { late=1; stop_app; break; }
     sleep 0.5
   done
+  [[ -z "$LOCKED" ]] || exit 2
   code="$(sed -nE 's/.*"leftWith": *([0-9]+).*/\1/p' "$dir/report.json" 2>/dev/null | head -1)"
   : ${code:=1}
   PID=""

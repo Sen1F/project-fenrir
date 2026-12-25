@@ -327,7 +327,7 @@ namespace Fenrir.Duel
 
         /// <summary>
         /// A caster's healing gives back only what the exchange under way and the one before it
-        /// took, and each point of that only once. Returns how much of a heal may happen.
+        /// took, blows and health paid for a spell alike, and each point of that only once. Returns how much of a heal may happen.
         /// </summary>
         private float Healable(float heal)
         {
@@ -727,7 +727,12 @@ namespace Fenrir.Duel
             else if (Energy <= GameConfig.AbilityLowEnergyFraction * GameConfig.EnergyMax) _emit(new AbilityUsedLowEnergyEvent());
             Energy = Math.Max(0f, Energy - cost);
             if (spell.HealthCost > 0f)
+            {
+                // Health paid counts as taken, so healing may win it back, and never more than was paid.
+                float before = PlayerHp;
                 PlayerHp = Math.Max(Math.Min(PlayerHp, GameConfig.HealthCostSurvivalHp), PlayerHp - spell.HealthCost * PlayerMaxHp);
+                _lostThisExchange += before - PlayerHp;
+            }
             return true;
         }
 

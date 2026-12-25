@@ -620,6 +620,25 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void HealthPaidForASpellCanBeWonBackAndNoMore()
+        {
+            var pact = new SpellDefinition { Id = "pact", Name = "Pact", Element = Element.Fire, Cost = 0f, HealthCost = 0.05f };
+            DuelEngine engine = Healer(Swordsman(speed: 0.001f), pact, health: 20f, form: "phoenix_flame", guard: 0.01f);
+            CastHeld(engine);
+            float paid = 20f - engine.PlayerHp;
+            float hitHeal = GameConfig.PhoenixHitHeal * engine.PlayerMaxHp;
+            Assert.AreEqual(0.05f * engine.PlayerMaxHp, paid, 0.001f);
+            Assert.Greater(paid, hitHeal);
+            Assert.Less(paid, 2f * hitHeal);
+            BreakGuard(engine);
+            engine.Bolt();
+            Advance(engine, 0.5f);
+            Assert.AreEqual(20f - paid + hitHeal, engine.PlayerHp, 0.001f, "a hit heals some of what was paid");
+            for (int i = 0; i < 3; i++) { engine.Bolt(); Advance(engine, 0.5f); }
+            Assert.AreEqual(20f, engine.PlayerHp, 0.001f, "and no more than was paid comes back");
+        }
+
+        [Test]
         public void TheSwordFightsHealingIsNotLimited()
         {
             DuelEngine engine = Healer(Swordsman(speed: 0.001f), Balm(), health: 50f, caster: false);

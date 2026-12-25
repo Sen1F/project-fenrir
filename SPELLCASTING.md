@@ -98,6 +98,7 @@ kills, `EnemyDied`, `KillingBlow` and the won outcome are raised from inside the
   and the answer comes a quarter of a second after the expected punish begins. At half health it changes once: two more strings and less stalking. From a
   distance it sometimes throws one blow instead of closing in.
 - Healing gives back only what the exchange under way and the one before it took, each point once.
+  Health paid for a spell counts as taken.
 - `CastSpell(slot)` and `CastUltimate()` are closed in a caster's fight: spells leave the hands.
   Ultimates wait.
 - The enemy stalks for three seconds at most, closes in with its string and draws off after it.

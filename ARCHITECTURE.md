@@ -3,6 +3,11 @@
 > **Status:** Draft  
 > **Last Updated:** 2026-06-01  
 > **Phase:** 1 — Foundation
+>
+> **Partly superseded in the slice.** Module contracts (service locator, event bus, trait accumulator,
+> save manager, seed service) still apply. The 3D-specific parts do not: "Unity Project Structure",
+> "Component-Based Entities", the exploration game state, "DayNightCycle" and "Phase 1 Deliverables".
+> The current layout is in `CLAUDE.md` and `SLICE_DESIGN.md`, "Code layout".
 
 ---
 
@@ -25,6 +30,8 @@
 ---
 
 ## Unity Project Structure
+
+> **Superseded in the slice:** see `CLAUDE.md`, "Project structure".
 
 ```text
 Assets/
@@ -106,6 +113,8 @@ The event bus is the spine of the trait system. Every behavioral signal passes t
 
 ### Component-Based Entities
 
+> **Superseded in the slice:** the slice has no free-moving entities; the rules code is `Fenrir.Duel` and `Fenrir.Run`.
+
 No inheritance chains deeper than one level from a base class.
 
 ```text
@@ -151,6 +160,9 @@ Three levels:
 | GameState | Exploration / Combat / Awakening / Evolution / Cutscene |
 | PlayerState | Idle / Moving / Attacking / Dodging / Blocking / Stunned |
 
+> **Superseded in the slice:** the Exploration state; the slice flow is run nodes, duels, shrines and the
+> summary (`SLICE_DESIGN.md`).
+
 Enum-driven, no third-party FSM library for MVP. Transitions emit events that other systems listen to.
 
 ### TraitAccumulator
@@ -191,6 +203,8 @@ public class ElementSeedService
 }
 ```text
 ### DayNightCycle
+
+> **Superseded in the slice:** there is no clock; night is a fork choice on the run path.
 
 ```csharp
 public class DayNightCycle : MonoBehaviour
@@ -293,6 +307,8 @@ Tested on-device only. Unit tests use `IKeychainBridge` mock returning a fixed s
 ---
 
 ## Phase 1 Deliverables
+
+> **Superseded in the slice:** see `PLAN.md` and `ROADMAP.md`.
 
 - [ ] Unity 6 LTS project created, URP configured
 - [ ] `_Project/` folder structure scaffolded

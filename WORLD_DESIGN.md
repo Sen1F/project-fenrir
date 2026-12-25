@@ -4,6 +4,11 @@
 > **Last Updated:** 2026-06-01  
 > **Scope:** MVP region only — Ember Forest  
 > **Depends on:** GDD.md §4 (World Structure), COMBAT_SYSTEM.md, HIDDEN_TRAIT_SYSTEM.md
+>
+> **Superseded in the slice:** the free-movement parts of this file. The slice walks a fixed path
+> through the zones named here (`SLICE_DESIGN.md`, "Run structure"). Zone names, shrines and lore
+> still apply. Sections marked below (size, sub-zone traversal and creature counts, village NPCs,
+> day/night cycle, merchant, traversal, and discoveries not in the slice) do not.
 
 ---
 
@@ -24,6 +29,9 @@
 **Tone:** Dangerous but navigable. Not oppressive. The danger feels earned, not imposed.
 
 **Size:** Designed for 8–15 hours of focused play (targeting first evolution within this window).
+
+> **Superseded in the slice:** a run takes 20 to 30 minutes and ends with at most one evolution
+> (`SLICE_DESIGN.md`).
 
 **Elemental alignment:** Fire — creatures here are Fire-attuned or Fire-resistant. Non-fire players are at a slight disadvantage. Fire players feel native.
 
@@ -79,6 +87,10 @@ The player's first encounter with a creature that is not purely hostile. Ember S
 
 **Creatures:** Ember Stags (passive), Ash Wolves (2 packs at perimeter), Inferno Wisps (3, nocturnal — appear after the player has rested at a waystone)
 
+> **Superseded in the slice:** night is a fork choice in the run, press on through the night or wait for dawn
+> (`SLICE_DESIGN.md`, "Run structure"); resting does not summon Wisps. Creature counts and
+> traversal in this section do not apply to a fixed path.
+
 **Trait signals concentrated here:** Mercy (creature interaction), Curiosity (scorched circle, hidden path), Exploration (finding the hidden path)
 
 ---
@@ -101,7 +113,7 @@ A stone shrine unlike any other in the forest — older, deliberately maintained
 
 - No combat encounter here
 - Interacting with the lore fragment increments Curiosity↑, Wisdom↑
-- The shrine itself is an Evolution Shrine in dormant state (unlocks as active if evolution threshold is met on return)
+- The shrine is a lore node only. It is never an evolution shrine; the earlier idea of a dormant evolution shrine here is dropped (see "Shrine Placement Summary" and `SLICE_DESIGN.md`)
 - Players who find this before their first evolution will have a different reaction to it than those who find it after
 
 ---
@@ -143,6 +155,10 @@ A wide circular arena — open enough for movement, enclosed enough that there i
 
 ## Shrine Placement Summary
 
+> **Superseded in the slice:** the evolution shrines are the Ashwood Shrine (after the Ashwood waystone)
+> and the Ravine Shrine (before the boss). There is no shrine after the boss (`SLICE_DESIGN.md`, "Run
+> structure").
+
 | Shrine | Location | Default State |
 | --- | --- | --- |
 | Doctrine Shrine | Hidden path off Ember Fields | Not an evolution shrine — lore only |
@@ -156,6 +172,10 @@ A player who finds neither shrine in time will have them available on return.
 ---
 
 ## Exploration Rewards Summary
+
+> **Superseded in the slice:** the hidden hollow, Scorched Circle, hidden alcove, Ash Titan's Mark and return
+> visits are not in the slice. The slice's lore objects and the hidden path are listed in
+> `SLICE_DESIGN.md`, "Node types and their trait signals".
 
 | Discovery | Location | Trait Signal |
 | --- | --- | --- |
@@ -174,6 +194,9 @@ A player who finds neither shrine in time will have them available on return.
 
 ## Locked Decisions
 
+> **Superseded in the slice:** village NPCs, the merchant and traversal below belong to the dropped open-world
+> game.
+
 ### Village NPCs (Locked)
 
 Three key characters in the origin village:
@@ -185,6 +208,8 @@ Three key characters in the origin village:
 **A Rival** — Another villager who Awakens around the same time. Their element and reaction to yours creates immediate social stakes. If the player has a Rare/Supreme element and the rival has Common, the tension reverses the usual hierarchy. Returns later in the story.
 
 ### Day/Night Cycle (Locked)
+
+> **Superseded in the slice:** there is no clock. Night is a fork choice on the run path (`SLICE_DESIGN.md`).
 
 Real-time cycle. One full cycle = 20 real-world minutes.
 

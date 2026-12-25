@@ -11,14 +11,17 @@ namespace Fenrir.Traits
 
     // ── Combat ───────────────────────────────────────────────────────────────
 
-    public class DodgeUsedEvent              : BehaviorEvent { }
+    // In a duel, dodging and the attack mix are judged once per won fight, not per action.
+    public class DodgeUsedEvent              : BehaviorEvent { }  // dodged at least once in the fight
     public class CounterLandedEvent          : BehaviorEvent { }
     public class PerfectBlockEvent           : BehaviorEvent { }
     public class BlockUsedEvent              : BehaviorEvent { }
     public class HeavyAttackLandedEvent      : BehaviorEvent { }
     public class LightAttackLandedEvent      : BehaviorEvent { }
+    public class HeavyMixEvent               : BehaviorEvent { }  // the fight was won mostly with heavy attacks
+    public class LightMixEvent               : BehaviorEvent { }  // the fight was won mostly with jabs and slashes
     public class AbilityUsedFullEnergyEvent  : BehaviorEvent { }
-    public class AbilityUsedLowEnergyEvent   : BehaviorEvent { }  // below 30%
+    public class AbilityUsedLowEnergyEvent   : BehaviorEvent { }  // cast with 30% energy or less in hand
     public class KillStreakEvent             : BehaviorEvent { public int Count; }
     public class CombatCompletedNoDodgeEvent : BehaviorEvent { }
     public class HitTakenNoDodgeEvent        : BehaviorEvent { }
@@ -34,6 +37,7 @@ namespace Fenrir.Traits
     public class CreatureSparedEvent       : BehaviorEvent { }
     public class CreatureObservedEvent     : BehaviorEvent { public float DurationSeconds; }
     public class RareCreatureFoundEvent    : BehaviorEvent { }
+    public class CreatureHuntedEvent       : BehaviorEvent { }   // killed a creature that offered no fight
     public class CreatureHuntedRepeatEvent : BehaviorEvent { }   // same type hunted repeatedly
 
     // ── World / NPC ──────────────────────────────────────────────────────────
@@ -65,6 +69,13 @@ namespace Fenrir.Traits
     public class ExtendedSafeZoneEvent     : BehaviorEvent { }
     public class AllSecretsFoundEvent      : BehaviorEvent { }
     public class NightExplorationEvent     : BehaviorEvent { }   // exploring during Night phase
+
+    // ── Run path choices ─────────────────────────────────────────────────────
+
+    public class FightSoughtEvent          : BehaviorEvent { }   // took the fight where the path offered a way around
+    public class FightAvoidedEvent         : BehaviorEvent { }   // took the way around
+    public class PathLeftEvent             : BehaviorEvent { }   // stepped off the path to look at something
+    public class CampReadEvent             : BehaviorEvent { }   // stopped for the people who came before
 
     // ── Evolution / Shrine ───────────────────────────────────────────────────
 

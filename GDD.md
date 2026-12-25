@@ -3,10 +3,18 @@
 > **Status:** Draft  
 > **Last Updated:** 2026-06-01 (Session 2 — Narrative, Combat, Social, Save locked)
 > **Author:** Project Fenrir Team
+>
+> **Background only.** The open-world scope below was dropped on 2026-12-11. The game being built
+> is `SLICE_DESIGN.md` (a 2D, first-person, run-based game); combat is `COMBAT_MODEL.md`. Pillars 1 to
+> 3, the core philosophy and "Narrative" still apply. Sections marked superseded below are kept as
+> history.
 
 ---
 
 ## 1. High Concept
+
+> **Superseded in the slice:** the game is a run-based first-person face-off game, not a semi-open world. The core
+> idea is unchanged.
 
 Project Fenrir is a semi-open-world action RPG where players are randomly assigned an elemental affinity at awakening. Through combat, exploration, decision-making, creature interactions, and hidden behavioral patterns, their element evolves into unique forms that reflect how they played — not what they selected.
 
@@ -59,6 +67,8 @@ Not simply reaching a level cap.
 
 ### Pillar 4 — PvP As A Rite Of Ascension
 
+> **Superseded in the slice:** there is no PvP, multiplayer or ascension in the slice.
+
 PvP is not the primary progression system. It becomes meaningful late-game for:
 
 - Certain evolutions
@@ -71,6 +81,8 @@ Players primarily progress through PvE.
 
 ## 3. Genre
 
+> **Superseded in the slice:** the slice is a run-based action game; the inspirations table below no longer describes it.
+
 | Category | Value |
 | --- | --- |
 | Primary | Action RPG |
@@ -80,6 +92,8 @@ Players primarily progress through PvE.
 ---
 
 ## 4. World Structure
+
+> **Superseded in the slice:** one fixed path through the Ember Forest (`SLICE_DESIGN.md`, "Run structure").
 
 **Type:** Semi-Open World
 
@@ -144,6 +158,8 @@ Represents identity. Triggered by:
 
 ### Ascension
 
+> **Superseded in the slice:** not in the slice.
+
 Late-game. Requires mastery of self, world, and other players. May include PvP trials.
 
 ---
@@ -165,6 +181,8 @@ Combat should feel dangerous at every stage. A highly skilled low-level player c
 - Ultimate Ability
 
 ### Combat Success Factors
+
+> **Superseded in the slice:** positioning does not exist in a face-off. See `COMBAT_MODEL.md`.
 
 1. Timing
 2. Positioning
@@ -195,6 +213,10 @@ Evolution is determined by behavioral pattern, not manual selection.
 ## 10. MVP Scope
 
 > *Build the smallest version that answers one question: Is the evolution system fun?*
+>
+> **Superseded in the slice:** the slice has three evolutions per Common element (twelve in total), a six-creature
+> roster and a spell set per element. See `SLICE_DESIGN.md` and `COMBAT_MODEL.md`. The table below
+> is the original scope.
 
 | Category | MVP Scope |
 | --- | --- |
@@ -214,6 +236,9 @@ Evolution is determined by behavioral pattern, not manual selection.
 
 ## 11. Awakening UX (Locked)
 
+> **Superseded in the slice:** the village ceremony and visible appearance (eyes, hair) do not exist in a first-person
+> game that never shows the body. Seeds, slots and rerolls are in `AWAKENING_SYSTEM.md`.
+
 | Decision | Choice |
 | --- | --- |
 | Setting | Player's origin village |
@@ -226,6 +251,10 @@ Evolution is determined by behavioral pattern, not manual selection.
 
 ## 12. Combat Design (Locked)
 
+> **Superseded in the slice:** the camera, movement and death rows. The slice is first person with no movement,
+> has no currency, and what death does is an open decision (`DECISIONS.md`, item 14). Combat is
+> `COMBAT_MODEL.md`.
+
 | Decision | Choice |
 | --- | --- |
 | Camera | Third-person over-the-shoulder |
@@ -236,6 +265,8 @@ Evolution is determined by behavioral pattern, not manual selection.
 ---
 
 ## 13. World Travel (Locked)
+
+> **Superseded in the slice:** no open travel; the path is fixed.
 
 Open exploration. Regions are gated by:
 
@@ -265,6 +296,8 @@ See `LORE.md` for full world lore. Summary:
 
 ## 15. Social Layer (Locked)
 
+> **Superseded in the slice:** no social layer in the slice.
+
 | Feature | Decision |
 | --- | --- |
 | Element rarity showcase | Rare/Supreme elements visible to others in shared spaces |
@@ -292,7 +325,7 @@ Slot seeds (Awakening) stored in iOS Keychain. See `AWAKENING_SYSTEM.md`.
 - [x] **Camera** — Third-person over-the-shoulder
 - [x] **Combat movement** — Joystick + swipe hybrid
 - [x] **Ability system** — Resource-gated energy bar
-- [x] **Death system** — Currency loss + contextual trait shift (see `HIDDEN_TRAIT_SYSTEM.md`)
+- [x] **Death system** — Currency loss + contextual trait shift (see `HIDDEN_TRAIT_SYSTEM.md`). Superseded in the slice: no currency; see `SLICE_DESIGN.md`, "Death"
 - [x] **World travel** — Open exploration, boss/elemental barriers
 - [x] **Narrative** — See `LORE.md`
 - [x] **Save system** — Local-first + optional iCloud

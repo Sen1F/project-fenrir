@@ -12,12 +12,21 @@ namespace Fenrir.Awakening
         }
 
         /// <summary>
-        /// Rolls a new element for a reroll, excluding the current one.
+        /// The slot's reroll lives in the Keychain beside its seed, not in the save, so deleting
+        /// the save or reinstalling the app does not give it back (AWAKENING_SYSTEM.md, reroll rules).
+        /// </summary>
+        public bool IsRerollUsed(int slotIndex) => KeychainBridge.IsRerollUsed(slotIndex);
+
+        /// <summary>
+        /// Spends the slot's reroll and rolls a new element, excluding the current one.
+        /// The flag is written before the roll, so quitting before the save cannot restore it.
         /// Reroll still uses the full distribution — the player may land on
         /// the same tier (just not the identical element).
         /// </summary>
-        public Element Reroll(Element current)
+        public Element Reroll(int slotIndex, Element current)
         {
+            KeychainBridge.MarkRerollUsed(slotIndex);
+
             Element result;
             int attempts = 0;
             do

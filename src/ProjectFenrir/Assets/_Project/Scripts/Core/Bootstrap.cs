@@ -1,9 +1,13 @@
+using System;
 using System.IO;
 using System.Threading.Tasks;
 using Fenrir.Analytics;
 using Fenrir.Awakening;
 using Fenrir.Config;
+using Fenrir.Duel;
 using Fenrir.Evolution;
+using Fenrir.Presentation;
+using Fenrir.Run;
 using Fenrir.Save;
 using Fenrir.StateMachine;
 using Fenrir.Traits;
@@ -12,187 +16,166 @@ using UnityEngine;
 namespace Fenrir.Core
 {
     /// <summary>
-    /// Scene index 0. Bootstraps all services, loads configs from StreamingAssets,
-    /// then routes to the correct first scene via SceneRouter.
-    /// Marked DontDestroyOnLoad — lives for the entire session.
+    /// Scene index 0. Registers every service, loads the configs and the save, then starts
+    /// the slice. Lives for the whole session.
     /// </summary>
     [RequireComponent(typeof(AppStateMachine))]
     [RequireComponent(typeof(GameLoop))]
     public class Bootstrap : MonoBehaviour
     {
+        private const string ConfigFolder          = "Config";
+        private const string TraitWeightsFile      = "TraitWeights.json";
+        private const string EvolutionSignaturesFile = "EvolutionSignatures.json";
+        private const string EnemyDefinitionsFile  = "EnemyDefinitions.json";
+        private const string SpellsFile            = "Spells.json";
+
+        // Only one bootstrap may run: a second one would register a second set of services and
+        // build a second SliceApp, with two canvases and two writers racing on one save file.
+        private static bool _claimed;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetClaim() => _claimed = false;
+
+        private bool _owner;
+        private SaveManager _save;
+
+        private void Awake()
+        {
+            if (_claimed)
+            {
+                Debug.LogError($"[Bootstrap] A second Bootstrap on '{name}' was removed; the scene should hold only one.");
+                Destroy(gameObject);
+                return;
+            }
+            _claimed = true;
+            _owner = true;
+        }
+
+        // Lets the app be torn down and started again in one session.
+        private void OnDestroy()
+        {
+            if (_owner) _claimed = false;
+        }
+
         private async void Start()
         {
+            if (!_owner) return;
             DontDestroyOnLoad(gameObject);
-            RegisterServices();
-            await LoadSaveData();
-            await RouteToInitialSceneAsync();
-        }
 
-        private void OnEnable()
-        {
-            // After every full scene transition, GameLoop clears the bus.
-            // Bootstrap re-subscribes the accumulator immediately so trait
-            // tracking resumes in the new scene. Additive sub-zone loads
-            // do NOT clear the bus, so no re-subscription needed there.
-            SceneRouter.OnSceneLoadComplete += ResubscribeAccumulator;
-        }
-
-        private void OnDisable()
-        {
-            SceneRouter.OnSceneLoadComplete -= ResubscribeAccumulator;
-        }
-
-        private void ResubscribeAccumulator()
-        {
-            if (ServiceLocator.TryGet<ITraitAccumulator>(out ITraitAccumulator acc))
+            // An exception in an async void is only logged, which would leave a black screen.
+            try
             {
-                SubscribeAccumulatorToBus(acc);
-                Debug.Log("[Bootstrap] TraitAccumulator re-subscribed after scene transition.");
+                if (!RegisterServices())
+                {
+                    StartupFailure.Show(transform, StartupFailure.ContentMessage);
+                    return;
+                }
+                await LoadSaveAndBegin();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                StartupFailure.Show(transform, StartupFailure.UnknownMessage);
             }
         }
 
         // ── Service registration ──────────────────────────────────────────────
 
-        private void RegisterServices()
+        /// <summary>Returns false if something the game cannot be played without is missing.</summary>
+        private bool RegisterServices()
         {
-            // Core loop
             ServiceLocator.Register<AppStateMachine>(GetComponent<AppStateMachine>());
             ServiceLocator.Register<GameLoop>(GetComponent<GameLoop>());
-
-            // Save
-            ServiceLocator.Register<ISaveManager>(new SaveManager());
-
-            // Awakening
+            ServiceLocator.Register<ISaveManager>(_save = new SaveManager());
             ServiceLocator.Register<ElementSeedService>(new ElementSeedService());
 
-            // Config — load JSON from StreamingAssets; fall back to C# defaults
-            TraitWeightsConfig      traitWeights    = LoadConfig<TraitWeightsConfig>("TraitWeights.json")
-                                                      ?? new TraitWeightsConfig();
-            EvolutionSignaturesConfig evolutionConfig = LoadConfig<EvolutionSignaturesConfig>("EvolutionSignatures.json")
-                                                      ?? new EvolutionSignaturesConfig();
+            // A broken weights file falls back to the C# defaults. Signatures and enemies have
+            // no defaults: without them no form can be reached and no fight can start.
+            TraitWeightsConfig weights = LoadConfig(TraitWeightsFile, ConfigLoader.ParseTraitWeights)
+                                         ?? new TraitWeightsConfig();
+            EvolutionSignaturesConfig signatures = LoadConfig(EvolutionSignaturesFile, ConfigLoader.ParseEvolutionSignatures);
+            EnemyRoster roster = LoadConfig(EnemyDefinitionsFile, EnemyRoster.Parse);
+            if (signatures == null || roster == null || !HasEveryEnemy(roster)) return false;
+            // Without spells a duel is still playable, so an empty book is a safe fallback.
+            SpellBook spells = LoadConfig(SpellsFile, SpellBook.Parse) ?? new SpellBook();
 
-            ServiceLocator.Register<TraitWeightsConfig>(traitWeights);
-
-            // Evolution
-            ServiceLocator.Register<IEvolutionChecker>(new EvolutionChecker(evolutionConfig));
-
-            // Analytics
+            ServiceLocator.Register<TraitWeightsConfig>(weights);
+            ServiceLocator.Register<IEvolutionChecker>(new EvolutionChecker(signatures));
+            ServiceLocator.Register<EnemyRoster>(roster);
+            ServiceLocator.Register<SpellBook>(spells);
             ServiceLocator.Register<EventLogger>(new EventLogger(verbose: Debug.isDebugBuild));
 
-            Debug.Log("[Bootstrap] Services registered.");
+            Debug.Log($"[Bootstrap] Services registered: {weights.Weights.Count} weighted events, "
+                    + $"{signatures.Signatures.Count} forms, {roster.Count} enemies, "
+                    + $"{spells.SpellCount} spells and {spells.UltimateCount} ultimates.");
+            return true;
+        }
+
+        /// <summary>A creature missing from the roster would only show as a fight that never starts, deep in a run.</summary>
+        private static bool HasEveryEnemy(EnemyRoster roster)
+        {
+            bool complete = true;
+            foreach (RunStage stage in RunPath.Build())
+                foreach (RunNode node in stage.Options)
+                    foreach (string id in node.EnemyIds)
+                        if (!roster.TryGet(id, out _))
+                        {
+                            Debug.LogError($"[Bootstrap] '{node.Id}' needs the enemy '{id}', which {EnemyDefinitionsFile} does not define.");
+                            complete = false;
+                        }
+            return complete;
         }
 
         // ── Save loading ──────────────────────────────────────────────────────
 
-        private async Task LoadSaveData()
+        private async Task LoadSaveAndBegin()
         {
-            ISaveManager save = ServiceLocator.Get<ISaveManager>();
-            bool loaded = await save.LoadAsync();
+            await _save.LoadAsync();
+            Debug.Log($"[Bootstrap] Save: {_save.LastLoad}");
 
-            // Wire accumulator only when there is a save to load from.
-            // New players get their accumulator created after Awakening.
-            if (loaded)
-                WireTraitAccumulator(save.Current.Character.Traits);
-
-            Debug.Log($"[Bootstrap] Save loaded: {loaded}");
-        }
-
-        private void WireTraitAccumulator(Traits.TraitProfile profile)
-        {
-            var accumulator = new TraitAccumulator(
-                profile,
-                ServiceLocator.Get<TraitWeightsConfig>(),
-                ServiceLocator.Get<IEvolutionChecker>()
-            );
-            ServiceLocator.Register<ITraitAccumulator>(accumulator);
-            SubscribeAccumulatorToBus(accumulator);
-        }
-
-        /// <summary>
-        /// Subscribes the accumulator to every concrete BehaviorEvent type.
-        /// Called on initial load and after every full scene transition (bus clear).
-        /// BehaviorEventBus.Subscribe is idempotent — safe to call multiple times.
-        /// </summary>
-        private static void SubscribeAccumulatorToBus(ITraitAccumulator acc)
-        {
-            // Cast required — Process(BehaviorEvent) is on TraitAccumulator, not the interface
-            if (acc is not TraitAccumulator accumulator) return;
-
-            BehaviorEventBus.Subscribe<DodgeUsedEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<CounterLandedEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<PerfectBlockEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<BlockUsedEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<HeavyAttackLandedEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<LightAttackLandedEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<AbilityUsedFullEnergyEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<AbilityUsedLowEnergyEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<CombatCompletedNoDodgeEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<HitTakenNoDodgeEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<DeathRecklessEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<DeathSacrificeEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<DeathOverwhelmedEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<DeathPatternFailEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<DeathAmbushEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<CreatureSparedEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<CreatureHuntedRepeatEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<DialogueMercyEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<DialoguePunishmentEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<NpcHelpedEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<NpcIgnoredEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<LoreObjectReadEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<SecretAreaDiscoveredEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<OriginVillageReturnEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<AreaRevisitedEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<QuestCompletedEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<OffensiveUpgradePurchasedEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<DefensiveUpgradePurchasedEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<KnowledgeItemPurchasedEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<CurrencyHoardedEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<CurrencySpentImmediatelyEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<ExtendedDangerZoneEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<ExtendedSafeZoneEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<AllSecretsFoundEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<NightExplorationEvent>(accumulator.Process);
-            BehaviorEventBus.Subscribe<BossKilledEvent>(accumulator.Process);
-        }
-
-        // ── Scene routing ─────────────────────────────────────────────────────
-
-        private static async Task RouteToInitialSceneAsync()
-        {
-            ISaveManager save = ServiceLocator.Get<ISaveManager>();
-
-            if (!save.Current.Character.HasAwakened)
+            if (_save.LastLoad == SaveLoadStatus.Unreadable)
             {
-                await SceneRouter.LoadAwakeningAsync();
+                // Going on would start a new game over a save that may open a moment later.
+                StartupFailure.Show(transform, StartupFailure.SaveMessage, Retry);
                 return;
             }
 
-            await SceneRouter.LoadGameAsync();
+            // Always created: a first-time player has no save yet but still needs their
+            // behaviour recorded from the first fight.
+            ServiceLocator.Register<ITraitAccumulator>(new TraitAccumulator(
+                _save.Current.Character.Traits,
+                ServiceLocator.Get<TraitWeightsConfig>(),
+                ServiceLocator.Get<IEvolutionChecker>()));
+
+            gameObject.AddComponent<SliceApp>().SaveStatus = _save.LastLoad;
         }
 
-        // ── Config loader ─────────────────────────────────────────────────────
-
-        private static T LoadConfig<T>(string fileName) where T : class
+        private async void Retry()
         {
-            string path = Path.Combine(Application.streamingAssetsPath, "Config", fileName);
-
-            if (!File.Exists(path))
+            try
             {
-                Debug.LogWarning($"[Bootstrap] Config not found at {path} — using C# defaults.");
-                return null;
+                await LoadSaveAndBegin();
             }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                StartupFailure.Show(transform, StartupFailure.UnknownMessage);
+            }
+        }
+
+        // ── Config loading ────────────────────────────────────────────────────
+
+        private static T LoadConfig<T>(string fileName, Func<string, T> parse) where T : class
+        {
+            string path = Path.Combine(Application.streamingAssetsPath, ConfigFolder, fileName);
 
             try
             {
-                string json = File.ReadAllText(path);
-                T config = JsonUtility.FromJson<T>(json);
-                Debug.Log($"[Bootstrap] Loaded config: {fileName}");
-                return config;
+                return parse(File.ReadAllText(path));
             }
-            catch (System.Exception ex)
+            catch (Exception ex)
             {
-                Debug.LogError($"[Bootstrap] Failed to parse {fileName}: {ex.Message}");
+                Debug.LogError($"[Bootstrap] Could not load {fileName} from {path}: {ex.Message}");
                 return null;
             }
         }

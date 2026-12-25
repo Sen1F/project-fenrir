@@ -3,6 +3,10 @@
 > **Status:** Draft  
 > **Last Updated:** 2026-06-01  
 > **Depends on:** HIDDEN_TRAIT_SYSTEM.md, AWAKENING_SYSTEM.md, GDD.md §6
+>
+> The evolution rules and form names still apply to the slice. Tier 2 and 3, the 3D mechanical changes,
+> world reactions, region access and the MVP / post-MVP labels do not; each is marked below. The slice
+> has twelve Tier 1 forms, three per Common element (`SLICE_DESIGN.md`, "Evolutions").
 
 ---
 
@@ -29,6 +33,8 @@ Tier 3 — Ascendant Form   (late-game — 1 per Tier 2, PvP/trial gated)
 ```text
 **MVP implements Tier 0 → Tier 1 only.**
 
+> **Superseded in the slice:** the slice has three Tier 1 forms per element, not one. Tier 2 and 3 are not in the slice.
+
 ### Evolution Paths Are Not Trees — They Are Signatures
 
 Each evolution has a trait signature. The player does not "choose a branch." The trait system observes behavior and when a shrine is activated, the best-fit signature wins. If the player's behavior changes completely after Tier 1, their Tier 2 evolution can be entirely different from what their Tier 1 would predict.
@@ -51,6 +57,11 @@ This means a player who evolved via extreme Aggression (value: 85) enters Tier 1
 ---
 
 ## MVP Evolutions — Tier 1
+
+> **Superseded in the slice:** the "Mechanical Changes" and "World Reaction" of the four forms below describe the 3D
+> game (radius, movement, dodge distance, creatures that react). What a form does in a duel is open
+> (`DECISIONS.md`; `COMBAT_MODEL.md` has a proposal). Tide Crawlers, Stonebacks and Storm Hawks are not in
+> the slice.
 
 ### Fire → Inferno
 
@@ -148,6 +159,9 @@ Recklessness ≥ 50
 
 When a player activates a shrine with a fully eligible trait signature, the following sequence plays. It cannot be skipped.
 
+> **Superseded in the slice:** the sequence below watches the character from outside; the slice is first person and the
+> sequence needs rewriting for that view.
+
 **Phase 1 — Resistance (0–3s)**
 The player loses control of their character. The character staggers. The element begins forcing its way through — fire spreads across skin, water ripples distort the air, stone cracks through the ground, wind tears at clothing. The player watches, cannot act.
 
@@ -172,6 +186,9 @@ A single vague line appears in the journal. It is written as the character's int
 ---
 
 ## Post-MVP Evolution Paths (Planned, Not Designed)
+
+> **Superseded in the slice:** the "MVP" labels below. The slice includes all twelve Tier 1 forms listed in
+> `SLICE_DESIGN.md`.
 
 These are placeholder names only — not designed. Listed to prevent future naming conflicts and to confirm design intent.
 
@@ -202,6 +219,8 @@ These are placeholder names only — not designed. Listed to prevent future nami
 ---
 
 ## Evolution and Region Access
+
+> **Superseded in the slice:** the slice has one region and no barriers.
 
 Evolution form affects world access beyond the base element:
 

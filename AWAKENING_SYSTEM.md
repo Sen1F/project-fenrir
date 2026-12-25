@@ -117,6 +117,10 @@ If reroll reset on deletion, a player could delete → recreate → reroll → d
 
 ## Awakening UX (Ceremony Sequence)
 
+> **Superseded in the slice:** step 1 (arriving at an awakening site after a tutorial) and the village ceremony. In the
+> slice the awakening is the first row of the run (`SLICE_DESIGN.md`, "Run structure"), and the body is
+> never shown, so there is no gender, face or body creation. Seeds, slots and rerolls are unchanged.
+
 The element reveal is a cinematic scripted sequence — not a UI screen.
 
 ### Sequence outline

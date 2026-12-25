@@ -19,10 +19,15 @@ namespace Fenrir.Analytics
         public EventLogger(bool verbose = false)
         {
             _verbose = verbose;
-            SubscribeAll();
+            Resubscribe();
         }
 
-        private void SubscribeAll()
+        /// <summary>
+        /// (Re)attaches all log handlers. Called from the constructor and again by
+        /// Bootstrap after every full scene transition, because SceneRouter clears
+        /// the BehaviorEventBus on each transition.
+        /// </summary>
+        public void Resubscribe()
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             BehaviorEventBus.Subscribe<DodgeUsedEvent>(e             => Log(e));
@@ -31,6 +36,8 @@ namespace Fenrir.Analytics
             BehaviorEventBus.Subscribe<BlockUsedEvent>(e             => Log(e));
             BehaviorEventBus.Subscribe<HeavyAttackLandedEvent>(e     => Log(e));
             BehaviorEventBus.Subscribe<LightAttackLandedEvent>(e     => Log(e));
+            BehaviorEventBus.Subscribe<HeavyMixEvent>(e              => Log(e));
+            BehaviorEventBus.Subscribe<LightMixEvent>(e              => Log(e));
             BehaviorEventBus.Subscribe<AbilityUsedFullEnergyEvent>(e => Log(e));
             BehaviorEventBus.Subscribe<AbilityUsedLowEnergyEvent>(e  => Log(e));
             BehaviorEventBus.Subscribe<HitTakenNoDodgeEvent>(e       => Log(e));
@@ -43,7 +50,12 @@ namespace Fenrir.Analytics
             BehaviorEventBus.Subscribe<DeathPatternFailEvent>(e => Log(e));
 
             BehaviorEventBus.Subscribe<CreatureSparedEvent>(e       => Log(e));
+            BehaviorEventBus.Subscribe<CreatureHuntedEvent>(e       => Log(e));
             BehaviorEventBus.Subscribe<CreatureHuntedRepeatEvent>(e => Log(e));
+            BehaviorEventBus.Subscribe<FightSoughtEvent>(e          => Log(e));
+            BehaviorEventBus.Subscribe<FightAvoidedEvent>(e         => Log(e));
+            BehaviorEventBus.Subscribe<PathLeftEvent>(e             => Log(e));
+            BehaviorEventBus.Subscribe<CampReadEvent>(e             => Log(e));
             BehaviorEventBus.Subscribe<SecretAreaDiscoveredEvent>(e => Log(e));
             BehaviorEventBus.Subscribe<NightExplorationEvent>(e    => Log(e));
             BehaviorEventBus.Subscribe<NpcHelpedEvent>(e           => Log(e));

@@ -6,6 +6,8 @@
     "BlockUsedEvent":              { "Patience":  1.5, "Sacrifice":   1.0 },
     "HeavyAttackLandedEvent":      { "Aggression": 1.5 },
     "LightAttackLandedEvent":      { "Patience":  1.0, "Wisdom":      0.5 },
+    "HeavyMixEvent":               { "Aggression": 3.0 },
+    "LightMixEvent":               { "Patience":  2.0, "Wisdom":      1.0 },
     "AbilityUsedFullEnergyEvent":  { "Patience":  2.5, "Wisdom":      1.5 },
     "AbilityUsedLowEnergyEvent":   { "Recklessness": 2.0 },
     "CombatCompletedNoDodgeEvent": { "Aggression": 2.0, "Recklessness": 1.0 },
@@ -16,7 +18,8 @@
     "DeathOverwhelmedEvent":       { "Recklessness": -1.0, "Wisdom": -1.0 },
     "DeathPatternFailEvent":       { "Wisdom": -3.0 },
 
-    "CreatureSparedEvent":         { "Mercy": 3.0, "Curiosity": 1.5 },
+    "CreatureSparedEvent":         { "Mercy": 4.0, "Curiosity": 1.5 },
+    "CreatureHuntedEvent":         { "Mercy": -3.0, "Aggression": 3.0, "Dominance": 1.5 },
     "CreatureHuntedRepeatEvent":   { "Dominance": 2.0, "Aggression": 1.5 },
 
     "DialogueMercyEvent":          { "Mercy": 3.0, "Loyalty": 1.5 },
@@ -36,9 +39,14 @@
     "CurrencySpentImmediatelyEvent":   { "Recklessness": 1.5 },
 
     "ExtendedDangerZoneEvent":     { "Aggression": 1.5, "Recklessness": 1.5 },
-    "ExtendedSafeZoneEvent":       { "Loyalty": 1.5, "Patience": 1.5 },
+    "ExtendedSafeZoneEvent":       { "Loyalty": 2.0, "Patience": 1.5 },
     "AllSecretsFoundEvent":        { "Exploration": 4.0, "Wisdom": 2.0 },
-    "NightExplorationEvent":       { "Curiosity": 1.5 },
+    "NightExplorationEvent":       { "Curiosity": 1.5, "Exploration": 2.0 },
+
+    "FightSoughtEvent":            { "Aggression": 4.0, "Dominance": 1.5, "Mercy": -1.5 },
+    "FightAvoidedEvent":           { "Mercy": 2.0, "Recklessness": -1.0 },
+    "PathLeftEvent":               { "Exploration": 3.0, "Curiosity": 1.0 },
+    "CampReadEvent":               { "Loyalty": 3.0 },
 
     "BossKilledEvent":             { "Dominance": 3.0, "Wisdom": 2.0 }
   }

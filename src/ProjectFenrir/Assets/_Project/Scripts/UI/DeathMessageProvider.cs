@@ -67,7 +67,22 @@ namespace Fenrir.UI
             new() { Body = "More than you could handle. Most things have a limit.", Verdict = "Found yours." },
         };
 
+        // The overwhelmed lines above speak of numbers; these are for losing to a single enemy.
+        private static readonly DeathMessage[] _outlasted =
+        {
+            new() { Body = "More than you could handle. Most things have a limit.", Verdict = "Found yours." },
+            new() { Body = "You lasted as long as you could. It lasted longer.", Verdict = "Outlasted." },
+        };
+
         // ── Public API ────────────────────────────────────────────────────────
+
+        /// <summary>For a duel, where the number of enemies is known.</summary>
+        public static DeathMessage Get(PlayerDeathType deathType, bool outnumbered) => deathType switch
+        {
+            PlayerDeathType.Sacrifice   => Pick(outnumbered ? _sacrificeGroup : _sacrificeMinorDamage),
+            PlayerDeathType.Overwhelmed => Pick(outnumbered ? _overwhelmed : _outlasted),
+            _                           => Get(deathType),
+        };
 
         public static DeathMessage Get(PlayerDeathType deathType)
         {

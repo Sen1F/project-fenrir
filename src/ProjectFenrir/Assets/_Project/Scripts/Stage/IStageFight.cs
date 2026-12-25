@@ -7,7 +7,7 @@ namespace Fenrir.Stage
         Fenrir.Duel.DuelEngine Engine { get; }
 
         /// <summary>Starts a fresh duel. Calls back once: true for a win, false for a defeat.</summary>
-        void Begin(Fenrir.Config.Element element, bool withLesson, System.Action<bool> onEnded);
+        void Begin(Fenrir.Config.Element element, bool withLesson, System.Action<bool> onEnded, Fenrir.Presentation.DuelCasterInput early = null);
 
         /// <summary>Drops the fight at once, without calling back.</summary>
         void Abandon();

@@ -311,7 +311,7 @@ namespace Fenrir.Presentation
         private bool _still;
         private Color _stageAccent;
         private RectTransform _controlsLayer;
-        private readonly DuelCasterInput _casterInput = new();
+        private DuelCasterInput _casterInput = new();
         private CasterHud _casterHud;
         private float _entrance;          // seconds until the two are face to face and it begins
 
@@ -345,7 +345,7 @@ namespace Fenrir.Presentation
         /// <param name="entrance">Seconds the enemy takes to come up; nothing can be done until then.</param>
         /// <param name="first">The player has not fought here before.</param>
         /// <param name="onDecided">Told at the deciding blow whether it was won.</param>
-        internal void BeginOnStage(DuelSetup setup, DuelLesson lesson, IDuelView seen, Color accent, float entrance, bool first, Action<bool> onDecided)
+        internal void BeginOnStage(DuelSetup setup, DuelLesson lesson, IDuelView seen, Color accent, float entrance, bool first, Action<bool> onDecided, DuelCasterInput early = null)
         {
             Unsubscribe();
             _engine      = new DuelEngine(setup, _ => { });
@@ -365,6 +365,7 @@ namespace Fenrir.Presentation
             _casterHud.Begin(first);
             ResetFight();
             foreach (Image mark in _costMarks) mark.gameObject.SetActive(false);
+            if (early != null) _casterInput = early;
             _coach.Begin(_engine, lesson, false);
             _pause.Remove();
             gameObject.SetActive(true);

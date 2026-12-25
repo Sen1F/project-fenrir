@@ -58,14 +58,15 @@ namespace Fenrir.Stage
             return fight;
         }
 
-        public void Begin(Element element, bool withLesson, Action<bool> onEnded)
+        /// <param name="early">Has listened since the two came face to face; null to begin with nothing asked for.</param>
+        public void Begin(Element element, bool withLesson, Action<bool> onEnded, DuelCasterInput early = null)
         {
             Abandon();
             _onEnded = onEnded;
             OnboardingProgress.Paused = true;
             float entrance = _view.Duel.Begin(StageDuel.StalkMetres);
             _screen.BeginOnStage(Setup(element, _view.Duel.Creature), null, new Seen(_view),
-                                 ElementPalette.ColourOf(element), entrance, _record.Tries <= 1, won => End(won));
+                                 ElementPalette.ColourOf(element), entrance, _record.Tries <= 1, won => End(won), early);
             Engine = _screen.Engine;
             _tally = new DuelTally(Engine);
             Engine.OnEvent += Remember;

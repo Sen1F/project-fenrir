@@ -174,7 +174,7 @@ namespace Fenrir.Stage
             }
             if (_deadFor >= 0f) ShedEmbers(played);
 
-            _enemy.Advance(played, transform.InverseTransformPoint(_eyes.Head.position), rules);
+            _enemy.Advance(played, transform.InverseTransformPoint(_eyes.Head.position), seconds);
             _eyes.Advance(played, _freeze > 0f ? 0f : seconds);
             for (int i = 0; i < _pours.Length; i++) if (_pours[i]) _hands.Stream((Hand)i, true, Target);   // the enemy moves under it
             _hands.Advance(played);
@@ -367,6 +367,7 @@ namespace Fenrir.Stage
             {
                 _open = true;
                 _enemy.Jolt(ActorClips.GuardBreak, _castFrom, ActorClips.Open, 0.6f);
+                _enemy.Knock(-_castFrom, KnockHard);
                 _enemy.Drive(DrivenByBreak);
                 _eyes.Knock(new Vector3(1.4f, 0f, 0f), new Vector3(0f, 0f, 0.16f));
                 Vector3 at = _enemy.Body.Chest.position;

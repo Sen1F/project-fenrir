@@ -10,7 +10,7 @@ namespace Fenrir.Stage
     /// </summary>
     internal sealed class Footing
     {
-        private const float LowBelow   = 0.03f, HighAbove = 0.055f;      // metres an ankle is above where it stands
+        private const float LowBelow   = 0.03f, HighAbove = 0.055f;      // metres a foot is above where it stands, by its ankle or its toes
         private const float StillBelow = 0.45f;                          // metres per second: slower than that it needs no lifting
         private const float StepAt     = 0.10f, StepAtOnce = 0.24f;      // metres off: the second does not wait for the other foot
         private const float StepAtStruck = 0.30f, StepAtOnceStruck = 0.42f;       // the same while it is being hit, when it stands its ground
@@ -22,18 +22,18 @@ namespace Fenrir.Stage
 
         private sealed class Leg
         {
-            public Transform Thigh, Shin, Foot;
-            public float Rest, Step = -1f, Skim;
+            public Transform Thigh, Shin, Foot, Toe;
+            public float Step = -1f, Skim, High;
             public bool Planted;
             public Vector3 At, From, Off, Wanted, Going;
         }
 
         private readonly Leg[] _legs;
-        private readonly float _ground;
+        private readonly float _ankle, _toe;      // how high these are when it stands flat
         private float _weight = 1f;
         private bool _known, _struck;
 
-        private Footing(Leg[] legs, float ground) => (_legs, _ground) = (legs, ground);
+        private Footing(Leg[] legs, float ankle, float toe) => (_legs, _ankle, _toe) = (legs, ankle, toe);
 
         /// <summary>Null for a body whose legs cannot be found. The body stands at rest when this is called.</summary>
         public static Footing For(Transform[] joints, float ground)
@@ -44,14 +44,15 @@ namespace Fenrir.Stage
             {
                 string side = i == 0 ? ".L" : ".R";
                 legs[i] = new Leg { Thigh = Find("thigh" + side), Shin = Find("shin" + side), Foot = Find("foot" + side) };
+                legs[i].Toe = Find("toe" + side) ?? legs[i].Foot;
                 if (legs[i].Thigh == null || legs[i].Shin == null || legs[i].Foot == null) return null;
-                legs[i].Rest = legs[i].Foot.position.y - ground;
             }
-            return new Footing(legs, ground);
+            // It may stand with one heel raised: the lower of the two is flat.
+            return new Footing(legs, Mathf.Min(legs[0].Foot.position.y, legs[1].Foot.position.y), Mathf.Min(legs[0].Toe.position.y, legs[1].Toe.position.y));
         }
 
         /// <summary>Metres this foot is above where it stands in the movement itself, before it is held to the ground: 0 the left, 1 the right.</summary>
-        public float Height(int leg) => _legs[leg].Wanted.y - _ground - _legs[leg].Rest;
+        public float Height(int leg) => _legs[leg].High;
 
         /// <summary>What a foot is doing: "down" and held there, on a "step" of its own, or "free" to go with the movement.</summary>
         public string Doing(int leg) => _legs[leg].Step >= 0f ? "step" : _legs[leg].Planted ? "down" : "free";
@@ -72,7 +73,10 @@ namespace Fenrir.Stage
             if (_weight <= 0f) return;
             foreach (Leg leg in _legs)
             {
+                // A body that drops low would push its feet into the ground; its knees bend instead.
                 Vector3 wanted = leg.Foot.position;
+                leg.High = Mathf.Min(wanted.y - _ankle, leg.Toe.position.y - _toe);
+                if (leg.High < 0f) wanted.y -= leg.High * _weight;
                 if (!_known)
                 {
                     (leg.Planted, leg.At, leg.Off, leg.Step) = (false, wanted, Vector3.zero, -1f);
@@ -88,7 +92,7 @@ namespace Fenrir.Stage
 
         private Vector3 Place(Leg leg, Vector3 wanted, float seconds, bool otherSteps)
         {
-            float high = wanted.y - _ground - leg.Rest;
+            float high = leg.High;
             if (leg.Step >= 0f)
             {
                 leg.Step += seconds / StepSeconds;

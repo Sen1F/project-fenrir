@@ -242,6 +242,9 @@ namespace Fenrir.Stage
 
         // ── The fight ─────────────────────────────────────────────────────────
 
+        // What is pressed in the breath before the enemy comes up is kept as what is pressed while it does.
+        private DuelCasterInput _early = new();
+
         private void DropFight()
         {
             if (_fight != null) Destroy(_fight.gameObject);
@@ -253,7 +256,9 @@ namespace Fenrir.Stage
             _fought = true;
             DropFight();
             _fight  = StageFight.Create(App, _fightLayer, _view);
-            _fight.Begin(element, withLesson, onEnded);
+            DuelCasterInput early = _early;
+            _early = new DuelCasterInput();      // the other is the fight's own from now on
+            _fight.Begin(element, withLesson, onEnded, early);
         }
 
         // ── Each frame ────────────────────────────────────────────────────────
@@ -264,6 +269,8 @@ namespace Fenrir.Stage
             float seconds = Mathf.Min(Time.unscaledDeltaTime, LongestFrame);
             _shown += seconds;
 
+            if (_flow.Phase != StageDuelPhase.Facing || _flow.Paused) _early.ReleaseAll(null);
+            else _early.Wait();
             ReadKeys();
             if (_view == null) return;      // a key may have left the place
 

@@ -239,6 +239,13 @@ namespace Fenrir.Tests.PlayMode
                     Want(e.Amount * 0.5f, $"{cast} flying");
                     Want(e.Amount + 0.04f, $"{cast} there");
                     break;
+                case DuelEventType.PlayerDodged:
+                    string step = $"evades {(Evasion)e.Detail}";
+                    if (_pictured.Add(step)) { Want(0.05f, $"{step} a"); Want(0.133f, $"{step} b"); Want(0.45f, $"{step} c"); }
+                    break;
+                case DuelEventType.CastLanded:
+                    if (_pictured.Add($"landed {e.Flag}")) { Want(0f, $"landed {e.Flag} a"); Want(0.034f, $"landed {e.Flag} b"); Want(0.1f, $"landed {e.Flag} c"); }
+                    break;
                 case DuelEventType.StreamStarted:
                 case DuelEventType.StreamEnded:
                 case DuelEventType.ChannelStarted:

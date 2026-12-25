@@ -273,6 +273,9 @@ namespace Fenrir.Presentation
         private bool  _rendPending, _readPending;
         private readonly StringBuilder _statusText = new();
 
+        /// <summary>The fight on screen; read by the automated playthrough to time its touches.</summary>
+        internal DuelEngine Engine => _engine;
+
         // ── Public entry ──────────────────────────────────────────────────────
 
         public void Begin(RunNode node, DuelSetup setup, bool showHints, Action<BehaviorEvent> emit,

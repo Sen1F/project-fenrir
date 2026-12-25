@@ -64,6 +64,9 @@ namespace Fenrir.Presentation
         private const float FlashPhaseSeconds   = 0.6f;
         private const float FlashWarnSeconds    = 0.5f;
         private const float WarnFlashAlpha      = 0.45f;
+        // Never solid: the enemy has to stay readable through every one of them.
+        private const float StrongFlashAlpha    = 0.35f;
+        private const float UltimateFlashAlpha  = 0.6f;
         private const float DrainAlpha          = 0.75f;   // death: grey laid over the frozen frame
         private const float HurtEdgeDecay       = 3.5f;
         private const float HitWeightJab        = 0.3f;
@@ -762,7 +765,7 @@ namespace Fenrir.Presentation
                     StrikeFrame(view, enemy, e.Side);
                     view?.Recoil();
                     _hitStop = Mathf.Max(_hitStop, HitStopParry);
-                    BackdropFlash(accent, FlashParrySeconds);
+                    BackdropFlash(Ui.WithAlpha(accent, StrongFlashAlpha), FlashParrySeconds);
                     Shake(ShakeSmall, e.Side);
                     Vector2 at = SidePoint(e.Side);
                     SpawnRing(at, accent, 1f);
@@ -800,7 +803,7 @@ namespace Fenrir.Presentation
                 {
                     // A claw mark across the screen from the side the blow came from.
                     StrikeFrame(view, enemy, e.Side);
-                    BackdropFlash(Ui.Blood, FlashHitSeconds);
+                    BackdropFlash(Ui.WithAlpha(Ui.Blood, StrongFlashAlpha), FlashHitSeconds);
                     Shake(ShakeHitPlayer, e.Side);
                     _hurt[(int)e.Side] = 1f;
                     _ghostHold = GhostDelaySeconds;
@@ -884,7 +887,8 @@ namespace Fenrir.Presentation
                     Vector2 hands = PlayerPoint();
                     SpawnRing(hands, accent, ultimate ? RingUltimateScale : 1f);
                     Embers(hands, accent, EmbersSpell);
-                    BackdropFlash(accent, ultimate ? FlashUltimateSeconds : FlashSpellSeconds);
+                    BackdropFlash(Ui.WithAlpha(accent, ultimate ? UltimateFlashAlpha : StrongFlashAlpha),
+                                  ultimate ? FlashUltimateSeconds : FlashSpellSeconds);
                     if (ultimate)
                     {
                         _hitStop = Mathf.Max(_hitStop, HitStopUltimate);
@@ -949,7 +953,7 @@ namespace Fenrir.Presentation
                 case DuelEventType.PhaseChanged:
                     view?.Pulse();
                     _hitStop = Mathf.Max(_hitStop, HitStopPhase);
-                    BackdropFlash(Ui.Ember, FlashPhaseSeconds);
+                    BackdropFlash(Ui.WithAlpha(Ui.Ember, StrongFlashAlpha), FlashPhaseSeconds);
                     Shake(ShakePhase, StrikeSide.Center);
                     if (view != null) Embers(EnemyCentre(view), Ui.Ember, EmbersPhase);
                     break;

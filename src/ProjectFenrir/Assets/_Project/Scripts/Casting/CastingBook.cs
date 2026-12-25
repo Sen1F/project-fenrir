@@ -48,12 +48,12 @@ namespace Fenrir.Casting
                     Great   = ReadShape(map, "Great", CastShape.Great, name, statuses),
                     Burst   = ReadShape(map, "Burst", CastShape.Burst, name, statuses),
                     Weapon  = ReadWeapon(map, name, statuses),
-                    Ward    = ReadWard(map, name),
+                    Ward    = map.ContainsKey("Ward") ? ReadWard(map, name) : null,
                 };
                 foreach (KeyValuePair<StatusKind, StatusDefinition> status in statuses) kit.Statuses[status.Key] = status.Value;
+                ReadRules(map, kit, name, statuses);
 
                 Require(kit.Stream.Interval > 0f, $"{name} Stream", "'Interval' above 0");
-                Require(kit.Stream.Cost > 0f, $"{name} Stream", "'Cost' above 0: a stream must drain energy");
                 Require(kit.Great.Cost > 0f, $"{name} Great", "'Cost' above 0");
                 Require(kit.Great.Gather > 0f, $"{name} Great", "'Gather' above 0");
                 Require(kit.Bolt.Cost == 0f && kit.Sweep.Cost == 0f, name, "a free Bolt and Sweep, so an empty caster is never helpless");
@@ -61,6 +61,61 @@ namespace Fenrir.Casting
             }
             if (book._kits.Count == 0) throw new FormatException("Casting: no 'Kits'.");
             return book;
+        }
+
+        /// <summary>What sets an element apart: its marks, what its answers wear, how it draws, and its pairs against enemies.</summary>
+        private static void ReadRules(Dictionary<string, object> map, ElementKit kit, string name,
+                                      Dictionary<StatusKind, StatusDefinition> statuses)
+        {
+            if (map.ContainsKey("Mark"))
+            {
+                string mark = Text(map, "Mark", name);
+                if (!Enum.TryParse(mark, false, out StatusKind kind) || !statuses.TryGetValue(kind, out kit.Mark))
+                    throw new FormatException($"Casting: {name} names an unknown 'Mark' '{mark}'.");
+            }
+            if (map.ContainsKey("MarksFrom"))
+                foreach (object raw in ListOf(map, "MarksFrom"))
+                {
+                    if (!(raw is string text) || !Enum.TryParse(text, false, out MarkSource source) || !Enum.IsDefined(typeof(MarkSource), source))
+                        throw new FormatException($"Casting: {name} has an unknown entry in 'MarksFrom'.");
+                    kit.MarksFrom.Add(source);
+                }
+            Require(kit.MarksFrom.Count == 0 || kit.Mark != null, name, "a 'Mark' when it has 'MarksFrom'");
+
+            if (map.ContainsKey("ParryWear"))        kit.ParryWear        = Number(map, "ParryWear", name);
+            if (map.ContainsKey("PerfectGuardWear")) kit.PerfectGuardWear = Number(map, "PerfectGuardWear", name);
+            if (map.ContainsKey("EvadeWear"))        kit.EvadeWear        = Number(map, "EvadeWear", name);
+            kit.LateEvadeSeconds = Number(map, "LateEvadeSeconds", name, 0f);
+            kit.LateEvadeWear    = Number(map, "LateEvadeWear", name, 0f);
+
+            if (map.TryGetValue("Draw", out object rawDraw))
+            {
+                Dictionary<string, object> draw = Map(rawDraw, $"{name} Draw");
+                var steps = new List<float>();
+                foreach (object step in ListOf(draw, "Steps")) steps.Add(Convert.ToSingle(step, System.Globalization.CultureInfo.InvariantCulture));
+                kit.Draw = new DrawDefinition
+                {
+                    StartSeconds    = Number(draw, "StartSeconds", name, GameConfig.ChannelStartSeconds),
+                    StepSeconds     = Number(draw, "StepSeconds", name, GameConfig.ChannelStepSeconds),
+                    HoldsThroughHit = Number(draw, "HoldsThroughHit", name, 0f),
+                    Steps           = steps.ToArray(),
+                };
+                Require(steps.Count > 0 && steps.TrueForAll(s => s > 0f) && kit.Draw.StepSeconds > 0f && kit.Draw.StartSeconds >= 0f,
+                        $"{name} Draw", "'Steps' above 0 and a 'StepSeconds' above 0");
+            }
+
+            if (map.ContainsKey("Against"))
+                foreach (object raw in ListOf(map, "Against"))
+                {
+                    Dictionary<string, object> against = Map(raw, $"{name} Against");
+                    kit.Against.Add(new AgainstDefinition
+                    {
+                        Enemy           = Text(against, "Enemy", name),
+                        EmpowerCasts    = (int)Number(against, "EmpowerCasts", name, 0f),
+                        MarkEffectScale = Number(against, "MarkEffectScale", name, 1f),
+                        GuardedPourMend = Number(against, "GuardedPourMend", name, 0f),
+                    });
+                }
         }
 
         private static StatusDefinition ReadStatus(Dictionary<string, object> map)
@@ -102,8 +157,11 @@ namespace Fenrir.Casting
                 FlightFar  = Number(map, "FlightFar", where),
                 Recover    = Number(map, "Recover", where),
                 Cost       = Number(map, "Cost", where, 0f),
-                Damage     = Number(map, "Damage", where, 1f),
-                Wear       = Number(map, "Wear", where, 1f),
+                Damage     = Number(map, "Damage", where, 0f),
+                PerMark    = Number(map, "PerMark", where, 0f),
+                Wear       = Number(map, "Wear", where, 0f),
+                RowAt      = (int)Number(map, "RowAt", where, 0f),
+                RowBonus   = Number(map, "RowBonus", where, 0f),
                 Count      = (int)Number(map, "Count", where, 1f),
                 Interval   = Number(map, "Interval", where, 0f),
                 Stacks     = (int)Number(map, "Stacks", where, 0f),
@@ -131,14 +189,17 @@ namespace Fenrir.Casting
                 Cost       = Number(map, "Cost", where),
                 Gather     = Number(map, "Gather", where),
                 CutDamage  = Number(map, "CutDamage", where, 1f),
-                CutWear    = Number(map, "CutWear", where, 1f),
+                CutWear    = Number(map, "CutWear", where, 0f),
                 CutRecover = Number(map, "CutRecover", where, 1f),
                 Reach      = Number(map, "Reach", where, 0f),
                 Deflect    = Number(map, "Deflect", where, 1f),
                 Shatter    = Number(map, "Shatter", where, 0f),
+                ShatterPerMark = Number(map, "ShatterPerMark", where, 0f),
+                Uses       = (int)Number(map, "Uses", where, GameConfig.WeaponUses),
                 Stacks     = (int)Number(map, "Stacks", where, 0f),
                 Status     = StatusOf(map, where, statuses),
             };
+            Require(weapon.Uses >= 1, where, "'Uses' of at least 1");
             Require(weapon.Cost > 0f, where, "'Cost' above 0: a weapon is paid for in energy");
             Require(weapon.Gather >= 0f && weapon.Reach >= 0f && weapon.CutRecover > 0f && weapon.Shatter >= 0f, where, "times of at least 0");
             return weapon;

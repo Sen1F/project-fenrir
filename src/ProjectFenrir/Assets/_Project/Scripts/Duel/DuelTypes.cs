@@ -113,7 +113,8 @@ namespace Fenrir.Duel
         StatusHurt,         // Enemy, Detail = (int)StatusKind, Amount = damage dealt
         StatusSpent,        // Enemy, Detail = (int)StatusKind, Count = stacks spent, Amount = damage dealt; Flag = Amount is health restored instead
         RangeChanged,       // Enemy, Detail = (int)EnemyMovement it begins, Amount = seconds the movement takes; DuelEnemy.Distance says how far it is at every moment
-        SpellLanded,        // Enemy, Detail = slot: a spell's effects on its target apply at this instant
+        SpellLanded,         // Enemy, Detail = slot: a spell's effects on its target apply at this instant
+        WeaponFading,        // Side = hand, Amount = share of its uses left, Count = uses left: the weapon is about to dissipate
     }
 
     public readonly struct DuelEvent
@@ -177,6 +178,13 @@ namespace Fenrir.Duel
         public Fenrir.Casting.ElementKit Kit;
         /// <summary>What the player's form and traits change about casting; null changes nothing.</summary>
         public Fenrir.Casting.CastModifiers CastModifiers;
+        /// <summary>The energy a caster begins with. Null = full.</summary>
+        public float? CasterEnergy;
+        /// <summary>
+        /// The share of its guard the enemy begins with. Below 1 for a player who was defeated without
+        /// ever breaking it, until the first break.
+        /// </summary>
+        public float EnemyGuardStart = 1f;
 
         /// <summary>Deaths to each enemy id earlier in this run; drives pattern-failure classification.</summary>
         public readonly Dictionary<string, int> PriorDeathsByEnemyId = new();
@@ -214,6 +222,8 @@ namespace Fenrir.Duel
         /// <summary>What is left of its guard. Parries, clean evasions and pressure wear it; at nothing it breaks.</summary>
         public float      Guard           { get; internal set; } = GameConfig.EnemyGuardMax;
         public float      GuardFraction   => Guard / GameConfig.EnemyGuardMax;
+        /// <summary>As far as the guard comes back when left alone. Lower than full only until its first break.</summary>
+        public float      GuardCeiling    { get; internal set; } = GameConfig.EnemyGuardMax;
         /// <summary>Its guard is broken: the long opening is under way.</summary>
         public bool       Broken          { get; internal set; }
         /// <summary>

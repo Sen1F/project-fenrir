@@ -41,6 +41,9 @@ namespace Fenrir.Casting
     /// <summary>Where a cast is in its life. The seconds of each phase are in <see cref="CastTimes"/>.</summary>
     public enum CastPhase { None, Gather, Release, Flight, Landing, Recovery }
 
+    /// <summary>How a hand's paid spell is delivered when the hand is held: gathered and let go, or poured while held.</summary>
+    public enum CastDelivery { Gather, Pour }
+
     /// <summary>How a cast ended when it did not land.</summary>
     public enum CastEnd
     {
@@ -90,10 +93,15 @@ namespace Fenrir.Casting
         public float Recover;
         /// <summary>Energy paid when the cast is let go. For a stream: energy a second.</summary>
         public float Cost;
-        /// <summary>Multiplies the damage of this kind of attack (a bolt is a jab, a sweep a slash, a great cast a heavy).</summary>
+        /// <summary>Damage in slashes when it lands in an opening.</summary>
         public float Damage = 1f;
-        /// <summary>Multiplies what this kind of attack wears off a standing guard.</summary>
-        public float Wear = 1f;
+        /// <summary>Damage in slashes added for each mark it spends.</summary>
+        public float PerMark;
+        /// <summary>What it wears off a standing guard, of 100.</summary>
+        public float Wear;
+        /// <summary>Every so many of this cast in a row wears more by this share. 0 = no such rule.</summary>
+        public int   RowAt;
+        public float RowBonus;
         /// <summary>How many are thrown at once; each lands on its own.</summary>
         public int   Count = 1;
         /// <summary>Seconds between the landings of a stream, and between several thrown at once.</summary>
@@ -115,8 +123,9 @@ namespace Fenrir.Casting
         public float Cost;
         public float Gather;
         /// <summary>A cut replaces a bolt (quick) or a sweep (in a way); a held cut replaces the great cast and costs nothing more.</summary>
+        /// <summary>A cut in an opening, in slashes; what it wears off a standing guard; and its recovery against a bare cast's.</summary>
         public float CutDamage  = 1f;
-        public float CutWear    = 1f;
+        public float CutWear;
         public float CutRecover = 1f;
         /// <summary>A cut has no flight. Against an enemy at a distance the caster first steps in, for this long.</summary>
         public float Reach;
@@ -124,8 +133,17 @@ namespace Fenrir.Casting
         public float Deflect = 1f;
         public StatusKind? Status;
         public int   Stacks;
-        /// <summary>Its finisher shatters it in a burst worth this many slashes; it can be conjured again for its price. 0 = it never shatters.</summary>
+        /// <summary>
+        /// A held cut shatters it in a burst worth this many slashes, and more for each mark spent;
+        /// it can be conjured again for its price. 0 = it never shatters.
+        /// </summary>
         public float Shatter;
+        public float ShatterPerMark;
+        /// <summary>
+        /// How many cuts it lasts, a parry with it being a cut. The one that empties it still counts;
+        /// then it dissipates and has to be conjured, and paid for, again.
+        /// </summary>
+        public int   Uses = GameConfig.WeaponUses;
     }
 
     /// <summary>
@@ -164,6 +182,34 @@ namespace Fenrir.Casting
         public float FinisherHeal;
     }
 
+    /// <summary>What lays a mark on the enemy.</summary>
+    public enum MarkSource { Parry, FlickInString, PerfectGuard, Guard, LateEvasion }
+
+    /// <summary>How an element draws energy in: what each step held gives, and what ends it.</summary>
+    public sealed class DrawDefinition
+    {
+        public float   StartSeconds = GameConfig.ChannelStartSeconds;
+        public float   StepSeconds  = GameConfig.ChannelStepSeconds;
+        /// <summary>Energy for each step held; the last value repeats.</summary>
+        public float[] Steps = { GameConfig.ChannelStepEnergy };
+        /// <summary>A hit that takes less than this share of maximum health does not end it. 0 = every hit ends it.</summary>
+        public float   HoldsThroughHit;
+
+        public float StepEnergy(int step) => Steps[Math.Min(Math.Max(step, 1), Steps.Length) - 1];
+    }
+
+    /// <summary>What one element does better and must beware of against one enemy. Each is a plain number the fight reads.</summary>
+    public sealed class AgainstDefinition
+    {
+        public string Enemy = "";
+        /// <summary>Paid casts a strengthening spell lasts for. 0 = the usual one.</summary>
+        public int   EmpowerCasts;
+        /// <summary>Multiplies what unspent marks do to this enemy.</summary>
+        public float MarkEffectScale = 1f;
+        /// <summary>Each step poured into this enemy's standing guard gives the guard this much back.</summary>
+        public float GuardedPourMend;
+    }
+
     /// <summary>Everything one element casts with.</summary>
     public sealed class ElementKit
     {
@@ -177,6 +223,18 @@ namespace Fenrir.Casting
         /// <summary>Times of a spell that names none of its own.</summary>
         public ShapeDefinition Burst;
         public readonly Dictionary<StatusKind, StatusDefinition> Statuses = new();
+
+        /// <summary>The state this element's marks are, or null if it lays none.</summary>
+        public StatusDefinition Mark;
+        public readonly List<MarkSource> MarksFrom = new();
+        /// <summary>What an answer wears off the enemy's guard for this element, where it differs from the usual.</summary>
+        public float? ParryWear, PerfectGuardWear, EvadeWear;
+        /// <summary>An evasion begun this close to the blow is a late one, and what it wears. 0 = the element has none.</summary>
+        public float LateEvadeSeconds, LateEvadeWear;
+        public DrawDefinition Draw = new();
+        public readonly List<AgainstDefinition> Against = new();
+
+        public AgainstDefinition AgainstEnemy(string id) => Against.Find(a => a.Enemy == id);
 
         public ShapeDefinition Of(CastShape shape) => shape switch
         {
@@ -248,10 +306,17 @@ namespace Fenrir.Casting
         /// <summary>Energy drawn in by channelling, the one way it comes back in a fight.</summary>
         void  Gain(float energy);
         /// <summary>
-        /// A hand holding one of the element's spells was pressed. The fight checks that it may be
-        /// cast, takes its price and answers with <see cref="Caster.BeginSpell"/>; false if it may not.
+        /// A hand has been held long enough to mean its paid spell. The fight says how that spell is
+        /// delivered and with what times, or null if the hand has nothing it may cast.
         /// </summary>
-        bool  SpellPressed(Hand hand, int slot);
+        CastDelivery? SpellHeld(Hand hand, int slot, out CastTimes times);
+        /// <summary>A gathered spell is being let go: the fight takes its price. False, and nothing paid, if it cannot.</summary>
+        bool  SpellPaid(Cast cast);
+        /// <summary>
+        /// A step of a spell that pours. The fight takes the step's price and does what the step
+        /// does. False, and nothing paid, if it cannot; <paramref name="last"/> if the pour ends with this step.
+        /// </summary>
+        bool  Poured(Hand hand, int slot, int index, out bool last);
 
         /// <summary>A hand changed what it is doing or what it holds.</summary>
         void HandsChanged();
@@ -263,7 +328,10 @@ namespace Fenrir.Casting
         void Ended(Cast cast, CastEnd how);
         void StreamChanged(Hand hand, bool on, CastEnd? how);
         /// <summary>The weapon was conjured into a hand, or left it (shattered: broken by its own finisher).</summary>
-        void WeaponChanged(Hand hand, bool held, bool shattered);
+        /// <param name="spent">It ran out of uses and dissipated, doing nothing.</param>
+        void WeaponChanged(Hand hand, bool held, bool shattered, bool spent);
+        /// <summary>The weapon was used once more; <paramref name="left"/> is the share of its uses that remains.</summary>
+        void WeaponWorn(Hand hand, float left, int usesLeft);
         void ChannelChanged(bool on);
     }
 }

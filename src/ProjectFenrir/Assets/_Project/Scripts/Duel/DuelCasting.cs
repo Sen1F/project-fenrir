@@ -1,52 +1,619 @@
 using System;
 using Fenrir.Casting;
 using Fenrir.Config;
+using Fenrir.Traits;
 
 namespace Fenrir.Duel
 {
     /// <summary>
-    /// The caster's side of a duel (SPELLCASTING.md): the intents of the two hands and what the
-    /// fight shows of them. Present when <see cref="DuelSetup.Kit"/> is set.
+    /// The player as a caster. With a kit in the setup, the two hands of <see cref="Caster"/> take
+    /// the place of the sword: this part of the fight passes the player's intents to them and
+    /// decides what each cast does when it lands. Without a kit none of this runs.
+    ///
+    /// What sets one element apart from another is read from its kit, never from its name.
     /// </summary>
-    public sealed partial class DuelEngine
+    public sealed partial class DuelEngine : ICastHost
     {
-        private Caster _caster;
+        private const int HandShift = 8;   // a kept cast remembers its hand above its direction
 
-        /// <summary>The player is a caster: every attack has a gather, a flight and a landing.</summary>
+        private Caster _caster;
+        private AgainstDefinition _against;                // the element's pair against the enemy in front
+        private bool   _guardFresh;
+        private readonly float[] _poured = new float[2];   // damage dealt by the pour under way, by hand
+        private float  _drawn;                             // energy drawn by the channel under way
+        private CastShape _rowShape;                       // light casts of one shape landed in a row on the guard
+        private int    _row;
+
         public bool IsCaster => _caster != null;
-        /// <summary>The two hands: what each holds and does, the casts in flight. Null without a kit.</summary>
+        /// <summary>The player's hands, or null in a fight without casting.</summary>
         public Caster Hands => _caster;
         public bool IsChannelling => _caster != null && _caster.Channelling;
         public bool IsArmed       => _caster != null && _caster.Armed;
         public bool IsStreaming   => _caster != null && _caster.Streaming;
+        /// <summary>The share of the conjured weapon's uses that is left: 1 fresh, 0 none held.</summary>
+        public float WeaponLeft   => _caster != null ? _caster.WeaponLeft : 0f;
+        /// <summary>Marks lying on the enemy in front.</summary>
+        public int  Marks => Front != null && MarkKind is StatusKind kind ? Front.Statuses.Stacks(kind) : 0;
 
-        // ── Intents of the hands ──────────────────────────────────────────────
+        private bool  HandsCommitted => _caster != null && _caster.Committed;
+        private float PerfectWindow  => IsCaster
+            ? Math.Max(GameConfig.PerfectBlockWindow, GameConfig.ParryWindowSeconds) : GameConfig.PerfectBlockWindow;
+        private StatusKind? MarkKind => _setup.Kit?.Mark?.Kind;
+        private int   EmpowerCasts   => _against != null && _against.EmpowerCasts > 0 ? _against.EmpowerCasts : 1;
 
-        /// <summary>The press on a hand went down: it casts what it holds. Never lost: if the hand is busy it begins when it is free.</summary>
-        public void HandPress(Hand hand) => throw new NotImplementedException();
+        private void BeginCasting()
+        {
+            if (_setup.Kit == null) return;
+            _caster  = new Caster(_setup.Kit, this, _setup.CastModifiers);
+            _against = _setup.Kit.AgainstEnemy(_enemies[0].Definition.Id);
+            Energy   = Math.Min(GameConfig.EnergyMax, Math.Max(0f, _setup.CasterEnergy ?? GameConfig.EnergyMax));
+            foreach (DuelEnemy enemy in _enemies)
+            {
+                enemy.GuardCeiling = GameConfig.EnemyGuardMax * Math.Min(1f, Math.Max(0f, _setup.EnemyGuardStart));
+                enemy.Guard    = enemy.GuardCeiling;
+                enemy.Distance = 1f;
+                enemy.Movement = EnemyMovement.Stalking;
+            }
+        }
 
-        /// <summary>The press moved far enough to be a flick: a sweep that way, and the deflection of a blow it meets.</summary>
-        public void HandFlick(Hand hand, CastWay way) => throw new NotImplementedException();
+        // ── Intents ───────────────────────────────────────────────────────────
 
-        /// <summary>The press was let go: a tap is a bolt, a stream stops, the great cast is released.</summary>
-        public void HandRelease(Hand hand) => throw new NotImplementedException();
+        /// <summary>
+        /// The press on a hand went down. Let go quickly it is a bolt, flicked a sweep, held the
+        /// paid spell of that hand; both hands held with the same spell gather the great cast.
+        /// </summary>
+        public void HandPress(Hand hand)
+        {
+            if (!IsCaster || Outcome != DuelOutcome.Ongoing) return;
+            _caster.Press(hand);
+        }
 
-        /// <summary>A bolt in one go, as a key gives it. True if it happened or is kept for the first instant it can.</summary>
-        public bool Bolt(Hand hand = Hand.Right) => throw new NotImplementedException();
+        /// <summary>
+        /// The press moved far enough to be a flick: a sweep that way, and the parry of a blow it is
+        /// thrown against. Kept for the first instant it can happen if the hand is busy.
+        /// </summary>
+        public bool HandFlick(Hand hand, CastWay way)
+        {
+            if (!IsCaster || Outcome != DuelOutcome.Ongoing || way == CastWay.None) return false;
+            if (_caster.Flick(hand, way) || _caster.Begin(hand, CastShape.Sweep, way))
+            {
+                ArmParry(way);
+                return true;
+            }
+            return Buffer(Intent.Slash, ((int)hand << HandShift) | (int)way);
+        }
 
-        /// <summary>A sweep in one go, as an arrow key gives it. True if it happened or is kept.</summary>
-        public bool Sweep(CastWay way, Hand hand = Hand.Right) => throw new NotImplementedException();
+        /// <summary>The press on a hand was let go. A tap that could not begin yet is kept as a bolt.</summary>
+        public void HandRelease(Hand hand)
+        {
+            if (!IsCaster) return;
+            bool pending = _caster.Pending(hand);
+            _caster.Release(hand);
+            if (pending && Outcome == DuelOutcome.Ongoing) Buffer(Intent.Jab, (int)hand << HandShift);
+        }
 
-        /// <summary>Changes what a hand holds, without a pause: Caster.ChoiceElement, a spell (1 to 3), Caster.ChoiceWard.</summary>
-        public bool Choose(Hand hand, int choice) => throw new NotImplementedException();
+        /// <summary>A bolt in one go, as a key gives it.</summary>
+        public bool Bolt(Hand hand = Hand.Right)
+        {
+            if (!IsCaster || Outcome != DuelOutcome.Ongoing) return false;
+            return _caster.Begin(hand, CastShape.Bolt, CastWay.None) || Buffer(Intent.Jab, (int)hand << HandShift);
+        }
 
-        /// <summary>The next thing this hand may hold, skipping spells not yet unlocked.</summary>
-        public bool ChooseNext(Hand hand) => throw new NotImplementedException();
+        /// <summary>A sweep in one go, as an arrow key gives it.</summary>
+        public bool Sweep(CastWay way, Hand hand = Hand.Right) => HandFlick(hand, way);
 
-        /// <summary>Conjures the weapon into a hand, or lets go of the one held.</summary>
-        public bool Conjure(Hand hand = Hand.Right) => throw new NotImplementedException();
+        /// <summary>Puts the spell of a slot into a hand, in the middle of the fight.</summary>
+        public bool Choose(Hand hand, int slot)
+        {
+            if (!IsCaster || slot < 0 || slot >= Math.Min(SpellCount, Caster.Choices) || !IsSpellUnlocked(slot)) return false;
+            if (!_caster.Choose(hand, slot)) return false;
+            Raise(new DuelEvent(DuelEventType.SpellChosen, FrontIndex, SideOf(hand), detail: slot));
+            return true;
+        }
 
-        /// <summary>Channelling: hold to draw energy in, standing still. False if it could not begin.</summary>
-        public bool Channel(bool held) => throw new NotImplementedException();
+        /// <summary>The next spell the player has, into that hand.</summary>
+        public bool ChooseNext(Hand hand)
+        {
+            if (!IsCaster) return false;
+            int count = Math.Min(SpellCount, Caster.Choices);
+            for (int step = 1; step < count; step++)
+            {
+                int slot = (_caster.ChoiceOf(hand) + step) % count;
+                if (IsSpellUnlocked(slot)) return Choose(hand, slot);
+            }
+            return false;
+        }
+
+        /// <summary>Conjures the weapon of the element into a hand, or lets go of the one held.</summary>
+        public bool Conjure(Hand hand = Hand.Right)
+            => IsCaster && Outcome == DuelOutcome.Ongoing && _action == PlayerAction.Ready && _caster.ToggleWeapon(hand);
+
+        /// <summary>
+        /// Drawing energy in: held, standing still. It ends with any cast, evasion or guard, and
+        /// with being hit; what was drawn is kept.
+        /// </summary>
+        public bool Channel(bool held)
+        {
+            if (!IsCaster) return false;
+            if (!held) return _caster.SetChannel(false);
+            if (Outcome != DuelOutcome.Ongoing || _action != PlayerAction.Ready || _blocking || IsDodging) return false;
+            return _caster.SetChannel(true);
+        }
+
+        private void ArmParry(CastWay way)
+        {
+            NoteAttackAttempt();
+            _parryArmed     = true;
+            _parryTime      = Time;
+            _parryDirection = way switch
+            {
+                CastWay.Left   => SlashDirection.Left,
+                CastWay.Right  => SlashDirection.Right,
+                CastWay.Rising => SlashDirection.Up,
+                _              => SlashDirection.Down,
+            };
+        }
+
+        /// <summary>A kept bolt or sweep happens if its hand is now free. True if the kept input was a cast.</summary>
+        private bool FlushCast()
+        {
+            if (_buffered != Intent.Jab && _buffered != Intent.Slash) return false;
+            if (Time - _bufferedAt > GameConfig.InputBufferSeconds) { _buffered = Intent.None; return true; }
+
+            Hand hand   = (Hand)(_bufferedArg >> HandShift);
+            CastWay way = _buffered == Intent.Slash ? (CastWay)(_bufferedArg & ((1 << HandShift) - 1)) : CastWay.None;
+            if (!_caster.IsFree(hand)) return true;
+            _buffered = Intent.None;
+            if (_caster.Begin(hand, way == CastWay.None ? CastShape.Bolt : CastShape.Sweep, way) && way != CastWay.None) ArmParry(way);
+            return true;
+        }
+
+        // ── Time ──────────────────────────────────────────────────────────────
+
+        private float NextCastChangeIn()
+        {
+            float next = _caster.NextChangeIn;
+            foreach (DuelEnemy enemy in _enemies)
+                if (!enemy.IsDead) next = Math.Min(next, enemy.Statuses.NextChangeIn);
+            if ((_buffered == Intent.Jab || _buffered == Intent.Slash) && _caster.IsFree((Hand)(_bufferedArg >> HandShift))) next = 0f;
+            return next;
+        }
+
+        private void TickCasting(float dt)
+        {
+            if (!IsCaster) return;
+            _caster.Tick(dt);
+            SyncCaster();
+        }
+
+        private void SyncCaster()
+        {
+            if (_caster == null) return;
+            _caster.Stopped  = _action != PlayerAction.Ready;
+            _caster.Guarding = _blocking;
+        }
+
+        /// <summary>The enemy's marks do their work and fade, and it keeps its distance or closes it.</summary>
+        private void AdvanceCasterEnemy(DuelEnemy enemy, float dt)
+        {
+            int index = _enemies.IndexOf(enemy);
+            float scale = _against?.MarkEffectScale ?? 1f;
+            enemy.Statuses.Tick(dt,
+                (kind, amount) =>
+                {
+                    float dealt = DamageEnemy(index, amount * scale * _slashDamage, landedInOpening: false);
+                    Raise(new DuelEvent(DuelEventType.StatusHurt, index, amount: dealt, detail: (int)kind));
+                },
+                kind => Raise(new DuelEvent(DuelEventType.StatusChanged, index, detail: (int)kind)));
+            if (enemy.IsDead) return;
+
+            // Between strings it draws off and stalks; with a string it comes in; open, it stays where it is.
+            EnemyMovement movement = enemy.Movement;
+            if (enemy.State == EnemyState.Idle)
+            {
+                enemy.Distance = Math.Min(1f, enemy.Distance + dt / GameConfig.DrawOffSeconds);
+                movement = enemy.Distance < 1f ? EnemyMovement.DrawingOff : EnemyMovement.Stalking;
+            }
+            else if (!enemy.IsOpen)
+            {
+                enemy.Distance = Math.Max(0f, enemy.Distance - dt / GameConfig.CloseInSeconds);
+                movement = enemy.Distance > 0f ? EnemyMovement.Closing : EnemyMovement.InReach;
+            }
+            if (movement == enemy.Movement) return;
+            enemy.Movement = movement;
+            Raise(new DuelEvent(DuelEventType.RangeChanged, index, amount: enemy.Distance, detail: (int)movement));
+        }
+
+        /// <summary>A clean hit: whatever was in the hands is lost, and one mark goes out.</summary>
+        private void CasterStruck(int attacker, float damage)
+        {
+            if (!IsCaster) return;
+            float holds = _setup.Kit.Draw.HoldsThroughHit;
+            _caster.Break(keepChannel: holds > 0f && damage < holds * PlayerMaxHp);
+            SyncCaster();
+            _row = 0;
+            if (MarkKind is StatusKind kind && _enemies[attacker].Statuses.Take(kind, GameConfig.MarksLostOnHit) > 0)
+                Raise(new DuelEvent(DuelEventType.StatusChanged, attacker, detail: (int)kind, count: _enemies[attacker].Statuses.Stacks(kind)));
+        }
+
+        // ── Marks and wear ────────────────────────────────────────────────────
+
+        /// <summary>Lays a mark if this element's marks come from that.</summary>
+        private void MarkFrom(MarkSource source, int index)
+        {
+            if (!IsCaster || !_setup.Kit.MarksFrom.Contains(source)) return;
+            DuelEnemy enemy = _enemies[index];
+            if (enemy.IsDead || enemy.IsOpen) return;
+            int now = enemy.Statuses.Add(_setup.Kit.Mark, 1 + (_setup.CastModifiers?.ExtraStacks ?? 0));
+            Raise(new DuelEvent(DuelEventType.StatusChanged, index, detail: (int)_setup.Kit.Mark.Kind, count: now));
+        }
+
+        /// <summary>Takes marks off the enemy for a paid cast. Returns how many it took.</summary>
+        private int SpendMarks(int index, int atMost = int.MaxValue)
+        {
+            if (!(MarkKind is StatusKind kind)) return 0;
+            int taken = _enemies[index].Statuses.Take(kind, atMost);
+            if (taken > 0)
+                Raise(new DuelEvent(DuelEventType.StatusSpent, index, detail: (int)kind, count: taken));
+            return taken;
+        }
+
+        /// <summary>What an evasion wears off the guard; for an element with a late evasion, that one wears its own amount and may lay a mark.</summary>
+        private float EvadeWear(float sinceDodge, int index)
+        {
+            ElementKit kit = _setup.Kit;
+            if (kit == null) return GameConfig.GuardWearEvade;
+            if (kit.LateEvadeSeconds > 0f && sinceDodge <= kit.LateEvadeSeconds)
+            {
+                MarkFrom(MarkSource.LateEvasion, index);
+                return kit.LateEvadeWear;
+            }
+            return kit.EvadeWear ?? GameConfig.GuardWearEvade;
+        }
+
+        // ── What the hands ask and tell ───────────────────────────────────────
+
+        float ICastHost.Energy => Energy;
+        bool  ICastHost.TargetNear => Front == null || Front.Near;
+
+        bool ICastHost.Spend(float energy)
+        {
+            if (Energy + Epsilon < energy) return false;
+            Energy = Math.Max(0f, Energy - energy);
+            return true;
+        }
+
+        void ICastHost.Gain(float energy)
+        {
+            float before = Energy;
+            Energy  = Math.Min(GameConfig.EnergyMax, Energy + energy);
+            _drawn += Energy - before;
+            Raise(new DuelEvent(DuelEventType.ChannelStep, FrontIndex, amount: Energy - before));
+        }
+
+        void ICastHost.HandsChanged() => Raise(new DuelEvent(DuelEventType.HandsChanged, FrontIndex));
+
+        void ICastHost.Released(Cast cast)
+        {
+            // Judged here, shown when it lands.
+            DuelEnemy front = Front;
+            cast.Open     = front != null && front.IsOpen;
+            cast.Finisher = cast.Open && cast.Shape != CastShape.Bolt && IsFinisher(front);
+            NoteAttackAttempt();
+            Raise(new DuelEvent(DuelEventType.CastReleased, FrontIndex, SideOf(cast.Hand), cast.Times.ReleaseToLanding,
+                                cast.Open, (int)cast.Shape, (int)cast.Way));
+        }
+
+        void ICastHost.Landed(Cast cast)
+        {
+            int target = FrontIndex;
+            if (Outcome != DuelOutcome.Ongoing || target < 0 || _enemies[target].IsDead) return;
+            _blowDirection = cast.Way == CastWay.None ? NoDirection : (int)cast.Way;
+            switch (cast.Shape)
+            {
+                case CastShape.Great: LandGreat(target, cast); break;
+                case CastShape.Burst: LandSpell(target, cast); break;
+                default:              LandLight(target, cast); break;
+            }
+        }
+
+        void ICastHost.Ended(Cast cast, CastEnd how)
+            => Raise(new DuelEvent(DuelEventType.CastEnded, FrontIndex, SideOf(cast.Hand), detail: (int)cast.Shape, count: (int)how));
+
+        void ICastHost.StreamChanged(Hand hand, bool on, CastEnd? how)
+        {
+            int h = hand == Hand.Left ? 0 : 1;
+            if (on)
+            {
+                _poured[h] = 0f;
+                Raise(new DuelEvent(DuelEventType.StreamStarted, FrontIndex, SideOf(hand), detail: _caster.ChoiceOf(hand)));
+                return;
+            }
+
+            // Let go as the opening closes, it ends in a burst worth a share of what was poured.
+            int target = FrontIndex;
+            DuelEnemy enemy = Front;
+            float burst = 0f;
+            if (how == null && _poured[h] > 0f && enemy != null && enemy.IsOpen && enemy.StateTimer <= GameConfig.PourBurstWindowSeconds)
+            {
+                bool finisher = IsFinisher(enemy);
+                burst = DamageEnemy(target, _poured[h] * GameConfig.PourBurstFraction, landedInOpening: true);
+                Raise(new DuelEvent(DuelEventType.SpellLanded, target, SideOf(hand), burst, true, _caster.ChoiceOf(hand)));
+                if (finisher) Finish(target, burst, NoDirection);
+            }
+            if (_poured[h] > 0f && _empowerHits > 0) _empowerHits--;
+            _poured[h] = 0f;
+            Raise(new DuelEvent(DuelEventType.StreamEnded, FrontIndex, SideOf(hand), burst, burst > 0f,
+                                _caster.ChoiceOf(hand), how.HasValue ? (int)how.Value : -1));
+        }
+
+        void ICastHost.WeaponChanged(Hand hand, bool held, bool shattered, bool spent)
+            => Raise(new DuelEvent(held ? DuelEventType.WeaponConjured : DuelEventType.WeaponDropped, FrontIndex, SideOf(hand),
+                                   flag: shattered, detail: spent ? 1 : 0));
+
+        void ICastHost.WeaponWorn(Hand hand, float left, int usesLeft)
+        {
+            if (usesLeft > 0 && usesLeft <= GameConfig.WeaponWarnUses)
+                Raise(new DuelEvent(DuelEventType.WeaponFading, FrontIndex, SideOf(hand), left, count: usesLeft));
+        }
+
+        void ICastHost.ChannelChanged(bool on)
+        {
+            if (!on)
+            {
+                Raise(new DuelEvent(DuelEventType.ChannelEnded, FrontIndex, amount: _drawn));
+                return;
+            }
+
+            _drawn = 0f;
+            DuelEnemy enemy = Front;
+            bool threat = enemy != null && !enemy.IsOpen;
+            if (enemy != null)
+            {
+                // Drawing gives up the combo; and an enemy that is not open comes for it.
+                enemy.Combo = 0;
+                enemy.Sequence.Clear();
+                if (enemy.State == EnemyState.Idle && enemy.StateTimer > GameConfig.ChannelNoticeSeconds)
+                    enemy.StateTimer = GameConfig.ChannelNoticeSeconds;
+            }
+            Raise(new DuelEvent(DuelEventType.ChannelStarted, FrontIndex, flag: threat));
+        }
+
+        CastDelivery? ICastHost.SpellHeld(Hand hand, int slot, out CastTimes times)
+        {
+            times = default;
+            if (_action != PlayerAction.Ready || slot >= SpellCount || !IsSpellUnlocked(slot)) return null;
+
+            SpellDefinition spell = _setup.Spells[slot];
+            ElementKit kit        = _setup.Kit;
+            CastModifiers mods    = _setup.CastModifiers ?? CastModifiers.None;
+            if (spell.Delivery == CastDelivery.Pour)
+            {
+                times = new CastTimes(kit.Stream.Interval, 0f, 0f, kit.Stream.Recover);
+                return CastDelivery.Pour;
+            }
+
+            ShapeDefinition burst = kit.Burst;
+            bool near = Front == null || Front.Near;
+            times = new CastTimes((spell.Gather > 0f ? spell.Gather : burst.Gather) * mods.GatherScale, burst.Release,
+                                  (near ? burst.FlightNear : burst.FlightFar) * mods.FlightScale, burst.Recover * mods.RecoverScale);
+            Raise(new DuelEvent(DuelEventType.CastGathering, FrontIndex, SideOf(hand), times.Gather, detail: slot));
+            return CastDelivery.Gather;
+        }
+
+        bool ICastHost.SpellPaid(Cast cast)
+        {
+            SpellDefinition spell = _setup.Spells[cast.Slot];
+            if (!Pay(spell, spell.Cost)) return false;
+            Raise(new DuelEvent(DuelEventType.SpellCast, FrontIndex, SideOf(cast.Hand), detail: cast.Slot));
+            // What a spell does to its caster happens as it is let go; what it does to the enemy, when it lands.
+            foreach (SpellEffect effect in spell.Effects)
+                if (!OnTarget(effect)) Apply(effect, cast.Slot);
+            return true;
+        }
+
+        bool ICastHost.Poured(Hand hand, int slot, int index, out bool last)
+        {
+            last = false;
+            int target = FrontIndex;
+            if (target < 0 || slot >= SpellCount) return false;
+
+            SpellDefinition spell = _setup.Spells[slot];
+            int steps = Math.Max(1, _setup.Kit.Stream.Count);
+            if (index > 0)
+            {
+                if (!((ICastHost)this).Spend(spell.Cost * CostScale / steps)) return false;
+            }
+            else
+            {
+                if (!Pay(spell, spell.Cost / steps)) return false;
+                Raise(new DuelEvent(DuelEventType.SpellCast, target, SideOf(hand), detail: slot));
+            }
+
+            DuelEnemy enemy = _enemies[target];
+            bool open = enemy.IsOpen;
+            float slashes = SpellDamage(spell) / steps;
+            if (open)
+            {
+                slashes += spell.PerMark * SpendMarks(target, 1);
+                if (index == 0) enemy.Combo++;
+            }
+            else
+            {
+                slashes *= GameConfig.PaidCastGuardedFraction;
+                if (_against != null && _against.GuardedPourMend > 0f)
+                    enemy.Guard = Math.Min(GameConfig.EnemyGuardMax, enemy.Guard + _against.GuardedPourMend);
+            }
+            if (_empowerHits > 0) slashes *= 1f + _empowerBonus;
+
+            float dealt = DamageEnemy(target, slashes * _slashDamage * ElementalMultiplier(_setup.PlayerElement, enemy.Definition.Element), open);
+            _poured[hand == Hand.Left ? 0 : 1] += dealt;
+            Raise(new DuelEvent(DuelEventType.SpellLanded, target, SideOf(hand), dealt, open, slot, index));
+            last = index + 1 >= steps;
+            return true;
+        }
+
+        // ── Landings ──────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// A bolt, a sweep or a cut. In an opening it hurts a little. On a standing guard it only
+        /// wears it; thrown while a string is under way it may also lay a mark. An idle guard that
+        /// has caught enough knocks the next one away.
+        /// </summary>
+        private void LandLight(int target, Cast cast)
+        {
+            DuelEnemy enemy = _enemies[target];
+            WeaponDefinition weapon = cast.Cut ? _setup.Kit.Weapon : null;
+            ShapeDefinition shape   = cast.Definition;
+
+            if (cast.Open || enemy.IsOpen)
+            {
+                float slashes = weapon != null ? weapon.CutDamage : shape.Damage;
+                if (cast.Finisher) slashes *= GameConfig.FinisherDamageMultiplier;
+                if (enemy.IsOpen) enemy.Combo++;
+                _row = 0;
+                _lightLanded++;
+                HealIfLow(_form.LowHealthHitHeal);
+                float dealt = DamageEnemy(target, slashes * _slashDamage, landedInOpening: true);
+                Raise(new DuelEvent(DuelEventType.CastLanded, target, SideOf(cast.Hand), dealt, true, (int)cast.Shape, enemy.Combo));
+                if (cast.Finisher) Finish(target, dealt, _blowDirection);
+                return;
+            }
+
+            bool inString = enemy.State == EnemyState.Telegraph;
+            if (!inString)
+            {
+                int token = cast.Way == CastWay.None ? JabToken : (int)cast.Way;
+                enemy.GuardStruck = true;
+                if (enemy.PressCount >= GameConfig.PressLimit)
+                {
+                    enemy.PressCount = 0;
+                    enemy.LastPress  = DuelEnemy.NoPress;
+                    _row         = 0;
+                    _buffered    = Intent.None;
+                    _parryArmed  = false;
+                    _action      = PlayerAction.HitStun;
+                    _actionTimer = GameConfig.PlayerParriedSeconds;
+                    _caster.Break();
+                    RefreshBlock();
+                    enemy.StateTimer = Math.Min(enemy.StateTimer, GameConfig.RiposteDelaySeconds);
+                    Raise(new DuelEvent(DuelEventType.AttackParried, target, detail: (int)cast.Shape, count: (int)cast.Way));
+                    return;
+                }
+                enemy.PressCount++;
+                if (enemy.LastPress == token)
+                {
+                    _row = 0;
+                    Raise(new DuelEvent(DuelEventType.AttackSlipped, target, detail: (int)cast.Shape, count: (int)cast.Way));
+                    return;
+                }
+                enemy.LastPress = token;
+            }
+
+            // Kept up without a break, some elements' light casts bite harder.
+            _row      = _rowShape == cast.Shape ? _row + 1 : 1;
+            _rowShape = cast.Shape;
+            float wear = weapon != null ? weapon.CutWear : shape.Wear;
+            if (weapon == null && shape.RowAt > 0 && _row % shape.RowAt == 0) wear *= 1f + shape.RowBonus;
+
+            if (inString && weapon == null) MarkFrom(MarkSource.FlickInString, target);
+            Raise(new DuelEvent(DuelEventType.CastLanded, target, SideOf(cast.Hand), 0f, false, (int)cast.Shape, Marks));
+            Wear(target, wear, inString ? GuardWear.Trade : GuardWear.Press);
+        }
+
+        /// <summary>The great cast of both hands, or the held cut that shatters the weapon.</summary>
+        private void LandGreat(int target, Cast cast)
+        {
+            DuelEnemy enemy = _enemies[target];
+            WeaponDefinition weapon = cast.Cut ? _setup.Kit.Weapon : null;
+            float slashes = weapon != null ? weapon.Shatter : cast.Definition.Damage;
+            float perMark = weapon != null ? weapon.ShatterPerMark : cast.Definition.PerMark;
+            bool open = cast.Open || enemy.IsOpen;
+
+            int marks = 0;
+            if (open)
+            {
+                marks    = SpendMarks(target);
+                slashes += perMark * marks;
+                if (cast.Finisher) slashes *= GameConfig.FinisherDamageMultiplier;
+                if (enemy.IsOpen) enemy.Combo++;
+            }
+            else slashes *= GameConfig.PaidCastGuardedFraction;
+
+            _heavyLanded++;
+            float dealt = DamageEnemy(target, slashes * _slashDamage, open);
+            Raise(new DuelEvent(DuelEventType.CastLanded, target, SideOf(cast.Hand), dealt, open, (int)cast.Shape, marks));
+            if (weapon != null) _caster.DropWeapon(shattered: true);
+            if (Outcome != DuelOutcome.Ongoing) return;
+            if (!open) Wear(target, cast.Definition.Wear, GuardWear.Heavy);
+            else if (cast.Finisher) Finish(target, dealt, NoDirection);
+        }
+
+        /// <summary>A gathered spell lands: its damage with the marks it spends, then what else it does to the enemy.</summary>
+        private void LandSpell(int target, Cast cast)
+        {
+            DuelEnemy enemy = _enemies[target];
+            SpellDefinition spell = _setup.Spells[cast.Slot];
+            bool open = cast.Open || enemy.IsOpen;
+
+            float slashes = SpellDamage(spell), dealt = 0f;
+            int marks = 0;
+            if (slashes > 0f)
+            {
+                if (open)
+                {
+                    marks    = SpendMarks(target);
+                    slashes += spell.PerMark * marks;
+                    if (cast.Finisher) slashes *= GameConfig.FinisherDamageMultiplier;
+                    if (enemy.IsOpen) enemy.Combo++;
+                }
+                else slashes *= GameConfig.PaidCastGuardedFraction;
+                if (_empowerHits > 0) { _empowerHits--; slashes *= 1f + _empowerBonus; }
+                if (cast.Hand == Hand.Both) slashes *= GameConfig.TogetherSpellFactor;
+                dealt = DamageEnemy(target, slashes * _slashDamage * ElementalMultiplier(_setup.PlayerElement, enemy.Definition.Element), open);
+            }
+            Raise(new DuelEvent(DuelEventType.SpellLanded, target, SideOf(cast.Hand), dealt, open, cast.Slot, marks));
+
+            foreach (SpellEffect effect in spell.Effects)
+            {
+                if (Outcome != DuelOutcome.Ongoing || enemy.IsDead) return;
+                if (OnTarget(effect) && effect.Type != SpellEffectType.Damage) Apply(effect, cast.Slot);
+            }
+            if (Outcome == DuelOutcome.Ongoing && open && cast.Finisher) Finish(target, dealt, NoDirection);
+        }
+
+        // ── Parts ─────────────────────────────────────────────────────────────
+
+        private float CostScale => (_setup.CastModifiers ?? CastModifiers.None).CostScale;
+
+        /// <summary>Takes a paid cast's price and tells the hidden traits how full the caster was. False, and nothing paid, without the energy.</summary>
+        private bool Pay(SpellDefinition spell, float cost)
+        {
+            cost *= CostScale;
+            if (Energy + Epsilon < cost) return false;
+            if (Energy >= GameConfig.CasterHighEnergyFraction * GameConfig.EnergyMax) _emit(new AbilityUsedFullEnergyEvent());
+            else if (Energy <= GameConfig.AbilityLowEnergyFraction * GameConfig.EnergyMax) _emit(new AbilityUsedLowEnergyEvent());
+            Energy = Math.Max(0f, Energy - cost);
+            if (spell.HealthCost > 0f)
+                PlayerHp = Math.Max(Math.Min(PlayerHp, GameConfig.HealthCostSurvivalHp), PlayerHp - spell.HealthCost * PlayerMaxHp);
+            return true;
+        }
+
+        private static float SpellDamage(SpellDefinition spell)
+        {
+            float slashes = 0f;
+            foreach (SpellEffect effect in spell.Effects)
+                if (effect.Type == SpellEffectType.Damage) slashes += effect.Amount;
+            return slashes;
+        }
+
+        private static bool OnTarget(SpellEffect effect)
+            => effect.Type == SpellEffectType.Damage || effect.Type == SpellEffectType.Stun
+            || effect.Type == SpellEffectType.Slow   || effect.Type == SpellEffectType.Interrupt;
+
+        private static StrikeSide SideOf(Hand hand)
+            => hand == Hand.Left ? StrikeSide.Left : hand == Hand.Right ? StrikeSide.Right : StrikeSide.Center;
+
+        private const float Epsilon = 1e-4f;
     }
 }

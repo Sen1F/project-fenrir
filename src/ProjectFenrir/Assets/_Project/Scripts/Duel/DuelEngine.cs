@@ -112,7 +112,7 @@ namespace Fenrir.Duel
             ? Math.Min(1f, _actionTimer / GameConfig.HeavyAttackChargeSeconds) : 0f;
         public bool  IsDodging      => Time - _dodgeStart <= GameConfig.DodgeDurationSeconds;
         public bool  CanDodge       => Outcome == DuelOutcome.Ongoing && Time >= _dodgeReadyAt
-                                       && _action != PlayerAction.HitStun && !Committed;
+                                       && _action != PlayerAction.HitStun && !Committed && !HandsCommitted;
         /// <summary>Reeling from a hit or from having an attack knocked away.</summary>
         public bool  IsReeling      => _action == PlayerAction.HitStun;
         /// <summary>The way the player last moved out of a blow's path; meaningful while <see cref="IsDodging"/>.</summary>
@@ -191,6 +191,7 @@ namespace Fenrir.Duel
                 enemy.StateTimer = GapFor(enemy) + i * GameConfig.PackAttackOffsetSeconds;
                 _enemies.Add(enemy);
             }
+            BeginCasting();
         }
 
         // ── Player intents ────────────────────────────────────────────────────
@@ -285,6 +286,8 @@ namespace Fenrir.Duel
             _evasion      = evasion;
             _dodgeReadyAt = Time + _form.DodgeRepeatSeconds;
             _dodgedThisFight = true;
+            // A sidestep or a duck carries one gathered spell with it; a step back drops everything.
+            _caster?.Withdraw(keepGathered: evasion != Evasion.Back);
             RefreshBlock();
 
             // Giving ground lets the enemy gather itself.
@@ -309,6 +312,8 @@ namespace Fenrir.Duel
                 _blockHeldSince = Time;
                 // The guard is the newer wish; an attack kept from before must not follow it.
                 if (_buffered != Intent.Evade) _buffered = Intent.None;
+                // Only a guard raised by a fresh press of free hands can be perfect.
+                _guardFresh = _caster == null || _caster.Withdraw();
             }
             _blockHeld = held;
             RefreshBlock();
@@ -329,6 +334,7 @@ namespace Fenrir.Duel
         private void FlushBuffer()
         {
             if (_buffered == Intent.None || Outcome != DuelOutcome.Ongoing) return;
+            if (IsCaster && FlushCast()) return;
             // A charge is dropped by letting go, not by age: the button is still down.
             if (_buffered != Intent.Charge && Time - _bufferedAt > GameConfig.InputBufferSeconds) { _buffered = Intent.None; return; }
 
@@ -438,6 +444,7 @@ namespace Fenrir.Duel
             if (_buffered == Intent.Evade && _dodgeReadyAt > Time) next = Math.Min(next, _dodgeReadyAt - Time);
             // A guard held through an evasion engages as it ends, and its perfect window starts there.
             if (_blockHeld && IsDodging) next = Math.Min(next, _dodgeStart + GameConfig.DodgeDurationSeconds - Time);
+            if (IsCaster) next = Math.Min(next, NextCastChangeIn());
             return next;
         }
 
@@ -477,6 +484,7 @@ namespace Fenrir.Duel
                 }
             }
             RefreshBlock();
+            TickCasting(dt);
             FlushBuffer();
         }
 
@@ -486,13 +494,14 @@ namespace Fenrir.Duel
 
             // Left alone, the guard comes back; the more hurt the enemy, the more slowly.
             float recovering = Math.Min(dt, Time - enemy.GuardWornAt - GameConfig.GuardRecoverDelaySeconds);
-            if (!enemy.IsOpen && enemy.Guard < GameConfig.EnemyGuardMax && recovering > 0f)
+            if (!enemy.IsOpen && enemy.Guard < enemy.GuardCeiling && recovering > 0f)
             {
                 float share = GameConfig.GuardRecoverMinShare + (1f - GameConfig.GuardRecoverMinShare) * enemy.HpFraction;
-                enemy.Guard = Math.Min(GameConfig.EnemyGuardMax, enemy.Guard + GameConfig.GuardRecoverPerSecond * share * recovering);
+                enemy.Guard = Math.Min(enemy.GuardCeiling, enemy.Guard + GameConfig.GuardRecoverPerSecond * share * recovering);
             }
 
             enemy.StateTimer -= dt;
+            if (IsCaster) AdvanceCasterEnemy(enemy, dt);
         }
 
         private void TickEnemy(int index)
@@ -670,7 +679,7 @@ namespace Fenrir.Duel
                 NoteAnswer(DuelRules.AnswerOf(_evasion));
                 Raise(new DuelEvent(DuelEventType.StrikeDodged, index, strike.Side, detail: (int)_evasion));
                 HealNow(_form.AnsweredStrikeHeal);
-                Wear(index, GameConfig.GuardWearEvade, GuardWear.Evade);
+                Wear(index, EvadeWear(sinceDodge, index), GuardWear.Evade);
                 return;
             }
 
@@ -691,9 +700,11 @@ namespace Fenrir.Duel
                 HealNow(_form.AnsweredStrikeHeal);
                 HealIfLow(_form.LowHealthHitHeal);
                 _blowDirection = (int)_parryDirection;
-                float dealt = DamageEnemy(index, _slashDamage * GameConfig.CounterDamageMultiplier, landedInOpening: true);
+                // A caster's parry lays a mark instead of hurting.
+                MarkFrom(Fenrir.Casting.MarkSource.Parry, index);
+                float dealt = IsCaster ? 0f : DamageEnemy(index, _slashDamage * GameConfig.CounterDamageMultiplier, landedInOpening: true);
                 Raise(new DuelEvent(DuelEventType.CounterHit, index, strike.Side, dealt));
-                Wear(index, GameConfig.GuardWearParry, GuardWear.Parry);
+                Wear(index, _setup.Kit?.ParryWear ?? GameConfig.GuardWearParry, GuardWear.Parry);
                 return;
             }
 
@@ -701,7 +712,7 @@ namespace Fenrir.Duel
                          * (1f + enemy.Phase * GameConfig.BossPhaseDamageBonus);
             bool caught = !strike.Unblockable && _blocking && impactTime >= _blockStart;
 
-            if (caught && impactTime - _blockStart <= GameConfig.PerfectBlockWindow)
+            if (caught && impactTime - _blockStart <= PerfectWindow)
             {
                 GainEnergy(GameConfig.EnergyGainPerfectBlock);
                 _emit(new PerfectBlockEvent());
@@ -710,7 +721,8 @@ namespace Fenrir.Duel
                 HealNow(_form.AnsweredStrikeHeal);
                 ExtendNextOpening(_form.BlockedOpeningBonus);
                 if (_form.PerfectBlockThrow > 0f) ThrowBack(index, strike.Side, _form.PerfectBlockThrow);
-                Wear(index, GameConfig.GuardWearPerfectGuard, GuardWear.PerfectGuard);
+                MarkFrom(Fenrir.Casting.MarkSource.PerfectGuard, index);
+                Wear(index, _setup.Kit?.PerfectGuardWear ?? GameConfig.GuardWearPerfectGuard, GuardWear.PerfectGuard);
                 return;
             }
 
@@ -731,6 +743,7 @@ namespace Fenrir.Duel
                 NoteAnswer(AnswerKind.Guard);
                 GainEnergy(GameConfig.EnergyGainBlock);
                 _emit(new BlockUsedEvent());
+                MarkFrom(Fenrir.Casting.MarkSource.Guard, index);
                 Raise(new DuelEvent(DuelEventType.StrikeBlocked, index, strike.Side, damage));
                 ExtendNextOpening(_form.BlockedOpeningBonus);
                 DamagePlayer(damage, index);
@@ -759,6 +772,7 @@ namespace Fenrir.Duel
             _parryArmed  = false;
             _action      = PlayerAction.HitStun;     // a clean hit interrupts a charge
             _actionTimer = GameConfig.PlayerHitStunSeconds;
+            CasterStruck(index, damage);
             RefreshBlock();
             GainEnergy(GameConfig.EnergyGainDamageTaken);
             _emit(new HitTakenNoDodgeEvent());
@@ -970,6 +984,7 @@ namespace Fenrir.Duel
             if (enemy.Guard > 0f) return;
 
             enemy.Broken = true;
+            enemy.GuardCeiling = GameConfig.EnemyGuardMax;
             Raise(new DuelEvent(DuelEventType.GuardBroken, index));
             Stun(index, _form.GuardBreakSeconds);
         }
@@ -1159,7 +1174,7 @@ namespace Fenrir.Duel
 
         private void Empower(float bonus, int hits)
         {
-            _empowerHits  = hits;
+            _empowerHits  = IsCaster ? EmpowerCasts : hits;
             _empowerBonus = bonus;
         }
 
@@ -1386,7 +1401,8 @@ namespace Fenrir.Duel
 
             if (enemy.CanEnrage && enemy.HpFraction <= GameConfig.EnrageHpFraction)
                 gap *= GameConfig.EnrageGapMultiplier;
-            return gap;
+            // A caster's enemy never stalks for long.
+            return IsCaster ? Math.Min(gap, GameConfig.StalkMaxSeconds) : gap;
         }
 
         private static float ElementalMultiplier(Element attacker, Element defender)
@@ -1409,8 +1425,11 @@ namespace Fenrir.Duel
             if (PlayerHp / PlayerMaxHp < GameConfig.SacrificeHpThreshold) _attackedWhileLowHp = true;
         }
 
+        /// <summary>A caster's energy never comes back by fighting: only drawing it in does that.</summary>
         private void GainEnergy(float amount)
-            => Energy = Math.Min(GameConfig.EnergyMax, Energy + amount);
+        {
+            if (!IsCaster) Energy = Math.Min(GameConfig.EnergyMax, Energy + amount);
+        }
 
         /// <summary>
         /// Block only counts while the player is free to act; the perfect window starts when it
@@ -1420,7 +1439,8 @@ namespace Fenrir.Duel
         {
             // The guard cuts an attack's recovery short once its first moment has passed.
             bool free = _action == PlayerAction.Ready || (_action == PlayerAction.Recovering && !Committed);
-            bool now  = _blockHeld && free && !IsDodging && Outcome == DuelOutcome.Ongoing;
+            // A cast lowers the guard for as long as it takes; the guard returns by itself if still held.
+            bool now  = _blockHeld && free && !IsDodging && Outcome == DuelOutcome.Ongoing && !(IsCaster && _caster.Casting);
             if (now && _action == PlayerAction.Recovering)
             {
                 _action      = PlayerAction.Ready;
@@ -1430,7 +1450,13 @@ namespace Fenrir.Duel
             if (now && !_blocking)
                 _blockStart = Math.Max(_blockHeldSince,
                               Math.Max(_readySince, _dodgeStart + GameConfig.DodgeDurationSeconds));
+            if (now && !_blocking && IsCaster)
+            {
+                if (!_guardFresh) _blockStart = Never;
+                _guardFresh = false;
+            }
             _blocking = now;
+            SyncCaster();
         }
 
         private void Raise(DuelEvent evt) => OnEvent?.Invoke(evt);

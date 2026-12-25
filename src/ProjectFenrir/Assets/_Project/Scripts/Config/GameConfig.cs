@@ -104,15 +104,27 @@ namespace Fenrir.Config
         public const float StreamProvokeSeconds   = 0.08f;
         /// <summary>A stream's landing is this share of a slash, before the kit's own factor.</summary>
         public const float StreamDamageFraction   = 0.3f;
+        /// <summary>A paid cast that meets a standing guard does this share of its damage and spends no marks.</summary>
+        public const float PaidCastGuardedFraction = 0.3f;
+        /// <summary>A pour let go this close to the end of an opening throws a burst worth a share of what was poured.</summary>
+        public const float PourBurstWindowSeconds = 0.4f;
+        public const float PourBurstFraction      = 0.5f;
+        /// <summary>Cuts a conjured weapon lasts unless its data says otherwise, and how many before the end the caster is warned.</summary>
+        public const int   WeaponUses             = 10;
+        public const int   WeaponWarnUses         = 2;
+        /// <summary>Seconds an enemy takes to close the distance when it comes in with a string.</summary>
+        public const float CloseInSeconds         = 0.4f;
         /// <summary>
-        /// Channelling: nothing for the first moment, then a step of energy every half second, each
-        /// a little larger than the last up to the largest. About 25 a second, never 35.
+        /// Drawing energy in (channelling): a step every half second, each larger than the last up
+        /// to the largest. What was drawn is kept.
         /// </summary>
-        public const float ChannelStartSeconds    = 0.5f;
+        public const float ChannelStartSeconds    = 0f;
         public const float ChannelStepSeconds     = 0.5f;
-        public const float ChannelStepEnergy      = 10f;
-        public const float ChannelStepGrowth      = 2f;
-        public const float ChannelStepMax         = 16f;
+        public const float ChannelStepEnergy      = 5f;
+        /// <summary>A hand's gathered spell, held ready and not let go, fades after this long. Nothing was paid.</summary>
+        public const float HeldSpellFadeSeconds   = 1.5f;
+        /// <summary>Marks an enemy can carry, and how many a clean hit on the player puts out.</summary>
+        public const int   MarksLostOnHit         = 1;
         /// <summary>An enemy that sees the player channel begins its answer within this long.</summary>
         public const float ChannelNoticeSeconds   = 0.5f;
         /// <summary>A spell cast by both hands together: its numbers are multiplied by this, and it is paid for twice.</summary>

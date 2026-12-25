@@ -9,26 +9,24 @@ namespace Fenrir.Casting
     /// each cast is let go, leaves the hand and lands, and how one ends early. It knows nothing of
     /// enemies; the fight it is in (<see cref="ICastHost"/>) decides what a landing does.
     ///
-    /// The hands are alike. Each holds a choice made in the middle of the fight: the element itself,
-    /// one of its spells, or the ward. A press on a hand holding the element begins to gather at
-    /// once, before the shape is known, so a tap, a flick and a hold are told apart without waiting:
-    /// let go quickly and it is a bolt, move and it is a sweep that way, keep holding and it becomes
-    /// a stream. Both hands held on the element gather the great cast. The gathering already done
-    /// counts toward whichever it becomes.
+    /// The hands are alike. Each holds one of the element's spells, chosen in the middle of the
+    /// fight. A press begins to gather at once, before its meaning is known, so a tap, a flick and a
+    /// hold are told apart without waiting: let go quickly and it is a bolt, move and it is a sweep
+    /// that way (both free), keep holding and it becomes the paid spell of that hand, gathered until
+    /// the press is let go. The same spell held in both hands is the great cast. The gathering
+    /// already done counts toward whichever it becomes.
     /// </summary>
     public sealed class Caster
     {
-        /// <summary>What a hand can hold: the element, its three spells in slot order, the ward.</summary>
-        public const int ChoiceElement = 0;
-        public const int ChoiceFirstSpell = 1;
-        public const int ChoiceLastSpell = 3;
-        public const int ChoiceWard = 4;
-        public const int Choices = 5;
+        /// <summary>What a hand can hold: one of the element's spells, by slot.</summary>
+        public const int Choices = 3;
 
         private sealed class Unit
         {
             public Hand  Hand;
-            public int   Choice = ChoiceElement;
+            public int   Choice;
+            public bool  HeldSpell;     // the cast in this hand is its paid spell, gathering until the press is let go
+            public bool  Carried;       // that gathered spell has already been carried through one evasion
             public Cast  Cast;          // the cast still in this hand: gathering or being let go
             public float Gathered;      // seconds that cast has gathered
             public bool  Undecided;     // pressed, shape not yet known
@@ -39,7 +37,8 @@ namespace Fenrir.Casting
             public bool  Streaming;
             public float StreamNext;
             public int   StreamIndex;
-            public bool  Warding;       // holding the ward spell up
+            public float StreamInterval;
+            public float StreamRecover;
             public bool  Joined;        // its part in a cast the other hand carries
             public bool  Armed;         // holds the conjured weapon
         }
@@ -53,8 +52,8 @@ namespace Fenrir.Casting
         private Cast  _great;           // the great cast, carried by both hands
         private float _greatGathered;
         private bool  _greatHeld;
-        private bool  _greatSurvived;   // the gathered cast has already been carried through one evasion
         private float _conjuring;       // seconds left of drawing the weapon
+        private int   _weaponUses;      // cuts the weapon has left
         private float _channelled = -1f; // seconds channelling has held; below 0 when not channelling
 
         public Caster(ElementKit kit, ICastHost host, CastModifiers modifiers = null)
@@ -70,23 +69,27 @@ namespace Fenrir.Casting
         /// <summary>The conjured weapon is held. It fills one hand; the other still casts.</summary>
         public bool Armed => _units[0].Armed || _units[1].Armed;
         public bool IsArmed(Hand hand) => U(hand).Armed;
+        /// <summary>Cuts the weapon has left, and that as a share of what it began with: 1 fresh, 0 gone.</summary>
+        public int   WeaponUsesLeft => Armed ? _weaponUses : 0;
+        public float WeaponLeft => Armed && _kit.Weapon != null ? (float)_weaponUses / Math.Max(1, _kit.Weapon.Uses) : 0f;
         /// <summary>Seconds a channel has held, or below 0 when not channelling.</summary>
         public float ChannelSeconds => _channelled;
         public bool Channelling => _channelled >= 0f;
         /// <summary>The bare guard is up. Set by the fight, so the hands can show it.</summary>
         public bool Guarding { get; set; }
+        /// <summary>The caster is reeling: no hand begins anything until it ends. Set by the fight.</summary>
+        public bool Stopped { get; set; }
+        /// <summary>The press on this hand is down and has not yet become anything.</summary>
+        public bool Pending(Hand hand) => U(hand).Held && !U(hand).Spent;
         /// <summary>Casts that have left a hand and not yet landed.</summary>
         public IReadOnlyList<Cast> InFlight => _flights;
 
-        /// <summary>What the hand holds: <see cref="ChoiceElement"/>, a spell, or <see cref="ChoiceWard"/>.</summary>
+        /// <summary>The slot of the spell the hand holds.</summary>
         public int ChoiceOf(Hand hand) => U(hand).Choice;
         /// <summary>The cast still in the hand (for both hands, the great cast), or null.</summary>
         public Cast InHand(Hand hand) => _great ?? U(hand).Cast;
         public bool IsStreaming(Hand hand) => U(hand).Streaming;
         public bool Streaming => _units[0].Streaming || _units[1].Streaming;
-        /// <summary>How many hands hold a ward up: 0, 1 or 2.</summary>
-        public int WardHands => (_units[0].Warding ? 1 : 0) + (_units[1].Warding ? 1 : 0);
-
         public bool GatheringGreat => _great != null && _great.Phase == CastPhase.Gather;
         /// <summary>0 to 1: how far the great cast has gathered.</summary>
         public float GreatProgress => GatheringGreat ? Math.Min(1f, _greatGathered / Math.Max(_great.Times.Gather, 1e-4f)) : 0f;
@@ -96,8 +99,8 @@ namespace Fenrir.Casting
         public bool IsFree(Hand hand)
         {
             Unit unit = U(hand);
-            return _great == null && _conjuring <= 0f && unit.Cast == null && !unit.Joined && unit.Recover <= 0f
-                && !unit.Streaming && !unit.Warding;
+            return !Stopped && _great == null && _conjuring <= 0f && unit.Cast == null && !unit.Joined && unit.Recover <= 0f
+                && !unit.Streaming;
         }
 
         public bool AnyFree => IsFree(Hand.Left) || IsFree(Hand.Right);
@@ -121,7 +124,8 @@ namespace Fenrir.Casting
                 if (_conjuring > 0f || (_great != null && _great.Phase == CastPhase.Release)) return true;
                 foreach (Unit unit in _units)
                 {
-                    if (unit.Cast != null && (unit.Cast.Phase == CastPhase.Release || unit.Cast.Shape == CastShape.Burst)) return true;
+                    if (unit.Cast != null && (unit.Cast.Phase == CastPhase.Release
+                                              || (unit.Cast.Shape == CastShape.Burst && !unit.HeldSpell))) return true;
                     if (unit.Recover > 0f && unit.SinceLeft < GameConfig.AttackCommitSeconds) return true;
                 }
                 return false;
@@ -134,7 +138,6 @@ namespace Fenrir.Casting
             if (_great != null) return _great.Phase == CastPhase.Release ? HandState.Casting : HandState.Gathering;
             if (_conjuring > 0f) return HandState.Gathering;
             if (unit.Streaming) return HandState.Streaming;
-            if (unit.Warding) return HandState.Warding;
             Cast cast = unit.Cast ?? (unit.Joined ? Other(unit).Cast : null);
             if (cast != null) return cast.Phase == CastPhase.Release ? HandState.Casting : HandState.Gathering;
             if (unit.Recover > 0f) return HandState.Recovering;
@@ -183,8 +186,8 @@ namespace Fenrir.Casting
         {
             Unit unit = U(hand);
             unit.Held = false;
-            if (unit.Warding) { unit.Warding = false; _host.HandsChanged(); }
-            else if (_greatHeld && _great != null) ReleaseGreat();
+            if (_greatHeld && _great != null) ReleaseGreat();
+            else if (unit.HeldSpell && unit.Cast != null) ReleaseHeldSpell(unit);
             else if (unit.Undecided && unit.Cast != null) Decide(unit, CastShape.Bolt, CastWay.None);
             else if (unit.Streaming) EndStream(unit, null);
         }
@@ -194,7 +197,6 @@ namespace Fenrir.Casting
         {
             Unit unit = U(hand);
             if (!IsFree(unit.Hand) || (shape != CastShape.Bolt && shape != CastShape.Sweep)) return false;
-            if (!unit.Armed && unit.Choice != ChoiceElement) return false;
             EndChannel();
             unit.Cast = NewCast(unit, shape, way);
             unit.Gathered  = 0f;
@@ -212,7 +214,7 @@ namespace Fenrir.Casting
         {
             if (!BothFree) return false;
             Unit armed = _units[0].Armed ? _units[0] : _units[1].Armed ? _units[1] : null;
-            if (armed == null && (_units[0].Choice != ChoiceElement || _units[1].Choice != ChoiceElement)) return false;
+            if (armed == null && _units[0].Choice != _units[1].Choice) return false;
             EndChannel();
             StartGreat(0f, armed);
             return true;
@@ -278,22 +280,25 @@ namespace Fenrir.Casting
             WeaponDefinition weapon = _kit.Weapon;
             if (weapon == null || !IsFree(unit.Hand) || !_host.Spend(weapon.Cost * _mods.CostScale)) return false;
             EndChannel();
-            unit.Armed = true;
+            unit.Armed  = true;
+            _weaponUses = weapon.Uses;
             _conjuring = weapon.Gather * _mods.GatherScale;
-            _host.WeaponChanged(unit.Hand, true, false);
+            _host.WeaponChanged(unit.Hand, true, false, false);
             _host.HandsChanged();
             return true;
         }
 
         /// <summary>The weapon leaves the hand: let go, or shattered by its own finisher.</summary>
-        public bool DropWeapon(bool shattered)
+        public bool DropWeapon(bool shattered, bool spent = false)
         {
             foreach (Unit unit in _units)
             {
                 if (!unit.Armed) continue;
-                if (!shattered && (unit.Cast != null || _great != null)) return false;
-                unit.Armed = false;
-                _host.WeaponChanged(unit.Hand, false, shattered);
+                if (!shattered && !spent && (unit.Cast != null || _great != null)) return false;
+                if (spent && _great != null) DropGreat(CastEnd.Cancelled);
+                unit.Armed  = false;
+                _weaponUses = 0;
+                _host.WeaponChanged(unit.Hand, false, shattered, spent);
                 _host.HandsChanged();
                 return true;
             }
@@ -321,8 +326,9 @@ namespace Fenrir.Casting
         /// streams stop and wards come down. False while a hand is committed: the defence has to wait.
         /// </summary>
         /// <param name="keepGathered">
-        /// A sidestep or a duck: the great cast being gathered is carried through it, once, and may
-        /// be let go during it. A step back, or the guard, drops it.
+        /// A sidestep or a duck: one hand's gathered spell is carried through it, once, and may be
+        /// let go during it. The great cast is always dropped, and so is everything by a step back
+        /// or the guard.
         /// </param>
         public bool Withdraw(bool keepGathered = false)
         {
@@ -330,12 +336,11 @@ namespace Fenrir.Casting
             foreach (Unit unit in _units)
                 if (unit.Streaming) EndStream(unit, CastEnd.Cancelled);
             if (Committed) return false;
-            if (GatheringGreat && keepGathered && !_greatSurvived) { _greatSurvived = true; return true; }
             if (_great != null) DropGreat(CastEnd.Cancelled);
             foreach (Unit unit in _units)
             {
+                if (unit.HeldSpell && unit.Cast != null && keepGathered && !unit.Carried) { unit.Carried = true; continue; }
                 if (unit.Cast != null) Drop(unit, CastEnd.Cancelled);
-                unit.Warding = false;
                 unit.Spent   = true;
                 unit.Recover = 0f;
             }
@@ -343,15 +348,15 @@ namespace Fenrir.Casting
         }
 
         /// <summary>A blow struck the caster: whatever was still in the hands is lost. Casts already flying fly on.</summary>
-        public void Break()
+        /// <param name="keepChannel">The blow was too light to end this element's drawing.</param>
+        public void Break(bool keepChannel = false)
         {
-            EndChannel();
+            if (!keepChannel) EndChannel();
             if (_great != null) DropGreat(CastEnd.Broken);
             foreach (Unit unit in _units)
             {
                 if (unit.Streaming) EndStream(unit, CastEnd.Broken);
                 if (unit.Cast != null) Drop(unit, CastEnd.Broken);
-                unit.Warding = false;
                 unit.Spent   = true;
                 unit.Recover = 0f;
             }
@@ -372,7 +377,12 @@ namespace Fenrir.Casting
                 }
                 foreach (Unit unit in _units)
                 {
-                    if (unit.Cast != null)
+                    if (unit.Cast != null && unit.HeldSpell && unit.Cast.Phase == CastPhase.Gather)
+                    {
+                        float full = unit.Cast.Times.Gather;
+                        next = Math.Min(next, (unit.Gathered < full ? full : full + GameConfig.HeldSpellFadeSeconds) - unit.Gathered);
+                    }
+                    else if (unit.Cast != null)
                         next = Math.Min(next, unit.Cast.Phase == CastPhase.Release || !unit.Undecided
                             ? unit.Cast.PhaseLeft : GameConfig.StreamAfterSeconds - unit.Gathered);
                     if (unit.Streaming) next = Math.Min(next, unit.StreamNext);
@@ -386,7 +396,7 @@ namespace Fenrir.Casting
                 if (_conjuring > 0f) next = Math.Min(next, _conjuring);
                 if (Channelling)
                 {
-                    float due = GameConfig.ChannelStartSeconds + (StepsAt(_channelled) + 1) * GameConfig.ChannelStepSeconds;
+                    float due = _kit.Draw.StartSeconds + (StepsAt(_channelled) + 1) * _kit.Draw.StepSeconds;
                     next = Math.Min(next, due - _channelled);
                 }
                 return next > 0f ? next : 0f;
@@ -405,8 +415,7 @@ namespace Fenrir.Casting
                 _channelled += dt;
                 int had = StepsAt(before), has = StepsAt(_channelled);
                 for (int step = had + 1; step <= has; step++)
-                    _host.Gain(Math.Min(GameConfig.ChannelStepMax, GameConfig.ChannelStepEnergy + (step - 1) * GameConfig.ChannelStepGrowth)
-                               * _mods.ChannelScale);
+                    _host.Gain(_kit.Draw.StepEnergy(step) * _mods.ChannelScale);
             }
 
             TickGreat(dt);
@@ -414,12 +423,6 @@ namespace Fenrir.Casting
             {
                 if (unit.Recover > 0f && (unit.Recover -= dt) <= Epsilon) { unit.Recover = 0f; _host.HandsChanged(); }
                 if (unit.SinceLeft < float.MaxValue) unit.SinceLeft += dt;
-                if (unit.Warding && !_host.Spend(_kit.Ward.Drain * _mods.CostScale * dt))
-                {
-                    unit.Warding = false;
-                    _host.Ended(new Cast { Hand = unit.Hand, Shape = CastShape.Ward }, CastEnd.Fizzled);
-                    _host.HandsChanged();
-                }
                 TickHand(unit, dt);
             }
             TickFlights(dt);
@@ -453,6 +456,12 @@ namespace Fenrir.Casting
                     if (unit.Gathered + Epsilon >= GameConfig.StreamAfterSeconds) DecideHeld(unit);
                     return;
                 }
+                if (unit.HeldSpell)
+                {
+                    // Held ready for too long, it fades: nothing was paid, nothing is cast.
+                    if (unit.Gathered >= cast.Times.Gather + GameConfig.HeldSpellFadeSeconds - Epsilon) Drop(unit, CastEnd.Cancelled);
+                    return;
+                }
                 cast.PhaseLeft -= dt;
                 if (cast.PhaseLeft > Epsilon) return;
 
@@ -472,6 +481,7 @@ namespace Fenrir.Casting
             if (cast.PhaseLeft > Epsilon) return;
 
             // It leaves the hand: the hand recovers while the cast flies.
+            bool lastCut = cast.Cut && unit.Armed && _weaponUses <= 0;
             unit.Cast      = null;
             unit.Recover   = cast.Times.Recover;
             unit.SinceLeft = 0f;
@@ -483,6 +493,8 @@ namespace Fenrir.Casting
                 other.SinceLeft = 0f;
             }
             Fly(cast);
+            // The cut that emptied the weapon still counts; the weapon is gone after it.
+            if (lastCut && unit.Armed) DropWeapon(shattered: false, spent: true);
         }
 
         private void Fly(Cast cast)
@@ -523,23 +535,19 @@ namespace Fenrir.Casting
             unit.StreamNext -= dt;
             while (unit.Streaming && unit.StreamNext <= Epsilon)
             {
-                ShapeDefinition stream = _kit.Stream;
-                if (!_host.Spend(stream.Cost * _mods.CostScale * stream.Interval)) { EndStream(unit, CastEnd.Fizzled); return; }
-                unit.StreamNext += stream.Interval;
-                _host.Landed(new Cast
-                {
-                    Hand = unit.Hand, Shape = CastShape.Stream, Phase = CastPhase.Landing, Definition = stream,
-                    Times = stream.Times(_host.TargetNear), Index = unit.StreamIndex++,
-                });
+                if (!_host.Poured(unit.Hand, unit.Choice, unit.StreamIndex, out bool last)) { EndStream(unit, CastEnd.Fizzled); return; }
+                unit.StreamIndex++;
+                unit.StreamNext += unit.StreamInterval;
+                if (last) EndStream(unit, null);
             }
         }
 
         // ── Parts ─────────────────────────────────────────────────────────────
 
         /// <summary>How many steps of energy a channel has given after this many seconds.</summary>
-        private static int StepsAt(float seconds)
-            => seconds < GameConfig.ChannelStartSeconds ? 0
-             : (int)Math.Floor((seconds - GameConfig.ChannelStartSeconds + Epsilon) / GameConfig.ChannelStepSeconds);
+        private int StepsAt(float seconds)
+            => seconds < _kit.Draw.StartSeconds ? 0
+             : (int)Math.Floor((seconds - _kit.Draw.StartSeconds + Epsilon) / _kit.Draw.StepSeconds);
 
         private Unit U(Hand hand) => _units[hand == Hand.Left ? 0 : 1];
         private Unit Other(Unit unit) => _units[unit.Hand == Hand.Left ? 1 : 0];
@@ -549,18 +557,6 @@ namespace Fenrir.Casting
             unit.Spent = true;
             EndChannel();
 
-            if (!unit.Armed && unit.Choice == ChoiceWard)
-            {
-                if (_host.Energy <= 0f) { _host.Ended(new Cast { Hand = unit.Hand, Shape = CastShape.Ward }, CastEnd.Fizzled); return; }
-                unit.Warding = true;
-                _host.HandsChanged();
-                return;
-            }
-            if (!unit.Armed && unit.Choice != ChoiceElement)
-            {
-                _host.SpellPressed(unit.Hand, unit.Choice - ChoiceFirstSpell);
-                return;
-            }
             // Begun as a bolt; a flick or a hold may yet make it something else.
             unit.Cast = NewCast(unit, CastShape.Bolt, CastWay.None);
             unit.Gathered  = 0f;
@@ -579,37 +575,73 @@ namespace Fenrir.Casting
 
         /// <summary>
         /// Held past the point where it could be a tap. The hand with the weapon gathers its heavy
-        /// cut. If the other hand, on the element too, has also been held that long, the two gather
-        /// the great cast. Otherwise a stream.
+        /// cut. If the other hand holds the same spell and has also been held that long, the two
+        /// gather the great cast. Otherwise the hand gathers its own paid spell, or pours it.
         /// </summary>
         private void DecideHeld(Unit unit)
         {
             Unit other = Other(unit);
-            bool together = !other.Armed && other.Held && other.Choice == ChoiceElement
-                         && (other.Streaming || (other.Undecided && other.Gathered + Epsilon >= GameConfig.StreamAfterSeconds));
+            bool otherHolds = other.HeldSpell && other.Cast != null && other.Cast.Phase == CastPhase.Gather;
+            bool together = !unit.Armed && !other.Armed && other.Held && other.Choice == unit.Choice
+                         && (otherHolds || other.Streaming
+                             || (other.Undecided && other.Gathered + Epsilon >= GameConfig.StreamAfterSeconds));
             if (unit.Armed || together)
             {
                 float gathered = unit.Gathered;
                 unit.Cast = null;
                 unit.Undecided = false;
-                if (!unit.Armed)
+                if (together)
                 {
-                    if (other.Undecided) { other.Cast = null; other.Undecided = false; }
+                    gathered = Math.Max(gathered, other.Gathered);
+                    other.Cast = null; other.Undecided = false; other.HeldSpell = false;
                     if (other.Streaming) { other.Streaming = false; _host.StreamChanged(other.Hand, false, null); }
                 }
                 StartGreat(gathered, unit.Armed ? unit : null);
                 return;
             }
 
-            ShapeDefinition stream = _kit.Stream;
-            if (stream == null || _host.Energy < GameConfig.StreamMinEnergy) return;   // stays a bolt until let go
+            CastDelivery? delivery = _host.SpellHeld(unit.Hand, unit.Choice, out CastTimes times);
+            if (delivery == null) return;   // nothing to hold: it stays a bolt until let go
+
             unit.Undecided = false;
-            unit.Cast      = null;
-            unit.Streaming = true;
-            unit.StreamIndex = 0;
-            unit.StreamNext  = stream.Release + (_host.TargetNear ? stream.FlightNear : stream.FlightFar) * _mods.FlightScale;
+            if (delivery == CastDelivery.Gather)
+            {
+                unit.Cast = new Cast
+                {
+                    Hand = unit.Hand, Shape = CastShape.Burst, Slot = unit.Choice, Phase = CastPhase.Gather, Times = times,
+                    PhaseLeft = times.Gather,
+                };
+                unit.HeldSpell = true;
+                unit.Carried   = false;
+                _host.HandsChanged();
+                return;
+            }
+
+            // It pours: a step each interval for as long as the press is held.
+            unit.Cast           = null;
+            unit.Streaming      = true;
+            unit.StreamIndex    = 0;
+            unit.StreamInterval = Math.Max(times.Gather, GameConfig.DuelMinSubstepSeconds);
+            unit.StreamRecover  = times.Recover;
+            unit.StreamNext     = unit.StreamInterval;
             _host.StreamChanged(unit.Hand, true, null);
             _host.HandsChanged();
+        }
+
+        /// <summary>The press holding a gathered spell was let go: paid for and cast if it had gathered, dropped if not.</summary>
+        private void ReleaseHeldSpell(Unit unit)
+        {
+            Cast cast = unit.Cast;
+            if (unit.Gathered + Epsilon < cast.Times.Gather) { Drop(unit, CastEnd.Cancelled); return; }
+            if (!_host.SpellPaid(cast))
+            {
+                Drop(unit, CastEnd.Fizzled);
+                unit.Recover   = GameConfig.CastFizzleRecoverSeconds;
+                unit.SinceLeft = float.PositiveInfinity;
+                return;
+            }
+            unit.HeldSpell = false;
+            LetGo(cast);
         }
 
         /// <param name="armed">The hand whose weapon gathers a heavy cut, or null for the great cast of both hands.</param>
@@ -617,7 +649,6 @@ namespace Fenrir.Casting
         {
             ShapeDefinition great = _kit.Great;
             _greatHeld     = true;
-            _greatSurvived = false;
             _greatGathered = gathered;
             _great = new Cast
             {
@@ -657,6 +688,11 @@ namespace Fenrir.Casting
                 cast.Times = new CastTimes(cast.Times.Gather, cast.Times.Release, Scaled(cast.Definition, cast.Cut).Flight, cast.Times.Recover);
             cast.Phase     = CastPhase.Release;
             cast.PhaseLeft = cast.Times.Release;
+            if (cast.Cut && cast.Shape != CastShape.Great && _weaponUses > 0)
+            {
+                _weaponUses--;
+                _host.WeaponWorn(cast.Hand, WeaponLeft, _weaponUses);
+            }
             _host.Released(cast);
             _host.HandsChanged();
         }
@@ -666,6 +702,7 @@ namespace Fenrir.Casting
             Cast cast = unit.Cast;
             unit.Cast      = null;
             unit.Undecided = false;
+            unit.HeldSpell = false;
             Other(unit).Joined = false;
             if (cast == null) return;
             cast.Phase = CastPhase.None;
@@ -690,7 +727,7 @@ namespace Fenrir.Casting
             if (!unit.Streaming) return;
             unit.Streaming = false;
             unit.Spent     = true;
-            unit.Recover   = _kit.Stream.Recover * _mods.RecoverScale;
+            unit.Recover   = unit.StreamRecover * _mods.RecoverScale;
             unit.SinceLeft = 0f;
             _host.StreamChanged(unit.Hand, false, how);
             _host.HandsChanged();

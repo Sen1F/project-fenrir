@@ -44,6 +44,12 @@ namespace Fenrir.Duel
         public float   HealthCost;
         public int     UnlockLevel = 1;
         public bool    IsUltimate;
+        /// <summary>For a caster: whether the spell is gathered and let go, or pours while the hand is held.</summary>
+        public Fenrir.Casting.CastDelivery Delivery = Fenrir.Casting.CastDelivery.Gather;
+        /// <summary>For a caster: slashes of damage added for each mark the spell spends.</summary>
+        public float   PerMark;
+        /// <summary>For a caster: seconds it gathers. 0 = the element's usual time.</summary>
+        public float   Gather;
         public SpellEffect[] Effects = Array.Empty<SpellEffect>();
     }
 
@@ -128,8 +134,13 @@ namespace Fenrir.Duel
                 Id = id, Name = Text(map, "Name", id), Element = element, IsUltimate = ultimate,
                 Form = map.ContainsKey("Form") ? Text(map, "Form", id) : "",
                 Cost = Number(map, "Cost", id), HealthCost = Optional(map, "HealthCost", id),
+                PerMark = Optional(map, "PerMark", id), Gather = Optional(map, "Gather", id),
                 UnlockLevel = ultimate ? GameConfig.PlayerStartLevel : (int)Number(map, "UnlockLevel", id),
             };
+            if (map.ContainsKey("Delivery") && !Enum.TryParse(Text(map, "Delivery", id), false, out spell.Delivery))
+                throw new FormatException($"Spells: 'Delivery' in '{id}' must be Gather or Pour.");
+            if (spell.PerMark < 0f || spell.Gather < 0f)
+                throw new FormatException($"Spells: 'PerMark' and 'Gather' in '{id}' must be at least 0.");
             if (!(spell.Cost > 0f) || spell.Cost > GameConfig.EnergyMax)
                 throw new FormatException($"Spells: 'Cost' in '{id}' must be above 0 and at most {GameConfig.EnergyMax}.");
             if (!(spell.HealthCost >= 0f) || spell.HealthCost >= 1f)

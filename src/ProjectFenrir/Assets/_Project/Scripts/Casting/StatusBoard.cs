@@ -50,6 +50,17 @@ namespace Fenrir.Casting
             return entry.Stacks;
         }
 
+        /// <summary>Takes up to this many stacks of a state, leaving the rest and their clock. Returns how many were taken.</summary>
+        public int Take(StatusKind kind, int stacks)
+        {
+            Entry entry = Find(kind);
+            if (entry == null || stacks <= 0) return 0;
+            int taken = Math.Min(stacks, entry.Stacks);
+            entry.Stacks -= taken;
+            if (entry.Stacks == 0) _entries.Remove(entry);
+            return taken;
+        }
+
         public void Clear() => _entries.Clear();
 
         /// <summary>Seconds until a state next hurts or runs out; infinity when there is none.</summary>

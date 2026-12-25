@@ -8,7 +8,7 @@ OUT="${OUT:-$(mktemp -d)}"; mkdir -p "$OUT"
 DOTNET="$UA/NetCoreRuntime/dotnet"; CSC="$UA/DotNetSdkRoslyn/csc.dll"
 FW="$(ls -d "$UA/NetCoreRuntime/shared/Microsoft.NETCore.App"/*/ | tail -1)"
 refs=(); for d in "$FW"*.dll; do refs+=(-r:"$d"); done
-src=("${(@f)$(find "$S/Config" "$S/Traits" "$S/Duel" "$S/Run" -name '*.cs' ! -name 'ElementPalette.cs')}")
+src=("${(@f)$(find "$S/Config" "$S/Traits" "$S/Casting" "$S/Duel" "$S/Run" -name '*.cs' ! -name 'ElementPalette.cs')}")
 src+=("$S/Evolution/EvolutionCandidate.cs" "$S/Evolution/EvolutionChecker.cs"
       "$S/Evolution/EvolutionSignatureConfig.cs" "$S/Evolution/IEvolutionChecker.cs"
       "$S/Combat/DeathClassifier.cs" "$S/Entities/Player/PlayerDeathType.cs"

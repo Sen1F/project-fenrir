@@ -1,0 +1,86 @@
+{
+  "id": "char_ravine",
+  "name": "The Char Ravine",
+  "seed": 1711,
+  "start": "mouth",
+  "points": [
+    {"id": "mouth", "at": [5.0, -41], "lookAt": [1.6, -26], "title": "Back to the mouth", "lookHeight": 1.7, "fieldOfView": 52},
+    {"id": "split", "at": [2.4, -29], "lookAt": [-0.4, -14], "title": "Where the way splits", "lookHeight": 1.9, "fieldOfView": 56},
+    {"id": "ledge", "at": [-6.6, -16.5], "lookAt": [0, 0.5], "title": "Over the ledge", "lookHeight": 0.9, "fieldOfView": 48},
+    {"id": "hollow", "at": [6.8, -16.5], "lookAt": [0.4, -0.5], "title": "Through the hollow", "lookHeight": 1.5, "fieldOfView": 50},
+    {"id": "threshold", "at": [0, -9.0], "lookAt": [0, 0], "title": "Into the clearing", "lookHeight": 1.45, "fieldOfView": 48},
+    {"id": "duel", "at": [0, -3.15], "lookAt": [0, 0], "title": "Face it", "lookHeight": 1.36, "fieldOfView": 47, "enemy": "ash_revenant", "enemyAt": [0, 0]}
+  ],
+  "links": [
+    {"from": "mouth", "to": "split", "via": [[4.6, -36], [3.2, -32.5]]},
+    {"from": "split", "to": "ledge", "via": [[-1.2, -26.2], [-5.2, -22.6]]},
+    {"from": "split", "to": "hollow", "via": [[4.6, -25.4], [6.8, -21.4]]},
+    {"from": "ledge", "to": "threshold", "via": [[-4.6, -12.6], [-1.6, -10.8]]},
+    {"from": "hollow", "to": "threshold", "via": [[5.0, -12.6], [1.8, -10.8]]},
+    {"from": "threshold", "to": "duel"}
+  ],
+  "ground": {
+    "west": -17,
+    "east": 17,
+    "south": -50,
+    "north": 30,
+    "dropZ": 13,
+    "hills": [{"at": [-7.4, -17.5], "radius": 6.2, "height": 2.3}, {"at": [7.6, -18], "radius": 5, "height": -0.7}, {"at": [0, -19], "radius": 3.6, "height": 1.2}],
+    "flats": [{"at": [0, -1], "radius": 6.5, "fade": 3.5}]
+  },
+  "walls": [
+    {"foot": [[-1.5, -50], [-0.6, -41], [-3.2, -33], [-8.6, -27], [-11.6, -19], [-11.8, -9], [-10.6, 0], [-10.4, 7], [-12.8, 13], [-17, 20]], "height": 11, "lean": 1.6},
+    {"foot": [[10.5, -50], [9.4, -41], [8.4, -34], [10.2, -27], [12.0, -19], [11.8, -9], [10.8, 0], [10.8, 7], [13.4, 13], [17, 20]], "height": 12, "lean": 1.6}
+  ],
+  "rocks": [
+    {"at": [0.1, -19.4], "radius": 2.9, "height": 5.2, "turn": 20},
+    {"at": [-1.1, -16.4], "radius": 1.9, "height": 3.0, "turn": 130},
+    {"at": [1.7, -22.2], "radius": 1.5, "height": 2.1, "turn": 70},
+    {"at": [-8.2, 2.8], "radius": 1.7, "height": 2.2, "turn": 15},
+    {"at": [8.6, -3.2], "radius": 1.4, "height": 1.5, "turn": 200},
+    {"at": [7.6, 9.6], "radius": 2.0, "height": 2.4, "turn": 250},
+    {"at": [-7.0, 11.2], "radius": 1.6, "height": 1.8, "turn": 310},
+    {"at": [-0.4, -35.6], "radius": 1.3, "height": 1.3, "turn": 45},
+    {"at": [7.6, -37.2], "radius": 1.2, "height": 1.6, "turn": 95},
+    {"at": [-9.4, -8.4], "radius": 1.3, "height": 1.2, "turn": 95}
+  ],
+  "trunks": [
+    {"at": [-5.4, 6.2], "height": 9.5, "girth": 0.42, "lean": 5, "turn": 60, "glow": 0.8},
+    {"at": [5.6, 7.6], "height": 10.5, "girth": 0.46, "lean": 6, "turn": -70, "glow": 0.6},
+    {"at": [-8.4, -1.4], "height": 10, "girth": 0.55, "lean": 4, "turn": 80, "glow": 0.5},
+    {"at": [8.2, 1.6], "height": 11, "girth": 0.5, "lean": 3, "turn": -100, "glow": 0.9},
+    {"at": [-3.4, 14.5], "height": 8, "girth": 0.3, "lean": 7, "turn": -30, "glow": 0.3},
+    {"at": [9.4, 12.6], "height": 9, "girth": 0.36, "lean": 4, "turn": 10, "glow": 0.3},
+    {"at": [-9.0, 10.4], "height": 10, "girth": 0.4, "lean": 3, "turn": 100, "glow": 0.4},
+    {"at": [4.1, -14.2], "height": 8.5, "girth": 0.42, "lean": 8, "turn": 40, "glow": 0.9},
+    {"at": [9.6, -13.4], "height": 9.5, "girth": 0.5, "lean": 5, "turn": -80, "glow": 0.5},
+    {"at": [9.0, -21.0], "height": 10, "girth": 0.48, "lean": 6, "turn": -60, "glow": 0.4},
+    {"at": [-9.8, -20.8], "height": 9, "girth": 0.44, "lean": 5, "turn": 90, "glow": 0.5},
+    {"at": [-3.4, -12.2], "height": 6.2, "girth": 0.36, "lean": 9, "turn": -60, "glow": 0.7},
+    {"at": [-2.6, -30.6], "height": 9.5, "girth": 0.5, "lean": 7, "turn": 70, "glow": 0.8},
+    {"at": [7.0, -30.2], "height": 10, "girth": 0.46, "lean": 4, "turn": -90, "glow": 0.4},
+    {"at": [1.4, -38.4], "height": 8.5, "girth": 0.4, "lean": 6, "turn": 100, "glow": 0.5},
+    {"at": [6.2, -10.4], "height": 5.4, "girth": 0.34, "turn": 205, "glow": 0.8, "fallen": true},
+    {"at": [-9.2, 4.6], "height": 5.2, "girth": 0.36, "turn": 125, "glow": 0.7, "fallen": true}
+  ],
+  "fires": [
+    {"at": [-6.6, 3.6], "size": 0.9, "reach": 7, "power": 1.0},
+    {"at": [7.0, 4.4], "size": 1.1, "reach": 8, "power": 1.1},
+    {"at": [3.6, -13.2], "size": 0.7, "reach": 6, "power": 0.9},
+    {"at": [-8.8, -14.2], "size": 0.6, "reach": 5, "power": 0.8},
+    {"at": [-1.8, -29.4], "size": 0.8, "reach": 7, "power": 1.0},
+    {"at": [8.4, -9.4], "size": 0.7, "reach": 6, "power": 0.8}
+  ],
+  "fog": [
+    {"at": [0, 18], "bottom": -2, "width": 60, "height": 9, "density": 0.55, "drift": 0.25, "warmth": 1.0},
+    {"at": [0, 11], "bottom": -1, "width": 44, "height": 4.6, "density": 0.42, "drift": -0.35, "warmth": 0.85},
+    {"at": [0, 5.5], "bottom": -0.6, "width": 30, "height": 2.4, "density": 0.34, "drift": 0.3, "warmth": 0.6},
+    {"at": [0, -13], "bottom": -0.6, "width": 30, "height": 2.6, "density": 0.3, "drift": -0.25, "warmth": 0.35},
+    {"at": [2, -24], "bottom": -0.6, "width": 30, "height": 2.4, "density": 0.3, "drift": 0.2, "warmth": 0.25}
+  ],
+  "treelines": [
+    {"z": 32, "halfWidth": 46, "base": -6, "height": 13, "trees": 34},
+    {"z": 52, "halfWidth": 70, "base": -8, "height": 17, "trees": 52},
+    {"z": 84, "halfWidth": 110, "base": -9, "height": 24, "trees": 70}
+  ]
+}

@@ -341,6 +341,9 @@ namespace Fenrir.Stage
 
         private float RunLeft => Mathf.Clamp01(_rush.Left(_time) / _rush.Travel);
 
+        /// <summary>How high the movement holds a foot: near nothing when it should stand still. 0 the left, 1 the right.</summary>
+        internal float FootHeight(int leg) => _feet?.Height(leg) ?? 0f;
+
         /// <summary>Sets off at a run for where its blows reach. A creature that cannot, or is there already, does nothing.</summary>
         public void Run()
         {

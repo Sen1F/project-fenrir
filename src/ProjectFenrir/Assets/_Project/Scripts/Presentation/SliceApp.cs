@@ -104,6 +104,13 @@ namespace Fenrir.Presentation
                 _stage.Show(ShowTitle);
                 StageTour.Begin(_stage, StageTour.Asked);
             }
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            if (StageBench.Asked != null)
+            {
+                _stage.Show(ShowTitle);
+                StageBench.Begin(_stage, StageBench.Asked);
+            }
+#endif
         }
 
         private static void LockToLandscape()

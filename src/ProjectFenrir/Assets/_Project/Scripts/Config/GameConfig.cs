@@ -102,6 +102,8 @@ namespace Fenrir.Config
         public const int   MatchupElementSame     = 1;
         public const int   MatchupFormStrong      = -2;
         public const int   MatchupFormWeak        = 3;    // flat, so a same-level enemy can reach 8
+        /// <summary>Against a boss the weakness shrinks, so no form walks into a near-certain loss; the strength does not.</summary>
+        public const int   MatchupFormWeakBoss    = 1;
         public const int   MatchupMin             = -2;
         public const int   MatchupMax             = 4;
         /// <summary>Slashes in the standard opening a reference build is assumed to land.</summary>

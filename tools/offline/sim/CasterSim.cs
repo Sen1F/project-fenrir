@@ -12,7 +12,7 @@ using Fenrir.Duel;
 /// </summary>
 public static partial class Sim
 {
-    private enum CasterStyle { SpendsWell, Hoards, FreeCastsOnly, WeaponOnly, DrawsAtEveryChance, KindleThenPour, GreatCasts, WeaponAndDraw }
+    private enum CasterStyle { SpendsWell, Hoards, FreeCastsOnly, WeaponOnly, DrawsAtEveryChance, KindleThenPour, GreatCasts, WeaponAndDraw, MendsWhenHurt }
 
     /// <summary>Whether the simulated players act on the enemy showing that it is wary. Off for the "blind" rows.</summary>
     private static bool _casterReads = true;
@@ -21,7 +21,12 @@ public static partial class Sim
     {
         public bool Won; public float Seconds; public int Breaks; public float HpLeft;
         public int Conjured, Shattered, RanOut; public float ShatterDamage;
+        public int Heals; public float Healed;
     }
+
+    /// <summary>The second slot's place in the hands of the player who heals: no Fire spell heals, so it borrows one.</summary>
+    private const int MendSlot = 1;
+    private const string MendId = "mend";
 
     private static void Caster(EnemyRoster roster, SpellBook spells, string config, string id, int players, int rating, string rows)
     {
@@ -39,6 +44,8 @@ public static partial class Sim
             int matchup = DifficultyScale.Matchup(enemy, Element.Fire, setup.StrongAgainst, setup.WeakAgainst);
             setup.AddEnemy(enemy, CalibrationLevel + rating - GameConfig.RatingEven - DifficultyScale.RankModifier(rank) - matchup, rank);
             setup.Spells.AddRange(spells.ForElement(Element.Fire));
+            if (style == CasterStyle.MendsWhenHurt)
+                setup.Spells[MendSlot] = spells.ForElement(Element.Water).First(spell => spell.Id == MendId);
             var engine = new DuelEngine(setup, null);
             var tally = new CasterTally();
             engine.OnEvent += e =>
@@ -47,6 +54,8 @@ public static partial class Sim
                 else if (e.Type == DuelEventType.WeaponConjured) tally.Conjured++;
                 else if (e.Type == DuelEventType.WeaponDropped && e.Flag) tally.Shattered++;
                 else if (e.Type == DuelEventType.WeaponDropped && e.Detail == 1) tally.RanOut++;
+                else if (e.Type == DuelEventType.SpellLanded && e.Detail == MendSlot && style == CasterStyle.MendsWhenHurt) tally.Heals++;
+                else if (e.Type == DuelEventType.PlayerHealed) tally.Healed += e.Amount / engine.PlayerMaxHp;
                 else if (e.Type == DuelEventType.CastLanded && e.Detail == (int)CastShape.Great) tally.ShatterDamage += e.Amount / engine.SlashDamage;
             };
             PlayCaster(engine, style, miss, new Random(4000 + seed));
@@ -59,7 +68,7 @@ public static partial class Sim
         string Row(CasterStyle style, double startMiss)
         {
             var tries = new List<int>();
-            double seconds = 0, breaks = 0, conjured = 0, shattered = 0, ranOut = 0, shatterDamage = 0; int wins = 0, first = 0;
+            double seconds = 0, breaks = 0, conjured = 0, shattered = 0, ranOut = 0, shatterDamage = 0; int wins = 0, first = 0, fights = 0; double heals = 0, healed = 0, hpLeft = 0;
             for (int p = 0; p < players; p++)
             {
                 int attempt = 0; bool won = false;
@@ -69,6 +78,7 @@ public static partial class Sim
                     CasterTally t = One(style, miss, p * 131 + attempt * 7);
                     attempt++;
                     won = t.Won;
+                    fights++; heals += t.Heals; healed += t.Healed; if (won) hpLeft += t.HpLeft;
                     if (won)
                     {
                         wins++; seconds += t.Seconds; breaks += t.Breaks; if (attempt == 1) first++;
@@ -81,7 +91,9 @@ public static partial class Sim
             int median = tries[tries.Count / 2];
             return $"median {(median > TriesCap ? "never" : median.ToString(Inv)),5}   first try {100.0 * first / players,4:F0}%   "
                  + $"ever {100.0 * wins / players,4:F0}%   winning fight {(wins > 0 ? seconds / wins : 0),4:F0}s with {(wins > 0 ? breaks / wins : 0),4:F1} breaks"
-                 + (conjured > 0 ? $"   weapons {conjured / wins:F1}, shattered {shattered / wins:F1} for {shatterDamage / Math.Max(1, wins):F1} S in all, ran out {ranOut / wins:F1}" : "");
+                 + (conjured > 0 ? $"   weapons {conjured / wins:F1}, shattered {shattered / wins:F1} for {shatterDamage / Math.Max(1, wins):F1} S in all, ran out {ranOut / wins:F1}" : "")
+                 + (style == CasterStyle.MendsWhenHurt || rows == "heal" ? $"   health left {(wins > 0 ? hpLeft / wins : 0):P0}" : "")
+                 + (style == CasterStyle.MendsWhenHurt ? $", heals {heals / fights:F1} a fight giving back {healed / fights:P0} of health" : "");
         }
 
         {
@@ -97,6 +109,12 @@ public static partial class Sim
             _casterReads = false;
             foreach (double miss in new[] { 0.20, 0.10 })
                 Console.WriteLine($"  pours, never reads that it is wary, misses {miss,4:P0}   {Row(CasterStyle.SpendsWell, miss)}");
+            return;
+        }
+        if (rows == "heal")
+        {
+            Console.WriteLine($"  pours, no heal, misses 10%            {Row(CasterStyle.SpendsWell, 0.10)}");
+            Console.WriteLine($"  pours and heals when hurt, misses 10% {Row(CasterStyle.MendsWhenHurt, 0.10)}");
             return;
         }
         if (rows == "all")
@@ -156,10 +174,14 @@ public static partial class Sim
                              || (style == CasterStyle.KindleThenPour && e.Detail == 11));
         };
 
-        bool pours = style == CasterStyle.SpendsWell || style == CasterStyle.KindleThenPour;
+        bool mends = style == CasterStyle.MendsWhenHurt, hurt = false;
+        float mendCost = mends ? engine.SpellAt(MendSlot).Cost : 0f;
+        bool pours = style == CasterStyle.SpendsWell || style == CasterStyle.KindleThenPour || mends;
         bool weapon = style == CasterStyle.WeaponOnly || style == CasterStyle.WeaponAndDraw;
         bool holdLeft = false, holdRight = false; float heldAt = 0f; int wary = 0;
         if (style == CasterStyle.KindleThenPour) engine.Choose(Hand.Left, 1);
+        if (mends) engine.Choose(Hand.Left, MendSlot);
+        float lastHp = engine.PlayerHp;
         engine.OnEvent += e =>
         {
             if (e.Type == DuelEventType.GuardBroken) wary = 0;
@@ -179,6 +201,8 @@ public static partial class Sim
         {
             DuelEnemy enemy = engine.Front;
             bool block = false;
+            if (engine.PlayerHp < lastHp) hurt = true;
+            lastHp = engine.PlayerHp;
             if (!engine.IsChannelling) drawing = false;
             if (!engine.IsStreaming && pouring && engine.Hands.IsFree(Hand.Right)) { engine.HandRelease(Hand.Right); pouring = false; }
 
@@ -234,10 +258,17 @@ public static partial class Sim
                     drawing = engine.Channel(true);
                 else if (engine.Hands.IsFree(Hand.Right)) engine.Sweep(lash++ % 2 == 0 ? CastWay.Right : CastWay.Left, Hand.Right);
             }
+            else if (mends && holdLeft)
+            {
+                // The heal is gathered between strings, as soon as the blow that hurt is over.
+                if (engine.Time - heldAt >= 1f) { engine.HandRelease(Hand.Left); holdLeft = false; }
+            }
             else
             {
                 StopHands();
-                if (weapon && !engine.IsArmed && engine.Energy >= 50f && !armedOnce) { engine.Conjure(); }
+                if (mends && hurt && engine.Energy >= mendCost && engine.Hands.BothFree && engine.CanAct)
+                { engine.HandPress(Hand.Left); holdLeft = true; heldAt = engine.Time; hurt = false; }
+                else if (weapon && !engine.IsArmed && engine.Energy >= 50f && !armedOnce) { engine.Conjure(); }
                 else if (style == CasterStyle.DrawsAtEveryChance && engine.Energy < 100f && engine.Hands.BothFree) drawing = engine.Channel(true);
             }
 

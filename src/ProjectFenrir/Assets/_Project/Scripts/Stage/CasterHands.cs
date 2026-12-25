@@ -86,13 +86,13 @@ namespace Fenrir.Stage
         }
 
         /// <summary>
-        /// The enemy winds up for a blow: both fists are drawn in, and an arm still flung wide from the last hit
-        /// comes back at once instead of hanging in the view.
+        /// The enemy winds up for a blow: both fists are drawn in, the one in front also clears the middle, where
+        /// a low blow is wound up, and an arm still flung wide from the last hit comes back at once.
         /// </summary>
         public void Brace(bool on) => _braced = on;
         private bool _braced;
         private Spring3 _brace = new Spring3(BraceHz, BraceDamping);
-        private static readonly Vector3 DrawnIn = new Vector3(0f, -0.004f, -0.020f);
+        private static readonly Vector3 DrawnIn = new Vector3(0f, -0.004f, -0.020f), OutOfSight = new Vector3(0.080f, -0.045f, 0f);
 
         /// <summary>
         /// A strike of this arm has met the enemy. The fist stays where it is; the elbow behind it gives and
@@ -421,7 +421,7 @@ namespace Fenrir.Stage
 
             _body.Advance(body);
             _give.Advance(body);
-            _brace.Target = _braced && _stance.Ready ? DrawnIn : Vector3.zero;
+            _brace.Target = _braced && _stance.Ready ? Vector3.one : Vector3.zero;
             _brace.Advance(seconds);
             _eyes.Carry(_body.Degrees * ViewFollows, _body.Metres * ViewFollows);
             if (_stance.Lead != 0 && Still(_arms[0]) && Still(_arms[1]))
@@ -434,7 +434,11 @@ namespace Fenrir.Stage
             {
                 arm.Striking = Mathf.Max(0f, arm.Striking - seconds);
                 HandPose rest = _style.Rest(arm, _stance, out float hz);
-                if (!arm.Pours && !arm.Wards) rest.At += _brace.Value;
+                if (!arm.Pours && !arm.Wards)
+                {
+                    Vector3 by = arm.Index == _stance.Lead ? DrawnIn + OutOfSight : DrawnIn;
+                    rest.At += new Vector3(by.x * arm.Side, by.y, by.z) * _brace.Value.x;
+                }
                 if (_braced && arm.Motion.Lingers) arm.Motion.GoHome();
                 arm.Motion.Advance(seconds, rest, hz);
                 Pose(arm);

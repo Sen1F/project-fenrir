@@ -372,6 +372,8 @@ namespace Fenrir.Stage
                 shot.From = shot.Last = arm.Rig.Palm + arm.Rig.FingerWay * 0.03f;
                 shot.Bend = _fx.Eye.up * BendUp + _fx.Eye.right * (arm.Side * BendSide);
                 _style.Leave(ref shot);
+                Loosed++;
+                LooseWay = (shot.Target - shot.From).normalized;
             }
             if (!shot.Out) return;
 
@@ -383,7 +385,35 @@ namespace Fenrir.Stage
             if (shot.Age < shot.Lands) return;
             shot.On = false;
             _style.Land(ref shot, shot.Target);
+            Landed++;
         }
+
+        // ── Measured ──────────────────────────────────────────────────────────
+
+        /// <summary>One arm as it is now, in the camera's space: a blow is judged by these numbers.</summary>
+        public readonly struct Reading
+        {
+            public readonly Vector3 Wrist, Shoulder, Knuckles, FistWay;
+            public readonly float Elbow, Bend;     // degrees: at the elbow, and of the wrist against the forearm
+            public readonly string Part;
+            internal Reading(CasterHandsArm arm, Transform eye)
+            {
+                Transform holder = arm.Rig.Hand.parent.parent;
+                Wrist    = eye.InverseTransformPoint(arm.Rig.Hand.position);
+                Shoulder = eye.InverseTransformPoint(holder.TransformPoint(arm.Rig.ShoulderAt));
+                Knuckles = eye.InverseTransformPoint(arm.Rig.Joint(2, 0));
+                FistWay  = eye.InverseTransformDirection(arm.Rig.FingerWay);
+                Elbow    = arm.Rig.ElbowAngle;
+                Bend     = arm.Rig.WristBend;
+                Part     = arm.Motion.Part;
+            }
+        }
+        public Reading Read(Hand hand) => new Reading(_arms[(int)hand], _fx.Eye);
+        /// <summary>Casts that have left a hand so far, and the way the last one went, in the world.</summary>
+        public int Loosed { get; private set; }
+        public Vector3 LooseWay { get; private set; }
+        /// <summary>Casts that have landed so far.</summary>
+        public int Landed { get; private set; }
 
         // ── Small tools ───────────────────────────────────────────────────────
 

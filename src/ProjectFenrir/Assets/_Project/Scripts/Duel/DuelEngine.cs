@@ -335,6 +335,8 @@ namespace Fenrir.Duel
         {
             if (_buffered == Intent.None || Outcome != DuelOutcome.Ongoing) return;
             if (IsCaster && FlushCast()) return;
+            // A step asked for while the weapon is being drawn waits for the hands, however long that takes.
+            if (_buffered == Intent.Evade && _caster != null && _caster.Conjuring) _bufferedAt = Time;
             // A charge is dropped by letting go, not by age: the button is still down.
             if (_buffered != Intent.Charge && Time - _bufferedAt > GameConfig.InputBufferSeconds) { _buffered = Intent.None; return; }
 

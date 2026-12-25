@@ -111,6 +111,9 @@ namespace Fenrir.Casting
         /// A cast occupies a hand: gathering, being let go, or pouring. The bare guard is down for as
         /// long as this holds, and returns by itself afterwards if its button is still held.
         /// </summary>
+        /// <summary>The weapon is being drawn into the hand.</summary>
+        public bool Conjuring => _conjuring > 0f;
+
         public bool Casting => _great != null || _conjuring > 0f
                             || _units[0].Cast != null || _units[1].Cast != null || Streaming;
 
@@ -301,6 +304,8 @@ namespace Fenrir.Casting
         /// </summary>
         public bool ToggleWeapon(Hand hand = Hand.Right)
         {
+            // A second ask while it is still being drawn is a slip of the finger, not a wish to drop it.
+            if (Conjuring) return false;
             Unit held = _units[0].Armed ? _units[0] : _units[1].Armed ? _units[1] : null;
             if (held != null) return DropWeapon(shattered: false);
 
@@ -371,8 +376,8 @@ namespace Fenrir.Casting
                 if (committed) continue;
                 if (unit.HeldSpell && unit.Cast != null && keepGathered && !unit.Carried) { unit.Carried = true; continue; }
                 if (unit.Cast != null) Drop(unit, CastEnd.Cancelled);
+                // What a cast already let go still costs is paid in full: a defence does not shorten it.
                 unit.Spent   = true;
-                unit.Recover = 0f;
             }
             return !committed && !poured;
         }

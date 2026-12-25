@@ -95,6 +95,8 @@ namespace Fenrir.Config
 
         // ── Casting (SPELLCASTING.md); an element's own numbers are in Casting.json ──
         /// <summary>A press on a hand held this long is a hold, not a tap: a stream, or with both hands the great cast. No flick is read after it.</summary>
+        /// <summary>A flick this soon after the last one, from either hand, still attacks but does not parry.</summary>
+        public const float FlickParryRearmSeconds = 0.4f;
         public const float StreamAfterSeconds     = 0.22f;
         /// <summary>A stream will not start on less energy than this.</summary>
         public const float StreamMinEnergy        = 10f;
@@ -139,12 +141,10 @@ namespace Fenrir.Config
         /// <summary>A spell cast by both hands together: its numbers are multiplied by this, and it is paid for twice.</summary>
         public const float TogetherSpellFactor    = 1.5f;
         /// <summary>
-        /// The hidden traits' two energy signals, now that energy only comes back by channelling: a
-        /// paid cast made with at least the high share still held, and one that leaves no more than
-        /// the low share.
+        /// The hidden traits' full-energy signal, now that energy only comes back by channelling: a
+        /// paid cast made with at least this share still held.
         /// </summary>
         public const float CasterHighEnergyFraction = 0.7f;
-        public const float CasterLowEnergyFraction  = 0.15f;
         /// <summary>An enemy with strings stalks at a distance for no longer than this before it comes.</summary>
         public const float StalkMaxSeconds        = 3f;
         /// <summary>At or below this distance (0 in reach, 1 stalking) an enemy counts as near: cuts reach it and casts fly their short flight.</summary>

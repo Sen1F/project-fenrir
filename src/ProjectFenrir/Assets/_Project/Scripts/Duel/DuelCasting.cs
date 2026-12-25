@@ -99,7 +99,7 @@ namespace Fenrir.Duel
         {
             if (_caster.Flick(hand, way) || _caster.Begin(hand, CastShape.Sweep, way))
             {
-                ArmParry(way);
+                Flicked(way);
                 return true;
             }
             // The waiting press is this flick: it must not also begin, or be let go, as a bolt.
@@ -185,7 +185,7 @@ namespace Fenrir.Duel
         /// </summary>
         public bool Conjure(Hand hand = Hand.Right)
         {
-            if (!IsCaster || Outcome != DuelOutcome.Ongoing) return false;
+            if (!IsCaster || Outcome != DuelOutcome.Ongoing || _caster.Conjuring) return false;
             // Letting go concerns the hand that holds it, whichever was named.
             if (_caster.IsArmed(Hand.Left)) hand = Hand.Left;
             else if (_caster.IsArmed(Hand.Right)) hand = Hand.Right;
@@ -222,6 +222,20 @@ namespace Fenrir.Duel
             _caster.SetChannel(true);
         }
 
+        private float _lastFlickAt = float.NegativeInfinity;
+
+        /// <summary>
+        /// A flick began. It parries only if none was thrown just before, from either hand: flicking
+        /// without pause is an attack, not a defence that needs no timing.
+        /// </summary>
+        private void Flicked(CastWay way)
+        {
+            bool rearmed = Time - _lastFlickAt >= GameConfig.FlickParryRearmSeconds - Epsilon;
+            _lastFlickAt = Time;
+            if (rearmed) ArmParry(way);
+            else NoteAttackAttempt();
+        }
+
         private void ArmParry(CastWay way)
         {
             NoteAttackAttempt();
@@ -251,7 +265,7 @@ namespace Fenrir.Duel
             if (!_caster.IsFree(hand)) return true;
             _buffered = Intent.None;
             if (kept == Intent.Conjure) { _caster.ToggleWeapon(hand); return true; }
-            if (_caster.Begin(hand, way == CastWay.None ? CastShape.Bolt : CastShape.Sweep, way) && way != CastWay.None) ArmParry(way);
+            if (_caster.Begin(hand, way == CastWay.None ? CastShape.Bolt : CastShape.Sweep, way) && way != CastWay.None) Flicked(way);
             return true;
         }
 

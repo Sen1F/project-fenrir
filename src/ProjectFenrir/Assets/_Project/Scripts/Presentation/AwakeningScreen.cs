@@ -349,6 +349,7 @@ namespace Fenrir.Presentation
 
             _glow.color = Ui.WithAlpha(colour, 0f);
             _glowRect.localScale = new Vector3(GlowStartScale, GlowStartScale, 1f);
+            Feedback.Play(SoundCue.Awakening);      // its peak falls SwellSeconds in, with the name
             yield return Fx.Over(SwellSeconds, t =>
             {
                 float e = Fx.EaseInOut(t);

@@ -2,29 +2,38 @@ using UnityEngine;
 
 namespace Fenrir.Presentation
 {
-    /// <summary>The player's sound and haptics switches. Kept on the device, outside the save.</summary>
+    /// <summary>
+    /// The player's sound and haptics switches, both on until turned off. A property of the device,
+    /// not of the run, so they live in PlayerPrefs and not in the save.
+    /// </summary>
     public static class FeedbackSettings
     {
-        private const string SoundKey   = "fenrir_sound_on";
-        private const string HapticsKey = "fenrir_haptics_on";
+        public const string SoundKey   = "fenrir_sound";
+        public const string HapticsKey = "fenrir_haptics";
+        private const string On  = "1";
+        private const string Off = "0";
+
+        // Kept in memory because the sound player asks every frame.
+        private static bool? _sound;
+        private static bool? _haptics;
 
         public static bool SoundOn
         {
-            get => Read(SoundKey);
-            set => Write(SoundKey, value);
+            get => _sound ??= Read(SoundKey);
+            set { _sound = value; Write(SoundKey, value); }
         }
 
         public static bool HapticsOn
         {
-            get => Read(HapticsKey);
-            set => Write(HapticsKey, value);
+            get => _haptics ??= Read(HapticsKey);
+            set { _haptics = value; Write(HapticsKey, value); }
         }
 
-        private static bool Read(string key) => PlayerPrefs.GetInt(key, 1) != 0;
+        private static bool Read(string key) => PlayerPrefs.GetString(key, On) != Off;
 
-        private static void Write(string key, bool on)
+        private static void Write(string key, bool value)
         {
-            PlayerPrefs.SetInt(key, on ? 1 : 0);
+            PlayerPrefs.SetString(key, value ? On : Off);
             PlayerPrefs.Save();
         }
     }

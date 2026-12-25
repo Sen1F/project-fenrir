@@ -291,6 +291,7 @@ namespace Fenrir.Presentation
             if (_chosen || Time.time < _inputOpenAt) return;
             if (_stage == null || index < 0 || index >= _stage.Options.Length) return;
             _chosen = true;
+            Feedback.Play(SoundCue.UiConfirm);
             StopAllCoroutines();
             StartCoroutine(Commit(index));
         }

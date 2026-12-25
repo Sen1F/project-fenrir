@@ -350,26 +350,33 @@ What the simulator should check once these are built:
 
 ---
 
-## 10. Feedback sheet (proposal)
+## 10. Feedback sheet
 
-Status: **proposal for the owner** (`DECISIONS.md`, item 11). "Seen" records what
-`DuelScreen.cs`, `DuelEnemyView.cs` and `DuelControls.cs` do today; **(new)** marks an addition.
-"Heard" describes a sound to make later; there are no audio files yet. "Felt" is a haptic.
+Status: **built for V1, provisionally** (`DECISIONS.md`, item 11). Compiled and tested offline;
+nobody has heard or felt it yet, so loudness, tone and strength are first drafts.
+
+- Heard: `tools/audio/build.py` generates every sound and checks it; `SoundPlayer` plays them.
+- Felt: `HapticsPlugin.swift`, iOS only.
+- `DuelFeedback` turns duel events into both columns and holds the rules below
+  (`DuelFeedbackTests`). `FeedbackSettings.SoundOn` and `HapticsOn` switch them off.
+- **(new)** now marks only what is still to build: the level-up flare in Seen.
 
 Rules: every cue reads with sound off and without colour; sounds tied to a side are panned to
 that side. Haptics stay sparse: only the parry uses a double tap, and only a clean hit taken and
-the player's death use heavy, so the two cannot be confused with eyes closed.
+the player's death use heavy, so the two cannot be confused with eyes closed. When several
+haptics fall in one instant only the most important is felt: a parry also begins an opening, and
+the player feels the parry.
 
 | Event | Seen | Heard | Felt |
 | --- | --- | --- | --- |
 | Enemy guarding | Idle frame, breathing; dim glow; no opening bar. | A low, steady ember crackle from the creature. | None |
 | Opening begins | Recover or stagger frame; the glow turns bright and pales toward bone with a wide halo and a flare; a pale bar appears under the enemy, flashing white. | A short rising tone. | Light |
-| Opening about to end | The bar shrinks toward its centre and turns ember in its last 30%. | **(new)** A soft falling tone as the bar turns ember. | None |
+| Opening about to end | The bar shrinks toward its centre and turns ember in its last 30%. | A soft falling tone as the bar turns ember; not in an opening under 0.6 s, where the rising tone has barely ended. | None |
 | Wind-up from the left | Left wind-up frame; the body rears to the left, glows brighter and trembles near impact; a glow on the left edge with a growing streak, ember turning hot; a projectile adds a growing orb. | A rising whoosh, panned left, quickening near impact; a projectile hisses. | None |
 | Wind-up from the right | As from the left, mirrored. | As from the left, panned right. | None |
 | Overhead wind-up | Centre wind-up frame; the body rears up; a centred cue glow and an upright streak. | A rising whoosh, centred and higher pitched. | None |
 | Unblockable wind-up | Plunge frame; the glow surges and turns blood red; the cue is blood red, larger and pulsing; the backdrop flashes blood; the dodge buttons' frames pulse blood. | A deep rumble swelling to impact, unlike any other wind-up. | Pattern: one long soft rumble at the start, the only haptic before an impact |
-| Delayed strike | The wind-up reaches its peak and holds 0.35 s, cue at full, body trembling; nothing sets it apart. **(new)** While held, the glow stops rising and the tremble stills. | **(new)** The whoosh stalls on one held note, then breaks into the strike. | None |
+| Delayed strike | The wind-up reaches its peak and holds 0.35 s, cue at full; while held, the glow stops rising and the tremble stills. | The whoosh stalls on one held note, then breaks into the strike. | None |
 | Parry | Strike frame; the enemy recoils into its stagger frame; hit-stop; the backdrop flashes the element colour; small shake; ring and white sparks on the strike's side; the counter hit follows as a vertical cut with sparks. | A bright metallic ring with a hard click, then the counter's cut. | Pattern: two sharp taps 60 ms apart |
 | Perfect block | Strike frame; the guard surges white; the enemy recoils; hit-stop; white backdrop flash; small shake; white ring and sparks at the guard. | A clear ring, lower than the parry's, with no click. | Medium |
 | Block | Strike frame; the guard flashes; small shake toward the strike's side; dull sparks at the guard; the health bar drops behind a lagging ghost. | A muffled thud. | Light |
@@ -386,11 +393,19 @@ the player's death use heavy, so the two cannot be confused with eyes closed.
 | Read | A dull grey, glancing cut with no shake. | A dull scrape. | None |
 | Spell cast | A ring and embers at the player's hands; the backdrop flashes the element colour; the button flashes; a spell that hits leaves a ring on the enemy and a shake. An ultimate has a larger ring, a longer flash, a hit-stop and a big shake. | One sound per element: Fire a roar of flame, Water a rushing surge, Earth a grinding crack, Air a sharp gust; the ultimate deeper and longer. | Light; ultimate medium |
 | Spell not ready | The button shakes sideways. An unaffordable button shows how much of its cost is saved; a locked one is greyed with its unlock level. | A short dull click. | None |
-| Ultimate ready | The button appears after evolving; once affordable its fill pulses in the element colour, and the energy bar turns that colour (as for any spell ready). **(new)** The button flares once when it first becomes castable. | **(new)** A low chime, once. | Light, once |
+| Ultimate ready | The button appears after evolving; once affordable its fill pulses in the element colour, and the energy bar turns that colour (as for any spell ready). The button flares once when its cost is first met. | A low chime, once. | Light, once |
 | Enemy stagger | A small shake; the enemy wobbles in its stagger frame, bright and pale. | A stumbling crack as the guard breaks. | None (the heavy's haptic covers it) |
 | Enemy death | The enemy flares, swells, sinks and fades; a burst of sparks and rising embers; heavy shake. | A last crack, then the crackle dies out. | Medium |
-| Player death | Everything freezes for 0.18 s, then the result screen follows. **(new)** The colour drains to grey during the freeze. | **(new)** Sound cuts to a low ringing, then silence. | Heavy, then nothing |
-| Level up | Not shown in the duel: it happens after the fight, and the level label shows it at the next one, where a newly unlocked spell loses its lock. **(new)** On the screen after the fight, the level label flares and the new spell button lights once. | **(new)** A rising three-note chime. | Pattern: three light taps |
+| Player death | Everything freezes for 0.18 s, while grey is laid over the frame; then the result screen follows. | Sound cuts to a low ringing, then silence. | Heavy, then nothing |
+| Level up | Not shown in the duel: it happens after the fight, and the level label shows it at the next one, where a newly unlocked spell loses its lock. **(new)** On the screen after the fight, the level label flares and the new spell button lights once. | A rising three-note chime. | Pattern: three light taps |
+| Strike reflected by a spell | A ring at the guard; a streak in the element colour flies back at the enemy. | A ring played backwards, snapping forward. | Light |
+| Ash Armour breaks | The armour frame flashes and goes; dull sparks; heavy shake. | A burst of cracking stone. | None |
+| Boss changes phase | The boss swells and glows hotter; the backdrop flashes ember; embers rise; big shake. | A growl under a flare of flame. | None |
+
+Outside the duel: a quiet bed for the forest and a heavier one from the boss's card to the end of
+that fight; a tick for buttons and a low note for a choice on the path; a warm swell for a
+waystone; a swell for the awakening; and for a shrine a strain that breaks (with one medium tap),
+a cold hollow note when it stays silent, or a soft pulse when it has already answered.
 
 ---
 

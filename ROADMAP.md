@@ -12,10 +12,10 @@ Scope is the slice in `SLICE_DESIGN.md`. No dates are given. Tickets: `PLAN.md`;
 ## Phase 2 — The Fire duel (now)
 
 - [x] Caster rules for Fire
-- [ ] The Char Ravine in 3D with fixed cameras and tap to move (on branches)
-- [ ] The Ash Revenant as an animated model (on branches)
-- [ ] The duel on stage under the caster rules, with hands, spells and sound
-- [ ] A Mac build
+- [ ] The Char Ravine, the Ash Revenant and the duel under the caster rules on stage (built on
+  `feature/stage-3d`, not merged)
+- [ ] The casting look, the newest rules and the first-fight lesson joined to it
+- [ ] A Mac build that passes the scripted players and the review
 - [ ] The owner plays it and gives a verdict
 
 ## Phase 3 — Enemies

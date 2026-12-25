@@ -1,8 +1,13 @@
 using System.Collections.Generic;
+using Fenrir.Config;
 
 namespace Fenrir.Duel
 {
-    public enum StrikeSide { Left, Center, Right }
+    /// <summary>
+    /// Where a blow comes from, as the player sees it. Center is the overhead. Low is a sweep at the
+    /// legs and Thrust a straight lunge.
+    /// </summary>
+    public enum StrikeSide { Left, Center, Right, Low, Thrust, Overhead = Center }
 
     /// <summary>One telegraphed strike inside an attack pattern.</summary>
     public readonly struct Strike
@@ -12,10 +17,13 @@ namespace Fenrir.Duel
         public readonly float DamageMultiplier;
         public readonly bool  Unblockable;
         public readonly bool  Projectile;
+        /// <summary>A fake: the wind-up shows, nothing lands, and the next blow starts at once.</summary>
+        public readonly bool  Feint;
 
         public Strike(StrikeSide side, float telegraphSeconds, float damageMultiplier,
-                      bool unblockable = false, bool projectile = false)
+                      bool unblockable = false, bool projectile = false, bool feint = false)
         {
+            Feint            = feint;
             Side             = side;
             TelegraphSeconds = telegraphSeconds;
             DamageMultiplier = damageMultiplier;
@@ -29,11 +37,20 @@ namespace Fenrir.Duel
     {
         public readonly string   Name;
         public readonly Strike[] Strikes;
+        /// <summary>Which of the creature's attacks this is drawn as; the name unless set.</summary>
+        public string AttackId;
+        /// <summary>The lowest rating at which the enemy knows this string.</summary>
+        public int    MinRating = GameConfig.RatingMin;
+        /// <summary>Strings the enemy must already have thrown in the fight before it uses this one.</summary>
+        public int    MinExchange;
+        /// <summary>The habit this string answers: chosen when the player keeps meeting blows this way.</summary>
+        public AnswerKind Counters = AnswerKind.None;
 
         public AttackPattern(string name, params Strike[] strikes)
         {
-            Name    = name;
-            Strikes = strikes;
+            Name     = name;
+            AttackId = name;
+            Strikes  = strikes;
         }
     }
 

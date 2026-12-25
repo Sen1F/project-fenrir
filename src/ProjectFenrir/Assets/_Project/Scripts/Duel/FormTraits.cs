@@ -44,8 +44,8 @@ namespace Fenrir.Duel
         public float DodgeCooldownSeconds { get; private set; } = GameConfig.DodgeCooldownSeconds;
         /// <summary>Replaces the block's damage reduction; null keeps the element's. Projectiles keep their own.</summary>
         public float? BlockReduction   { get; private set; }
-        /// <summary>How long a parry holds the enemy open.</summary>
-        public float ParryStunSeconds { get; private set; } = GameConfig.ParryStunSeconds;
+        /// <summary>How long an enemy whose guard breaks stays open.</summary>
+        public float GuardBreakSeconds { get; private set; } = GameConfig.GuardBreakSeconds;
 
         public static readonly FormTraits None = new();
 
@@ -64,7 +64,7 @@ namespace Fenrir.Duel
             ["seismic"]         = new() { StaggerEmpower = GameConfig.SeismicAftershockBonus, StaggerEmpowerHits = GameConfig.SeismicAftershockHits },
 
             ["galeform"]        = new() { DodgeCooldownSeconds = GameConfig.GaleformDodgeCooldownSeconds, BlockReduction = GameConfig.GaleformBlockReduction },
-            ["tempest"]         = new() { ParryStunSeconds = GameConfig.TempestParryStunSeconds, LosesAirDodgeWindow = true },
+            ["tempest"]         = new() { GuardBreakSeconds = GameConfig.TempestGuardBreakSeconds, LosesAirDodgeWindow = true },
             ["whisper"]         = new() { UnhurtSlashBonus = GameConfig.WhisperUnhurtSlashBonus },
         };
 

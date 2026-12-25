@@ -34,11 +34,12 @@ namespace Fenrir.Config
         /// <summary>A slash toward a strike no more than this long before impact parries it.</summary>
         public const float ParryWindowSeconds    = 0.3f;
         public const float PerfectBlockWindow    = 0.2f;
-        public const float DodgeInvincibilitySeconds = 0.2f;
-        public const float DodgeCooldownSeconds  = 0.6f;
+        /// <summary>After an evasion ends, the wait before the next one may begin.</summary>
+        public const float DodgeCooldownSeconds  = 0.1f;
         public const float HeavyAttackChargeSeconds = 0.5f;
         public const float BaseBlockDamageReduction = 0.70f;
-        public const float DodgeDurationSeconds  = 0.4f;    // travel time; i-frames cover the first DodgeInvincibilitySeconds
+        /// <summary>An evasion that takes the player out of a blow's path protects for this long from its start.</summary>
+        public const float DodgeDurationSeconds  = 0.4f;
 
         // ── Energy gains (COMBAT_MODEL.md §4; COMBAT_SYSTEM.md, Energy System) ─
         public const float EnergyGainJab          = 5f;
@@ -52,8 +53,8 @@ namespace Fenrir.Config
 
         // ── Hit states and openings (COMBAT_MODEL.md §4) ─────────────────────
         public const float StaggerSeconds        = 0.8f;    // heavy attack breaks the guard
-        public const float StunSeconds           = 1.5f;    // perfect block
-        public const float ParryStunSeconds      = 2.0f;    // a parry's reward is this opening, not its counter hit
+        /// <summary>The long opening when an enemy's guard breaks.</summary>
+        public const float GuardBreakSeconds     = 2.4f;
         public const float OpeningAfterCleanChainSeconds = 1.4f;
         public const float OpeningAfterHitChainSeconds   = 0.4f;
 
@@ -62,7 +63,8 @@ namespace Fenrir.Config
         public const float FireDamageTakenPenalty = 0.10f;
         public const float WaterDodgeEnergyGain   = 10f;
         public const float EarthBlockReduction    = 0.80f;
-        public const float AirDodgeInvincibilitySeconds = 0.25f;
+        /// <summary>Air: an evasion protects this much longer.</summary>
+        public const float AirDodgeExtraSeconds   = 0.1f;
 
         // ── Duel: player attacks (COMBAT_MODEL.md §4, multiples of a slash) ──
         public const float PlayerMaxHp            = 100f;   // at level 1
@@ -70,15 +72,67 @@ namespace Fenrir.Config
         public const float JabDamageMultiplier    = 0.55f;
         public const float HeavyDamageMultiplier  = 2.3f;
         public const float CounterDamageMultiplier = 0.2f;  // small on purpose: from about 0.3 up, parries alone win fights
-        /// <summary>Fraction of an attack's damage that gets through a guard.</summary>
-        public const float DeflectedDamageFraction = 0.10f;
         public const float ProjectileBlockReduction = 0.80f;
         public const float JabRecoverSeconds      = 0.20f;
         public const float SlashRecoverSeconds    = 0.30f;
         public const float HeavyRecoverSeconds    = 0.60f;
-        public const float DeflectRecoverSeconds  = 0.45f;
-        public const float SpellCastSeconds       = 0.30f;
+        /// <summary>Recovery of a jab or slash the enemy caught on its guard.</summary>
+        public const float DeflectRecoverSeconds  = 0.35f;
+        /// <summary>Recovery of an attack the enemy stepped out of.</summary>
+        public const float WhiffRecoverSeconds    = 0.45f;
+        /// <summary>A cast cannot be cut short: casting or healing in front of a blow is paid for.</summary>
+        public const float SpellCastSeconds       = 0.40f;
         public const float PlayerHitStunSeconds   = 0.20f;
+
+        // ── Duel: input (COMBAT_MODEL.md §2) ─────────────────────────────────
+        /// <summary>An input made while the player cannot act is kept this long and happens at the first possible instant.</summary>
+        public const float InputBufferSeconds     = 0.30f;
+        /// <summary>The start of an attack's recovery that neither an evasion nor the guard can cut short.</summary>
+        public const float AttackCommitSeconds    = 0.15f;
+
+        // ── Duel: the enemy's guard (COMBAT_MODEL.md §4) ─────────────────────
+        public const float EnemyGuardMax          = 100f;
+        public const float GuardWearParry         = 25f;
+        public const float GuardWearPerfectGuard  = 15f;
+        public const float GuardWearEvade         = 6f;
+        public const float GuardWearSlash         = 8f;     // a slash it caught on its guard
+        public const float GuardWearJab           = 5f;
+        public const float GuardWearHeavy         = 30f;
+        public const float GuardWearTrade         = 4f;     // a hit landed while it winds up
+        /// <summary>With no wear for this long, the guard starts to come back.</summary>
+        public const float GuardRecoverDelaySeconds = 1.5f;
+        public const float GuardRecoverPerSecond  = 12f;
+        /// <summary>Share of the recovery rate left at no health; a hurt enemy recovers its guard more slowly.</summary>
+        public const float GuardRecoverMinShare   = 0.4f;
+        /// <summary>Guard the enemy regains when the player steps back from it.</summary>
+        public const float StepBackGuardReturn    = 6f;
+
+        // ── Duel: pressing a guarding enemy (COMBAT_MODEL.md §5) ─────────────
+        /// <summary>Attacks an enemy catches on its guard before it knocks the next one away.</summary>
+        public const int   PressLimit             = 2;
+        /// <summary>How long the player reels when the enemy parries them.</summary>
+        public const float PlayerParriedSeconds   = 0.5f;
+        /// <summary>After parrying the player, the enemy starts its next string within this time.</summary>
+        public const float RiposteDelaySeconds    = 0.1f;
+        /// <summary>Share of an attack's damage that lands while the enemy winds up a blow.</summary>
+        public const float TradeDamageFraction    = 0.5f;
+
+        // ── Duel: strings of blows (COMBAT_MODEL.md §3) ──────────────────────
+        /// <summary>No blow gives less than this to react, whatever the rating; fakes are exempt.</summary>
+        public const float MinTellSeconds         = 0.35f;
+        /// <summary>Pause between the strings of an enemy that fights with strings, at wind-up scale 1.</summary>
+        public const float StringGapSeconds       = 0.6f;
+        /// <summary>How long an enemy is off balance when its string's last blow missed or was knocked aside.</summary>
+        public const float StringRecoverSeconds   = 0.7f;
+        /// <summary>The same answer this many blows running is a habit the enemy answers.</summary>
+        public const int   HabitAnswers           = 3;
+
+        // ── Duel: finishing an opening (COMBAT_MODEL.md §6) ──────────────────
+        /// <summary>A slash or heavy landed this close to the opening's end is the finisher.</summary>
+        public const float FinisherWindowSeconds  = 0.4f;
+        /// <summary>Attacks that must already have landed in the opening.</summary>
+        public const int   FinisherMinCombo       = 2;
+        public const float FinisherDamageMultiplier = 1.5f;
 
         // ── Duel: patterns inside one opening (COMBAT_MODEL.md §4) ───────────
         public const float RendDamageMultiplier   = 2f;
@@ -99,9 +153,9 @@ namespace Fenrir.Config
         public const float VerdantAnsweredStrikeHeal = 0.01f;
         public const float SeismicAftershockBonus = 1f;     // the slash deals double
         public const int   SeismicAftershockHits  = 1;
-        public const float GaleformDodgeCooldownSeconds = 0.3f;
+        public const float GaleformDodgeCooldownSeconds = 0.05f;
         public const float GaleformBlockReduction = 0.60f;
-        public const float TempestParryStunSeconds = 2.6f;
+        public const float TempestGuardBreakSeconds = 3.1f;
         public const float WhisperUnhurtSlashBonus = 0.20f;
         /// <summary>Health a spell's own health cost always leaves the player with.</summary>
         public const float HealthCostSurvivalHp   = 1f;
@@ -115,6 +169,15 @@ namespace Fenrir.Config
         public const float XpToNextPerLevel       = 0.5f;
         /// <summary>Every stage gives this much however it is resolved, so level follows the path and never the choices.</summary>
         public const float XpPerStage             = 1f;
+
+        // ── Difficulty: the three dials (COMBAT_MODEL.md §9) ─────────────────
+        // One difficulty for now. Each multiplies what the rating table gives, for every enemy.
+        /// <summary>On every enemy blow's damage.</summary>
+        public const float DifficultyEnemyDamage  = 1f;
+        /// <summary>On every wind-up; below 1 gives less time to read a blow (never under MinTellSeconds).</summary>
+        public const float DifficultyTellLength   = 1f;
+        /// <summary>On the player's maximum health.</summary>
+        public const float DifficultyPlayerHealth = 1f;
 
         // ── Difficulty scale (COMBAT_MODEL.md §7) ────────────────────────────
         public const int   RatingEven             = 4;
@@ -211,7 +274,9 @@ namespace Fenrir.Config
         // ── Onboarding (SLICE_DESIGN.md, Onboarding) ─────────────────────────
         // Seconds before impact at which a taught strike is held for the player's answer. Each
         // must sit inside the window that makes that answer work.
-        public const float LessonDodgeHoldSeconds = 0.15f;  // inside DodgeInvincibilitySeconds, so either side is safe
+        public const float LessonDodgeHoldSeconds = 0.15f;  // inside DodgeDurationSeconds
+        /// <summary>Blows held for one answer before the lesson moves on without it; the lesson is short.</summary>
+        public const int   LessonHoldsPerStep     = 2;
         public const float LessonGuardHoldSeconds = 0.50f;
         public const float LessonParryHoldSeconds = 0.20f;  // inside ParryWindowSeconds
         /// <summary>Speed while held. Above zero, so no state the player can get into can stop the fight for good.</summary>

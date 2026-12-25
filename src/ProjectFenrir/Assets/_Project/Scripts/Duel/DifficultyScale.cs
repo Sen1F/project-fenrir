@@ -11,7 +11,8 @@ namespace Fenrir.Duel
             => GameConfig.BaseSlashDamage * (1f + GameConfig.SlashDamagePerLevel * (Math.Max(1, level) - 1));
 
         public static float MaxHp(int level)
-            => GameConfig.PlayerMaxHp + GameConfig.PlayerMaxHpPerLevel * (Math.Max(1, level) - 1);
+            => (GameConfig.PlayerMaxHp + GameConfig.PlayerMaxHpPerLevel * (Math.Max(1, level) - 1))
+               * GameConfig.DifficultyPlayerHealth;
 
         /// <summary>XP needed to go from this level to the next.</summary>
         public static float XpToNext(int level)
@@ -93,7 +94,8 @@ namespace Fenrir.Duel
 
         public static float OpeningsToKill(int rating)  => GameConfig.OpeningsToKillByRating[Row(rating)];
         public static float CleanHitsToKill(int rating) => GameConfig.CleanHitsToKillByRating[Row(rating)];
-        public static float WindupScale(int rating)     => GameConfig.WindupScaleByRating[Row(rating)];
+        public static float WindupScale(int rating)
+            => GameConfig.WindupScaleByRating[Row(rating)] * GameConfig.DifficultyTellLength;
         public static int   LongestChain(int rating)    => GameConfig.LongestChainByRating[Row(rating)];
         public static bool  HasDelayedStrikes(int rating) => rating >= GameConfig.DelayedStrikesFromRating;
 
@@ -109,6 +111,6 @@ namespace Fenrir.Duel
 
         /// <summary>Damage of a strike with multiplier 1, before blocks and boss phases.</summary>
         public static float StrikeUnit(EnemyDefinition definition, int rating, float playerMaxHp)
-            => playerMaxHp / CleanHitsToKill(rating) * definition.DamageFactor;
+            => playerMaxHp / CleanHitsToKill(rating) * definition.DamageFactor * GameConfig.DifficultyEnemyDamage;
     }
 }

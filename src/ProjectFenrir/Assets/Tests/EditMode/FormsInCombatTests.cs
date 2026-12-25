@@ -447,7 +447,7 @@ namespace Fenrir.Tests.EditMode
             DuelEngine engine = Fight("mirror_surface", Enemy());
             PerfectBlock(engine);
             Assert.AreEqual(GameConfig.MirrorPerfectBlockThrow, Last(DuelEventType.StrikeReflected).Amount / engine.SlashDamage, Near);
-            Assert.AreEqual(EnemyState.Stunned, engine.Front.State);
+            Assert.AreEqual(GameConfig.EnemyGuardMax - GameConfig.GuardWearPerfectGuard, engine.Front.Guard, Near);
             Assert.AreEqual(100f, engine.PlayerHp, Near);
         }
 
@@ -490,7 +490,7 @@ namespace Fenrir.Tests.EditMode
         {
             DuelEngine engine = Fight("bedrock", Enemy());
             PerfectBlock(engine);
-            Assert.AreEqual(GameConfig.StunSeconds * (1f + GameConfig.BedrockBlockedOpeningBonus),
+            Assert.AreEqual(GameConfig.OpeningAfterCleanChainSeconds * (1f + GameConfig.BedrockBlockedOpeningBonus),
                             Last(DuelEventType.OpeningStarted).Amount, Near);
         }
 
@@ -638,25 +638,32 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void Tempest_AParryHoldsTheEnemyOpenLonger()
+        public void Tempest_ABrokenGuardHoldsTheEnemyOpenLonger()
         {
             DuelEngine engine = Fight("tempest", Enemy());
-            Parry(engine);
-            Assert.AreEqual(GameConfig.TempestParryStunSeconds, Last(DuelEventType.OpeningStarted).Amount, Near);
-            Assert.Greater(GameConfig.TempestParryStunSeconds, GameConfig.ParryStunSeconds);
+            // Parries, with slashes at the guard in between so it has no time to recover.
+            for (int i = 0; i < 12 && !Has(DuelEventType.GuardBroken); i++)
+            {
+                Parry(engine);
+                while (engine.Front.IsOpen) engine.Tick(Step);
+                engine.Slash(i % 2 == 0 ? SlashDirection.Left : SlashDirection.Right);
+            }
+            Assert.IsTrue(Has(DuelEventType.GuardBroken));
+            Assert.AreEqual(GameConfig.TempestGuardBreakSeconds, Last(DuelEventType.OpeningStarted).Amount, Near);
+            Assert.Greater(GameConfig.TempestGuardBreakSeconds, GameConfig.GuardBreakSeconds);
         }
 
         [Test]
         public void Tempest_LosesAirsLongerDodgeWindow()
         {
-            // An overhead strike is only avoided inside the safe window; this one lands between the two windows.
+            // A sidestep protects for a set time; this strike lands after the plain one has run out and inside Air's longer one.
             float Taken(string form)
             {
                 DuelEngine engine = Fight(form, Enemy(), element: Element.Air);
-                ToImpact(engine, 0.22f);
-                Assert.Greater(engine.Front.SecondsToImpact, GameConfig.DodgeInvincibilitySeconds);
+                ToImpact(engine, GameConfig.DodgeDurationSeconds + GameConfig.AirDodgeExtraSeconds * 0.6f);
+                Assert.Greater(engine.Front.SecondsToImpact, GameConfig.DodgeDurationSeconds);
                 engine.Dodge(StrikeSide.Left);
-                Advance(engine, 0.3f);
+                Advance(engine, 0.6f);
                 return 100f - engine.PlayerHp;
             }
             Assert.AreEqual(0f, Taken(""), Near);

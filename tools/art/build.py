@@ -6,8 +6,14 @@
     python3 tools/art/build.py --check      # previews and validation only, no rendering
 
 Needs only python3 + numpy. Output: src/ProjectFenrir/Assets/_Project/Resources/Art/
+
+The Ash Wolf and the Ember Stag are 3D renders, not drawn here: for those two the source is
+tools/art/blender (make_wolf.py, make_stag.py), which writes to preview/blender_*, and this script
+only copies the finished frames into the game. The drawn versions in wolf.py and creatures.py are
+kept for reference and are not built.
 """
 import os
+import shutil
 import sys
 import time
 
@@ -20,7 +26,6 @@ sys.dont_write_bytecode = True
 import artlib as A  # noqa: E402
 import preview as P  # noqa: E402
 import creatures  # noqa: E402
-import wolf  # noqa: E402
 import poses  # noqa: E402
 import emberlord  # noqa: E402
 import props  # noqa: E402
@@ -33,9 +38,7 @@ PREV = os.path.join(HERE, "preview")
 CHECK = os.path.join(PREV, "check")
 
 SUBJECTS = {
-    "ash_wolf": wolf.frames,
     "flame_sprite": poses.flame_sprite_frames,
-    "ember_stag": lambda: poses.ember_stag_frames(creatures.ember_stag()["ember_stag"]),
     "ash_revenant": poses.ash_revenant,
     "inferno_wisp": lambda: poses.inferno_wisp_frames(creatures.inferno_wisp()["inferno_wisp"]),
     "emberlord": emberlord.frames,
@@ -52,6 +55,8 @@ SUBJECTS = {
     "slash": fx.slash,
     "vignette": fx.vignette,
 }
+# Creatures rendered in Blender: id -> folder of finished frames, copied as they are.
+RENDERED = {"ash_wolf": "blender_wolf", "ember_stag": "blender_stag"}
 
 
 def rgba(alpha, shade=None):
@@ -87,6 +92,15 @@ def frames_of(k):
     return [k + s for s in STATES + EXTRA_STATES.get(k, [])]
 
 
+def install(k):
+    """Copy a Blender creature's finished frames into the game."""
+    for f in frames_of(k):
+        for suffix in ("_body", "_glow"):
+            name = f + suffix + ".png"
+            shutil.copyfile(os.path.join(PREV, RENDERED[k], name), os.path.join(OUT, name))
+        P.check_sheet(os.path.join(CHECK, f + ".png"), P.creature(load(f + "_body"), load(f + "_glow")))
+
+
 PROPS = ["shrine", "waystone", "lore_tree", "lore_camp", "lore_doctrine"]
 SIZES = {"bg_far": (2048, 1024), "bg_mid": (2048, 1024), "bg_near": (2048, 1024),
          "glow_soft": (256, 256), "ember": (64, 64), "slash": (512, 128), "vignette": (1024, 1024)}
@@ -117,6 +131,8 @@ def validate():
         if n not in ("bg_far", "bg_mid", "bg_near", "vignette") and (a[0].max() > 0.004 or a[:, 0].max() > 0.004
                                                                        or a[:, -1].max() > 0.004):
             problems.append(f"{n}: touches the top/left/right edge")
+        if n.startswith(tuple(CREATURES)) and n.endswith("_body") and a[-1].max() > 0.004:
+            problems.append(f"{n}: cropped by the bottom edge")
         if img[..., :3].min() < 0xb0 / 255 - 1e-6:
             problems.append(f"{n}: grey darker than #b0b0b0")
     for n in ("bg_far", "bg_mid"):
@@ -228,9 +244,13 @@ def main(argv):
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(CHECK, exist_ok=True)
     check_only = argv == ["--check"]
-    names = [] if check_only else (argv or list(SUBJECTS))
+    names = [] if check_only else (argv or list(RENDERED) + list(SUBJECTS))
     for key in names:
         t = time.time()
+        if key in RENDERED:
+            install(key)
+            print(f"{key}: copied from preview/{RENDERED[key]}")
+            continue
         results = SUBJECTS[key]()
         for name, (body, shade, glow) in results.items():
             files = emit(name, body, shade, glow)

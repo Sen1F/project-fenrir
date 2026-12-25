@@ -62,6 +62,7 @@ namespace Fenrir.Stage
         public float Pace;                  // seconds between attacks
         public float Greed;                 // share of attacks and drawings made when waiting would be wiser
         public bool  Spends;                // knows what an opening is for
+        public bool  Combines;              // strikes in combinations, with both hands, and only at what it can reach
         public bool  Frantic, Idle;
         public bool  TriesEdges;            // gives gestures at the very edge between two meanings
 
@@ -83,7 +84,7 @@ namespace Fenrir.Stage
         public static readonly PlayStyle Good = new()
         {
             Name = "good", React = 0.24f, ReactSpread = 0.03f, Aim = 0.02f, Blind = 0.02f, Wrong = 0.01f,
-            ParryShare = 0.45f, StepShare = 0.38f, Pace = 0.36f, Spends = true,
+            ParryShare = 0.45f, StepShare = 0.38f, Pace = 0.36f, Spends = true, Combines = true,
             MostFights = 3, FightSeconds = 150f, LaterFightSeconds = 150f, AllFightsSeconds = 200f, MustWin = true,
         };
 
@@ -116,7 +117,7 @@ namespace Fenrir.Stage
         public static readonly PlayStyle Watch = new()
         {
             Name = "watch", React = Good.React, ReactSpread = Good.ReactSpread, Aim = Good.Aim, Blind = Good.Blind, Wrong = Good.Wrong,
-            ParryShare = Good.ParryShare, StepShare = Good.StepShare, Pace = Good.Pace, Spends = true, First = Poor, ForShow = true,
+            ParryShare = Good.ParryShare, StepShare = Good.StepShare, Pace = Good.Pace, Spends = true, Combines = true, First = Poor, ForShow = true,
             Taught = true, MostFights = 4, FightSeconds = 240f, LaterFightSeconds = 240f, AllFightsSeconds = 900f, MustRetry = true,
         };
 
@@ -153,6 +154,8 @@ namespace Fenrir.Stage
         public float OpenLeft;
         public bool  Standing;       // between strings
         public bool  Braced;
+        public bool  Near;           // within reach
+        public bool  FingersFree;    // nothing is being pressed
         public bool  LeftFree, RightFree, CanStep;
         public bool  SameSpells;     // in both hands
         public int   InLeft;         // the spell in the left hand, 0 for the paid one every element begins with
@@ -188,7 +191,8 @@ namespace Fenrir.Stage
     /// <summary>
     /// Decides what to do now, from what can be seen now. Knows nothing of keys, frames or Unity.
     /// Sees a blow only a human reaction after it begins, and misjudges its moment by a little. Cracks
-    /// the guard with flicks while a string is under way; pours, draws or cuts when it breaks.
+    /// the guard with flicks while a string is under way; strikes in combinations, pours or draws when
+    /// it breaks; watches and sidesteps in between.
     /// </summary>
     public sealed class StagePlayerMind
     {
@@ -201,6 +205,7 @@ namespace Fenrir.Stage
         private const float GuardAfter = 0.12f;      // held on past the contact
 
         private const float FlickNeeds = 0.45f;      // seconds of warning left, to flick at it and still answer
+        private const float TwoHandsNeed = 0.36f;    // the same, when the other hand answers
         private const float PourNeeds  = 0.75f, PourEnergy = 0.13f, PourMost = 1.9f;
         private const float PourStops  = 0.22f;      // before the opening closes: late enough for the closing burst
         private const float GreatNeeds = 1.7f, GreatEnergy = 0.85f, GreatHold = 1.02f, GreatShare = 0.35f;
@@ -210,13 +215,20 @@ namespace Fenrir.Stage
         private const float ChangeShare = 0.12f, ChangeEnergy = 0.70f, GatherHold = 0.70f;
         private const float TapShare = 0.25f, LeftShare = 0.3f, PressShare = 0.35f;
 
+        // Striking in combinations.
+        private const float RestShort = 0.16f;       // between two in one opening
+        private const float AfterParry = 1.2f;       // seconds a parry can be gone on from
+        private const float LastBlowNeeds = 0.30f;   // of the opening, for one more strike
+        private const float LastLeaves = 0.18f;      // the same, inside a combination: what leaves the hand in time still counts
+        private const float SidestepShare = 0.45f;   // of the times the enemy draws off
+
         private const float TryEvery = 0.7f, TryHold = 0.75f;    // while the fight waits for a particular move
 
         // Pressing everything at random.
         private const float WildGapLow = 0.03f, WildGapHigh = 0.17f, WildHoldHigh = 0.6f, WildPause = 0.006f;
 
         // What each set of dice is for, so that they never share a roll.
-        private const int ForBlow = 1, ForAttack = 2, ForTrying = 3, ForWild = 4, ForBreak = 5;
+        private const int ForBlow = 1, ForAttack = 2, ForTrying = 3, ForWild = 4, ForBreak = 5, ForWatching = 6;
 
         private static readonly Evasion[] Steps = { Evasion.Left, Evasion.Right, Evasion.Duck, Evasion.Back };
         private static readonly SlashDirection[] Ways = { SlashDirection.Left, SlashDirection.Right, SlashDirection.Up, SlashDirection.Down };
@@ -239,6 +251,12 @@ namespace Fenrir.Stage
         private int   _lastWay = -1;
         private bool  _conjured, _changed;
 
+        private PlayCombination _combination, _lastCombination;
+        private int   _part, _watched;
+        private float _partAt, _parriedAt = float.NegativeInfinity;
+        private CastingHand _leading, _struck = CastingHand.Left;     // the hand that struck last; the other one goes next
+        private bool  _wentLeft;
+
         private PlayMove? _holding;
         private float _heldFrom, _drawAgainAt;
         private bool  _took;
@@ -260,7 +278,11 @@ namespace Fenrir.Stage
             if (see.Open && see.Break != _break) Notice(see);
             if (_holding != null) return KeepHolding(see);
             if (see.Held) return TryEverything(see);
-            if (Answer(see, out PlayOrder answer)) return answer;
+            if (Answer(see, out PlayOrder answer))
+            {
+                _combination = null;
+                return answer;
+            }
             if (_edges != null) return _edges.Next(see);
             return Attack(see);
         }
@@ -318,13 +340,24 @@ namespace Fenrir.Stage
             _planned = false;
             if (see.ToContact < TooLate) return false;
             PlayMove move = _answer;
+            CastingHand hand = ParryWith(see.Side);
             // Caught in the middle of something: the feet are free sooner than the hands.
-            if (StagePlayerMoves.IsFlick(move) && !see.LeftFree) move = StagePlayerMoves.For(DuelRules.EvasionFor(see.Side));
+            if (StagePlayerMoves.IsFlick(move) && !Free(see, hand)) move = StagePlayerMoves.For(DuelRules.EvasionFor(see.Side));
             if (StagePlayerMoves.IsStep(move) && !see.CanStep && !see.Heavy) move = PlayMove.Guard;
-            // The left hand parries, because the right one has just been attacking.
-            order = new PlayOrder(move, CastingHand.Left, move == PlayMove.Guard ? see.ToContact + GuardAfter : 0f);
+            if (StagePlayerMoves.IsFlick(move)) (_struck, _parriedAt) = (hand, see.Now);
+            order = new PlayOrder(move, hand, move == PlayMove.Guard ? see.ToContact + GuardAfter : 0f);
             return true;
         }
+
+        /// <summary>The hand on the side the blow comes from; one down the middle is taken by the hand that did not strike last.</summary>
+        private CastingHand ParryWith(StrikeSide side) => side switch
+        {
+            StrikeSide.Left  => CastingHand.Left,
+            StrikeSide.Right => CastingHand.Right,
+            _                => PlayCombination.OtherThan(_struck),
+        };
+
+        private static bool Free(in PlaySight see, CastingHand hand) => hand == CastingHand.Left ? see.LeftFree : see.RightFree;
 
         // ── Holding on ────────────────────────────────────────────────────────
 
@@ -369,6 +402,7 @@ namespace Fenrir.Stage
 
         private PlayOrder Attack(in PlaySight see)
         {
+            if (_style.Combines) return Combine(see);
             if (see.Winding) return FlickAtBlow(see);
             if (see.Now < _attackAt || see.Open && see.Now < _noticedAt || !see.RightFree) return PlayOrder.None;
 
@@ -377,6 +411,129 @@ namespace Fenrir.Stage
             if (see.Open) return Punish(see, dice);
             return see.Standing ? Prepare(see, dice) : PlayOrder.None;
         }
+
+        // ── Attack in combinations ────────────────────────────────────────────
+
+        private PlayOrder Combine(in PlaySight see)
+        {
+            // Whatever is asked of busy fingers would be lost.
+            if (!see.FingersFree) return PlayOrder.None;
+            if (see.Open)
+            {
+                if (see.Now < _noticedAt) return PlayOrder.None;
+                if (_combination != null) return GoOn(see);
+                return see.Now < _attackAt ? PlayOrder.None : Begin(see);
+            }
+            _combination = null;
+            if (see.Winding) return StrikeAtBlow(see);
+            return see.Standing ? WatchIt(see) : PlayOrder.None;
+        }
+
+        private PlayOrder Begin(in PlaySight see)
+        {
+            bool both = see.LeftFree && see.RightFree;
+            // The hand that parried is still out; the other one can already strike. What takes both waits for it.
+            if (!both && (see.OpenLeft > DrawNeeds || !Free(see, PlayCombination.OtherThan(_struck)))) return PlayOrder.None;
+            var dice = new PlayDice(_seed, ForAttack, _attacks++);
+            _attackAt = see.Now + RestShort;
+            if (both && !see.Armed)
+            {
+                if (see.SameSpells && see.Energy >= GreatEnergy && see.OpenLeft > GreatNeeds && dice.Chance(GreatShare))
+                {
+                    _attackAt = see.Now + GreatHold;
+                    return new PlayOrder(PlayMove.Great, CastingHand.Both, GreatHold);
+                }
+                if (see.Energy < PourEnergy && see.OpenLeft > DrawNeeds) return Hold(PlayMove.Draw, CastingHand.Both, DrawMost + 1f, see);
+            }
+            if (!see.Near) return PlayOrder.None;
+
+            _combination = Choose(see, dice);
+            if (_combination == null)
+            {
+                // No room for more than one: a sweep, which can end it.
+                if (see.OpenLeft < LastBlowNeeds) return PlayOrder.None;
+                _struck = PlayCombination.OtherThan(_struck);
+                return new PlayOrder(_struck == CastingHand.Right ? PlayMove.FlickRight : PlayMove.FlickLeft, _struck);
+            }
+            _leading = _combination.FromParry ? _struck : PlayCombination.OtherThan(_struck);
+            _lastCombination = _combination;
+            _part   = 0;
+            _partAt = see.Now;
+            return GoOn(see);
+        }
+
+        private PlayCombination Choose(in PlaySight see, PlayDice dice)
+        {
+            bool pours = !see.Armed && see.Energy >= PourEnergy;
+            bool parried = see.Now - _parriedAt < AfterParry;
+            var fit = new List<PlayCombination>();
+            foreach (PlayCombination one in PlayCombination.Table)
+                if (one.Seconds < see.OpenLeft && one.Pours == pours && (parried || !one.FromParry)) fit.Add(one);
+            if (fit.Count == 0 && pours)
+                foreach (PlayCombination one in PlayCombination.Table)
+                    if (one.Seconds < see.OpenLeft && !one.Pours) fit.Add(one);
+            // Two strikes are for an opening with no room for more.
+            if (!pours && fit.Exists(one => one.Parts.Length > 2)) fit.RemoveAll(one => one.Parts.Length == 2);
+            if (fit.Count > 1) fit.Remove(_lastCombination);
+            return fit.Count == 0 ? null : dice.Of(fit);
+        }
+
+        private PlayOrder GoOn(in PlaySight see)
+        {
+            PlayPart part = _combination.Part(_part, _leading);
+            if (!see.Near || see.OpenLeft < LastLeaves) { _combination = null; return PlayOrder.None; }
+            if (see.Now < _partAt || !Free(see, part.Hand)) return PlayOrder.None;
+
+            _struck = part.Hand;
+            _partAt = see.Now + part.Next;
+            if (++_part == _combination.Parts.Length)
+            {
+                _combination = null;
+                _attackAt    = _partAt + RestShort;
+            }
+            return part.Move == PlayMove.Hold ? Hold(PlayMove.Hold, part.Hand, PourMost + 1f, see) : new PlayOrder(part.Move, part.Hand);
+        }
+
+        /// <summary>
+        /// One strike early in a warning, with a hand that the answer does not need. Straight after a parry
+        /// it goes on from there: the rake ended low, so the same hand comes up.
+        /// </summary>
+        private PlayOrder StrikeAtBlow(in PlaySight see)
+        {
+            if (_flicked || !see.Near || see.Now < _understoodAt || see.ToContact < TwoHandsNeed) return PlayOrder.None;
+            bool parries = _planned && StagePlayerMoves.IsFlick(_answer), goesOn = see.Now - _parriedAt < AfterParry;
+            CastingHand hand = parries ? PlayCombination.OtherThan(ParryWith(see.Side)) : goesOn ? _struck : PlayCombination.OtherThan(_struck);
+            if (!Free(see, hand)) hand = PlayCombination.OtherThan(hand);
+            if (!parries && see.ToContact < FlickNeeds) return PlayOrder.None;
+            if (!Free(see, hand) || parries && hand == ParryWith(see.Side)) return PlayOrder.None;
+
+            _flicked = true;
+            int way  = goesOn && hand == _struck ? Array.IndexOf(Ways, SlashDirection.Up) : new PlayDice(_seed, ForAttack, _attacks++).Below(Ways.Length);
+            if (way == _lastWay) way = (way + 1) % Ways.Length;
+            _lastWay = way;
+            _struck  = hand;
+            return new PlayOrder(StagePlayerMoves.For(Ways[way]), hand);
+        }
+
+        /// <summary>It has drawn off, and a strike would only beat the air: a step to the side, something to make ready, or nothing.</summary>
+        private PlayOrder WatchIt(in PlaySight see)
+        {
+            if (see.Now < _attackAt) return PlayOrder.None;
+            var dice = new PlayDice(_seed, ForWatching, _attacks++);
+            _attackAt = see.Now + dice.Around(_style.Pace, _style.Pace * 0.2f);
+            if (_watched != _blow && see.InLeft == 0)
+            {
+                _watched = _blow;
+                if (see.CanStep && dice.Chance(SidestepShare))
+                {
+                    _wentLeft = !_wentLeft;
+                    return new PlayOrder(_wentLeft ? PlayMove.StepLeft : PlayMove.StepRight);
+                }
+            }
+            return Ready(see, dice);
+        }
+
+        // ── Attack as it comes ────────────────────────────────────────────────
 
         /// <summary>Early in a warning a flick cracks the guard and lays a mark, and leaves time for the answer.</summary>
         private PlayOrder FlickAtBlow(in PlaySight see)
@@ -405,14 +562,21 @@ namespace Fenrir.Stage
         /// <summary>Between strings: something to make ready, or a light cast to wear the guard, never into one that is braced.</summary>
         private PlayOrder Prepare(in PlaySight see, PlayDice dice)
         {
-            bool both = see.LeftFree && see.RightFree;
             if (_style.Greed > 0f && dice.Chance(_style.Greed))
             {
-                if (both && see.Energy < DrawBelow && see.Now >= _drawAgainAt) return Hold(PlayMove.Draw, CastingHand.Both, DrawMost + 1f, see);
+                if (see.LeftFree && see.RightFree && see.Energy < DrawBelow && see.Now >= _drawAgainAt) return Hold(PlayMove.Draw, CastingHand.Both, DrawMost + 1f, see);
                 return Flick(dice, CastingHand.Right);
             }
             if (!_style.Spends) return PlayOrder.None;
+            PlayOrder ready = Ready(see, dice);
+            if (ready.Any || see.InLeft != 0 || see.Braced || !dice.Chance(PressShare)) return ready;
+            return Flick(dice, CastingHand.Right);
+        }
 
+        /// <summary>The weapon, once a fight, and the second spell, once a fight.</summary>
+        private PlayOrder Ready(in PlaySight see, PlayDice dice)
+        {
+            bool both = see.LeftFree && see.RightFree;
             if (both && !see.Armed && !see.NoWeapon && !_conjured && see.Energy >= ConjureEnergy && dice.Chance(ConjureShare))
             {
                 // Once a fight: afterwards energy is for pouring.
@@ -432,8 +596,7 @@ namespace Fenrir.Stage
                 _attackAt = see.Now + GatherHold + _style.Pace;
                 return new PlayOrder(PlayMove.Hold, CastingHand.Left, GatherHold);
             }
-            if (see.Braced || !dice.Chance(PressShare)) return PlayOrder.None;
-            return Flick(dice, CastingHand.Right);
+            return PlayOrder.None;
         }
 
         private PlayOrder Flick(PlayDice dice, CastingHand hand)

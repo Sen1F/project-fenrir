@@ -102,6 +102,8 @@ namespace Fenrir.Stage
             var fit = new List<PlayGesture>();
             foreach (PlayGesture way in row.Ways)
                 if (way.Fits(_rig, hand) && (!needsPointer || way.UsesMouse)) fit.Add(way);
+            // An arrow lets the game pick the hand, and it picks the right one first.
+            if (hand == CastingHand.Left && fit.Exists(w => !w.AnyHand)) fit.RemoveAll(w => w.AnyHand);
             // Whoever has a mouse uses it.
             if (_rig == PlayRig.Mouse && fit.Exists(w => w.UsesMouse)) fit.RemoveAll(w => !w.UsesMouse);
             return fit;

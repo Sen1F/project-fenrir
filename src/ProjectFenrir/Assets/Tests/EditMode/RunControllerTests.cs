@@ -247,6 +247,66 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(1, _save.Current.Codex.RunsCompleted);
         }
 
+        // ── The forgiven first fight ──────────────────────────────────────────
+
+        [Test]
+        public void AForgivenLoss_LeavesNoTrace()
+        {
+            Enter("threshold_wolf");
+            _run.EnterDuel(teaching: true);
+            _run.HoldDuelSignal(new DeathOverwhelmedEvent());
+            _run.CompleteDuel(Loss(RunPath.WolfId));
+
+            Assert.IsTrue(_run.FightIsForgiven);
+            Assert.AreEqual(0, Count<DeathOverwhelmedEvent>());
+            Assert.AreEqual(0, _save.Current.Run.Deaths.Count);
+            Assert.AreEqual("threshold_wolf", _run.PendingNode.Id);
+        }
+
+        [Test]
+        public void TheFirstFight_StaysForgiven_WhenTheLessonEndsBeforeTheFightIsWon()
+        {
+            Enter("threshold_wolf");
+            _run.EnterDuel(teaching: true);
+            _run.CompleteDuel(Loss(RunPath.WolfId));
+
+            // Every step was done in the lost attempt, so nothing is left to teach in this one.
+            _run.EnterDuel(teaching: false);
+            Assert.IsTrue(_run.FightIsForgiven);
+            _run.CompleteDuel(Loss(RunPath.WolfId));
+            Assert.AreEqual(0, _save.Current.Run.Deaths.Count);
+
+            _run.EnterDuel(teaching: false);
+            _run.CompleteDuel(Win(20f, RunPath.WolfId));
+            Assert.AreEqual(_run.PlayerMaxHp, _run.PlayerHp, 0.001f, "its wounds do not last");
+            Assert.IsFalse(_run.FightIsForgiven);
+        }
+
+        [Test]
+        public void ASkippedLesson_AndLaterFights_AreNotForgiven()
+        {
+            Enter("threshold_wolf");
+            _run.EnterDuel(teaching: true);
+            _run.EndForgiveness();
+            _run.CompleteDuel(Loss(RunPath.WolfId));
+            Assert.AreEqual(1, _save.Current.Run.Deaths.Count);
+
+            Enter("ashwood_sprite");
+            _run.EnterDuel(teaching: true);
+            Assert.IsFalse(_run.FightIsForgiven);
+        }
+
+        [Test]
+        public void ANewRun_IsNotForgiven_ByTheOneBefore()
+        {
+            Enter("threshold_wolf");
+            _run.EnterDuel(teaching: true);
+            _run.StartNewRun(seed: 12);
+            Enter("threshold_wolf");
+            _run.EnterDuel(teaching: false);
+            Assert.IsFalse(_run.FightIsForgiven);
+        }
+
         // ── Save from an older version ────────────────────────────────────────
 
         [Test]

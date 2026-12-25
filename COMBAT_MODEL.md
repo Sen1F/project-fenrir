@@ -31,8 +31,9 @@ their old chains and still open after a chain (see "Enemies not yet rebuilt" bel
 6. Left alone, the guard comes back. Being hit gives some of it back. Backing off costs ground.
 
 Input is never swallowed: an attack, a move or a spell given up to 0.3 s early is kept and done
-at the first moment it can be, and the latest one wins. A move or the guard cuts a recovery
-short once its first 0.15 s have passed. A spell is a full commitment for its 0.4 s.
+at the first moment it can be, and the latest one wins; raising the guard drops an attack kept
+before it. A heavy attack pressed too early starts charging as soon as the player is free, for as
+long as it is held. A move or the guard cuts a recovery short once its first 0.15 s have passed. A spell is a full commitment for its 0.4 s.
 
 ---
 
@@ -83,7 +84,8 @@ the left of the screen.
 
 A **heavy** blow is shown in red and can only be moved out of. A **fake** is a wind-up that is
 pulled; the real blow follows at once with its own full tell. No blow, at any rating, gives less
-than 0.35 s from the start of its tell to contact.
+than 0.35 s from the start of its tell to contact, and a blow that starts while the player reels
+lands no sooner than 0.1 s after they are free.
 
 An enemy **answers what the player repeats**: after the same kind of answer three times running
 it picks a string written against that habit (a heavy blow against a guard, a low sweep against

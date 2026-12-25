@@ -590,5 +590,157 @@ namespace Fenrir.Tests.EditMode
             foreach (DuelEvent blow in _events.FindAll(e => e.Type == DuelEventType.TelegraphStarted))
                 Assert.GreaterOrEqual(blow.Amount, GameConfig.MinTellSeconds - 0.0001f);
         }
+
+        // ── Input kept through a change of state, at any frame time ───────────
+
+        [Test]
+        public void AKeptSwipe_MeetsTheBlowWhereItIsNow_NotWhereTheFrameBegan()
+        {
+            // Free again 0.2 to 0.29 s before contact, so the kept swipe is a parry and never a trade as well.
+            for (float lead = 0.50f; lead < 0.59f; lead += 0.005f)
+                foreach (float step in new[] { 0.004f, Step, 0.05f, 0.07f, 0.2f })
+                {
+                    _events.Clear();
+                    DuelEngine engine = Fight(Swordsman(Blow(StrikeSide.Overhead, 0.9f)));
+                    ToImpact(engine, 0.6f);
+                    engine.Tick(engine.Front.SecondsToImpact - lead);
+                    engine.Slash(SlashDirection.Left);
+                    engine.Tick(lead - 0.43f);
+                    engine.Slash(SlashDirection.Up);
+                    for (float t = 0f; t < 0.6f; t += step) engine.Tick(step);
+
+                    Assert.AreEqual(1, CountOf(DuelEventType.PlayerSlashHit), $"lead {lead}, step {step}");
+                    Assert.AreEqual(1, CountOf(DuelEventType.StrikeParried), $"lead {lead}, step {step}");
+                }
+        }
+
+        [Test]
+        public void AKeptSwipe_FollowsAParryAtOnce_HoweverLongTheFrame()
+        {
+            DuelEngine engine = Fight(Swordsman(Blow(StrikeSide.Left), Blow(StrikeSide.Right, 0.9f)));
+            ToImpact(engine, 0.15f);
+            engine.Slash(SlashDirection.Left);
+            engine.Slash(SlashDirection.Up);
+            float parried = 0f, slashed = 0f;
+            engine.OnEvent += e =>
+            {
+                if (e.Type == DuelEventType.StrikeParried) parried = engine.Time;
+                if (e.Type == DuelEventType.PlayerSlashHit) slashed = engine.Time;
+            };
+            engine.Tick(0.5f);
+            Assert.Greater(slashed, 0f, "lost");
+            Assert.AreEqual(parried, slashed, 0.002f);
+        }
+
+        [Test]
+        public void AGuardHeldThroughAnEvasion_IsPerfectForTheSameMoment_HoweverLongTheFrame()
+        {
+            foreach (float step in new[] { 0.004f, Step, 0.3f })
+            {
+                _events.Clear();
+                DuelEngine engine = Fight(Swordsman(Blow(StrikeSide.Overhead, 0.9f)));
+                ToImpact(engine, 0.7f);
+                engine.Tick(engine.Front.SecondsToImpact - 0.68f);
+                engine.Evade(Evasion.Left);
+                engine.Tick(0.2f);                                    // 0.48 s left; the evasion has 0.2 s to run
+                engine.Slash(SlashDirection.Left);                    // recovering past the end of the evasion
+                engine.SetBlock(true);
+                for (float t = 0f; t < 0.5f; t += step) engine.Tick(step);
+                Assert.IsTrue(Has(DuelEventType.StrikeBlocked), $"step {step}: the guard had been up for over {GameConfig.PerfectBlockWindow} s");
+                Assert.IsFalse(Has(DuelEventType.StrikePerfectBlocked), $"step {step}");
+            }
+        }
+
+        [Test]
+        public void TheGuard_RecoversTheSame_HoweverLongTheFrame()
+        {
+            float After(float step)
+            {
+                DuelEngine engine = Fight(Dummy());
+                engine.Slash(SlashDirection.Left);
+                for (int i = 0; i < (int)System.Math.Round(1.8f / step); i++) engine.Tick(step);
+                return engine.Front.Guard;
+            }
+            Assert.AreEqual(After(0.01f), After(0.6f), 0.05f);
+        }
+
+        [Test]
+        public void AHeavyPressedDuringARecovery_ChargesAsSoonAsThePlayerIsFree_WhileItIsHeld()
+        {
+            DuelEngine engine = Fight(Dummy());
+            engine.Slash(SlashDirection.Left);
+            engine.AttackPress();
+            Advance(engine, GameConfig.DeflectRecoverSeconds + Step);
+            Assert.IsTrue(engine.IsCharging, "the key is still down");
+            Assert.AreEqual(1, CountOf(DuelEventType.ChargeStarted));
+
+            _events.Clear();
+            DuelEngine tapped = Fight(Dummy());
+            tapped.Slash(SlashDirection.Left);
+            tapped.AttackPress();
+            tapped.AttackRelease();
+            Advance(tapped, GameConfig.DeflectRecoverSeconds + Step);
+            Assert.IsFalse(tapped.IsCharging, "let go before it began");
+        }
+
+        [Test]
+        public void RaisingTheGuard_ReplacesAKeptAttack()
+        {
+            DuelEngine engine = Fight(Dummy());
+            engine.Slash(SlashDirection.Left);
+            Advance(engine, 0.12f);
+            engine.Slash(SlashDirection.Right);
+            engine.SetBlock(true);
+            Advance(engine, 0.1f);
+            Assert.IsTrue(engine.IsBlocking);
+            engine.SetBlock(false);
+            Advance(engine, 0.5f);
+            Assert.AreEqual(1, CountOf(DuelEventType.AttackDeflected), "the older swipe comes out after the guard");
+        }
+
+        [Test]
+        public void AfterAnAttackIsKnockedAway_TheNextBlowCanStillBeAnswered_AtTheHighestRating()
+        {
+            var setup = new DuelSetup { PlayerElement = Element.Water, ScaleToBuild = true, Seed = 3 };
+            EnemyDefinition enemy = Swordsman(100000f);             // no strings: it waits long enough to be pressed three times
+            enemy.Behaviours  = new[] { AttackLibrary.SpiralBurst };
+            enemy.TempoFactor = 1.25f;
+            setup.AddEnemy(enemy, GameConfig.RatingMax + 5, EnemyRank.Standard);
+            var engine = new DuelEngine(setup, null);
+            engine.OnEvent += _events.Add;
+            for (int i = 0; i < 6000 && !Has(DuelEventType.AttackParried); i++)
+            {
+                if (engine.Front.State == EnemyState.Idle && engine.CanAct) engine.Slash((SlashDirection)(i % 4));
+                engine.Tick(Step);
+            }
+            Assert.IsTrue(Has(DuelEventType.AttackParried), "never greedy enough");
+            _events.Clear();
+            for (int i = 0; i < 60 && !Has(DuelEventType.StrikeDodged) && !Has(DuelEventType.StrikeHitPlayer); i++)
+            {
+                if (engine.Front.State == EnemyState.Telegraph && !Has(DuelEventType.PlayerDodged)) engine.Evade(Evasion.Duck);
+                engine.Tick(Step);
+            }
+            Assert.IsTrue(Has(DuelEventType.StrikeDodged), "the blow landed before the player could move");
+        }
+
+        // ── The guard and death at the same instant ───────────────────────────
+
+        [Test]
+        public void AParryThatKills_AsTheGuardWouldBreak_IsADeathAndNoOpening()
+        {
+            EnemyDefinition enemy = Swordsman(100000f, String("only", Blow(StrikeSide.Left), Blow(StrikeSide.Right),
+                                                              Blow(StrikeSide.Overhead), Blow(StrikeSide.Low)));
+            float counter = Slash * GameConfig.CounterDamageMultiplier;
+            int parries = (int)(GameConfig.EnemyGuardMax / GameConfig.GuardWearParry);
+            enemy.MaxHealth = counter * (parries - 0.5f);
+            DuelEngine engine = Fight(enemy);
+            for (int i = 0; i < parries; i++) ParryNext(engine);
+
+            Assert.AreEqual(DuelOutcome.Won, engine.Outcome);
+            Assert.IsFalse(Has(DuelEventType.GuardBroken));
+            Assert.IsFalse(Has(DuelEventType.OpeningStarted));
+            Assert.AreEqual(1, CountOf(DuelEventType.EnemyDied));
+            Assert.AreEqual(1, CountOf(DuelEventType.Won));
+        }
     }
 }

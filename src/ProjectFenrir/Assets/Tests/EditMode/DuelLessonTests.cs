@@ -155,6 +155,32 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void AFake_IsNeverHeldForAnAnswer()
+        {
+            EnemyDefinition enemy = Wolf();
+            enemy.Strings = new[] { new AttackPattern("fake", new Strike(StrikeSide.Center, 0.4f, 0f, feint: true),
+                                                              new Strike(StrikeSide.Left, 0.6f, 1f)) };
+            foreach (int done in new[] { 0, 0b000111, 0b001111 })   // at the dodge, the guard and the parry
+            {
+                var lesson = new DuelLesson(done);
+                var setup = new DuelSetup { PlayerElement = Element.Water, Seed = 7 };
+                setup.Enemies.Add(enemy);
+                var engine = new DuelEngine(setup, null);
+                engine.OnEvent += lesson.On;
+                bool held = false;
+                RunUntil(engine, lesson, () =>
+                {
+                    held |= engine.Front.CurrentStrike.Feint && engine.Front.State == EnemyState.Telegraph
+                            && (lesson.Cue == LessonCue.DodgeNow || lesson.Cue == LessonCue.GuardNow || lesson.Cue == LessonCue.ParryNow);
+                    return engine.Front.State == EnemyState.Telegraph && !engine.Front.CurrentStrike.Feint;
+                });
+                Assert.IsFalse(held, $"told to answer a blow that never lands, with steps {done}");
+                Assert.GreaterOrEqual(RunUntil(engine, lesson, () => lesson.Cue == LessonCue.DodgeNow
+                    || lesson.Cue == LessonCue.GuardNow || lesson.Cue == LessonCue.ParryNow), 0f, "the real blow is held");
+            }
+        }
+
+        [Test]
         public void SomethingDoneEarly_IsNotTaughtLater()
         {
             var lesson = new DuelLesson();

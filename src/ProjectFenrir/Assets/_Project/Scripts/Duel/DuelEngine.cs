@@ -29,7 +29,7 @@ namespace Fenrir.Duel
         private const int JabToken = -1;
         private const int NoDirection = -1;
 
-        private enum Intent { None, Jab, Slash, Evade, Spell }
+        private enum Intent { None, Jab, Slash, Evade, Spell, Charge }
 
         private readonly Action<BehaviorEvent> _emit;
         private readonly Random _rng;
@@ -221,10 +221,14 @@ namespace Fenrir.Duel
             return true;
         }
 
-        /// <summary>Finger down / key down: starts charging a heavy attack.</summary>
+        /// <summary>
+        /// Finger down / key down: starts charging a heavy attack, now or, while it stays down, as
+        /// soon as the player is free.
+        /// </summary>
         public void AttackPress()
         {
-            if (!CanAct) return;
+            if (Outcome != DuelOutcome.Ongoing || _action == PlayerAction.Charging) return;
+            if (!CanAct) { Buffer(Intent.Charge, 0); return; }
 
             _action      = PlayerAction.Charging;
             _actionTimer = 0f;
@@ -235,6 +239,7 @@ namespace Fenrir.Duel
         /// <summary>Releases the charge: a heavy attack if it was ready, otherwise nothing.</summary>
         public void AttackRelease()
         {
+            DropKeptCharge();
             if (Outcome != DuelOutcome.Ongoing || _action != PlayerAction.Charging) return;
 
             if (_actionTimer >= GameConfig.HeavyAttackChargeSeconds) HeavyAttack();
@@ -244,11 +249,17 @@ namespace Fenrir.Duel
         /// <summary>Drops a charge without attacking: the touch turned out to be a swipe, not a press.</summary>
         public void AttackCancel()
         {
+            DropKeptCharge();
             if (_action != PlayerAction.Charging) return;
 
             _action      = PlayerAction.Ready;
             _actionTimer = 0f;
             _readySince  = Time;
+        }
+
+        private void DropKeptCharge()
+        {
+            if (_buffered == Intent.Charge) _buffered = Intent.None;
         }
 
         /// <summary>Sidestep to that side. Kept for callers that only know left and right.</summary>
@@ -293,7 +304,12 @@ namespace Fenrir.Duel
 
         public void SetBlock(bool held)
         {
-            if (held && !_blockHeld) _blockHeldSince = Time;
+            if (held && !_blockHeld)
+            {
+                _blockHeldSince = Time;
+                // The guard is the newer wish; an attack kept from before must not follow it.
+                if (_buffered != Intent.Evade) _buffered = Intent.None;
+            }
             _blockHeld = held;
             RefreshBlock();
             if (!held) FlushBuffer();
@@ -313,7 +329,8 @@ namespace Fenrir.Duel
         private void FlushBuffer()
         {
             if (_buffered == Intent.None || Outcome != DuelOutcome.Ongoing) return;
-            if (Time - _bufferedAt > GameConfig.InputBufferSeconds) { _buffered = Intent.None; return; }
+            // A charge is dropped by letting go, not by age: the button is still down.
+            if (_buffered != Intent.Charge && Time - _bufferedAt > GameConfig.InputBufferSeconds) { _buffered = Intent.None; return; }
 
             Intent intent = _buffered;
             int arg = _bufferedArg;
@@ -333,6 +350,11 @@ namespace Fenrir.Duel
                     if (!CanAct) return;
                     _buffered = Intent.None;
                     Slash((SlashDirection)arg);
+                    break;
+                case Intent.Charge:
+                    if (!CanAct) return;
+                    _buffered = Intent.None;
+                    AttackPress();
                     break;
                 case Intent.Spell:
                     if (!CanAct) return;
@@ -384,10 +406,13 @@ namespace Fenrir.Duel
                                                            GameConfig.DuelMinSubstepSeconds));
                 Time      += step;
                 remaining -= step;
+                // Every clock moves before anyone acts: a kept input that happens now must see how
+                // near the blow is now, not where it stood when the step began.
+                foreach (DuelEnemy enemy in _enemies) AdvanceEnemy(enemy, step);
                 TickPlayer(step);
 
                 for (int i = 0; i < _enemies.Count && Outcome == DuelOutcome.Ongoing; i++)
-                    TickEnemy(i, step);
+                    TickEnemy(i);
                 OnTick?.Invoke();
             }
         }
@@ -403,11 +428,16 @@ namespace Fenrir.Duel
         /// <summary>Seconds until the player is next free to do something they could not, so a kept input lands on that instant.</summary>
         private float NextPlayerChangeIn()
         {
+            // Freed by something other than a timer (a parry, a dropped charge): it happens at once.
+            if (_buffered == Intent.Evade ? CanDodge : _buffered != Intent.None && CanAct) return 0f;
+
             float next = float.PositiveInfinity;
             if ((_action == PlayerAction.Recovering || _action == PlayerAction.HitStun) && _actionTimer > 0f)
                 next = _actionTimer;
             if (_committedUntil > Time) next = Math.Min(next, _committedUntil - Time);
             if (_buffered == Intent.Evade && _dodgeReadyAt > Time) next = Math.Min(next, _dodgeReadyAt - Time);
+            // A guard held through an evasion engages as it ends, and its perfect window starts there.
+            if (_blockHeld && IsDodging) next = Math.Min(next, _dodgeStart + GameConfig.DodgeDurationSeconds - Time);
             return next;
         }
 
@@ -450,21 +480,25 @@ namespace Fenrir.Duel
             FlushBuffer();
         }
 
-        private void TickEnemy(int index, float dt)
+        private void AdvanceEnemy(DuelEnemy enemy, float dt)
         {
-            DuelEnemy enemy = _enemies[index];
             if (enemy.IsDead) return;
 
             // Left alone, the guard comes back; the more hurt the enemy, the more slowly.
-            if (!enemy.IsOpen && enemy.Guard < GameConfig.EnemyGuardMax
-                && Time - enemy.GuardWornAt >= GameConfig.GuardRecoverDelaySeconds)
+            float recovering = Math.Min(dt, Time - enemy.GuardWornAt - GameConfig.GuardRecoverDelaySeconds);
+            if (!enemy.IsOpen && enemy.Guard < GameConfig.EnemyGuardMax && recovering > 0f)
             {
                 float share = GameConfig.GuardRecoverMinShare + (1f - GameConfig.GuardRecoverMinShare) * enemy.HpFraction;
-                enemy.Guard = Math.Min(GameConfig.EnemyGuardMax, enemy.Guard + GameConfig.GuardRecoverPerSecond * share * dt);
+                enemy.Guard = Math.Min(GameConfig.EnemyGuardMax, enemy.Guard + GameConfig.GuardRecoverPerSecond * share * recovering);
             }
 
             enemy.StateTimer -= dt;
-            if (enemy.StateTimer > 0f) return;
+        }
+
+        private void TickEnemy(int index)
+        {
+            DuelEnemy enemy = _enemies[index];
+            if (enemy.IsDead || enemy.StateTimer > 0f) return;
 
             // The state ended part-way through the step; the next one starts at that instant.
             float overshoot = enemy.StateTimer;
@@ -570,6 +604,8 @@ namespace Fenrir.Duel
             if (_setup.ScaleToBuild && !strike.Feint) seconds = Math.Max(seconds, GameConfig.MinTellSeconds);
             if (Time < enemy.SlowUntil) seconds *= enemy.SlowFactor;
             if (index == FrontIndex && !enemy.GuardStruck) seconds *= 1f + _form.PatienceSlow;
+            // A player thrown off balance is free again before the blow that follows lands.
+            if (IsReeling && !strike.Feint) seconds = Math.Max(seconds, _actionTimer + GameConfig.FreeBeforeBlowSeconds);
             float delay = enemy.DelayedStrikes && !strike.Feint && _rng.NextDouble() < GameConfig.DelayedStrikeChance
                 ? GameConfig.DelayedStrikeExtraSeconds : 0f;
 

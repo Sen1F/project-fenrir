@@ -47,18 +47,20 @@ import duelist_rig as R  # noqa: E402
 import duelist_scene as D  # noqa: E402
 import revenant_model as model  # noqa: E402
 import revenant_motion as motion  # noqa: E402
+import revenant_surface as surface  # noqa: E402
 
 FPS = M.FPS
 JUMP = 46.0  # degrees in one frame; the wrist in the middle of a cut comes close to it
 
 
-def build(only=None):
+def build(only=None, final=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     groups = model.cloth_groups()
     bones = R.skeleton(model.chains(groups))
     clips = motion.clips()
     if only:  # a quick look needs just these, the loops, and the blows that links lean on
-        clips = [c for c in clips if c.loop or c.name in only or c.chain and "follows" not in c.info]
+        lean = {n for c in clips if c.name in only for n in (c.info.get("follows"), c.start.replace("met_", "blow_"))}
+        clips = [c for c in clips if c.loop or c.name in only or c.name in lean]
     solver = R.Solver(bones)
     frames, report = M.animate(clips, solver, M.Cloth(groups, bones))
     body_bones = {n: b for n, b in bones.items() if not n.startswith(("robe", "cape", "hood"))}
@@ -68,7 +70,12 @@ def build(only=None):
         raise SystemExit(f"a joint jumps: {quick[0]}")
     rig = D.armature("ash_revenant", bones)
     body_list, sword_list = model.build_lists()
-    mats = model.materials()
+    os.makedirs(OUT, exist_ok=True)
+    if final:
+        mats = model.materials(*surface.write(OUT))
+    else:  # a look changes nothing in the game's folder
+        with tempfile.TemporaryDirectory() as tmp:
+            mats = model.materials(*surface.write(tmp))
     body = model.to_mesh("revenant_body", body_list, mats)
     D.skin(body, body_list.w, rig)
     sword = model.to_mesh("greatsword", sword_list, mats)
@@ -187,6 +194,10 @@ def check():
     need(tris <= 25000, f"triangles: {tris}")
     mats = {m.name for o in meshes.values() for m in o.data.materials}
     need(mats == set(model.MATS), f"materials: {sorted(mats)}")
+    for o in meshes.values():  # shade, cracks, blade edge, hang: the stage reads them
+        c = np.array([d.color[:] for d in o.data.color_attributes[0].data]) if o.data.color_attributes else np.zeros((1, 4))
+        need(c[:, 1].min() < 0.05 and c[:, 1].max() > 0.6 and len(o.data.uv_layers) == 1,
+             f"{o.name}: one set of UVs, vertex colours from {np.round(c.min(0), 2)} to {np.round(c.max(0), 2)}")
     print("      transforms:", {o.name: (tuple(round(x, 3) for x in o.rotation_euler), tuple(round(x, 3) for x in o.scale))
                                 for o in (rig, meshes["revenant_body"])})
     names = {a.name.split("|")[1] if "|" in a.name else a.name: a for a in bpy.data.actions}
@@ -291,7 +302,7 @@ SHEETS = {
 def main(args):
     if "--check" in args:
         return check()
-    s = build(None if "--look" not in args else set(args) | (set(STRING) if {"string", "film"} & set(args) else set()))
+    s = build(None if "--look" not in args else set(args) | (set(STRING) if {"string", "film"} & set(args) else set()), "--look" not in args)
     if "--look" in args:
         k = args.index("--look")
         where, names = args[k + 1], [a for a in args[k + 2:] if not a.startswith("--")]

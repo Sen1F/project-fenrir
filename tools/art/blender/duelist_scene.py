@@ -203,7 +203,7 @@ def export(path, rig, body, sword, sword_rest, clips, actions):
             object_types={"ARMATURE", "MESH"}, use_mesh_modifiers=False, mesh_smooth_type="OFF", use_tspace=False,
             bake_anim=True, bake_anim_use_all_bones=True, bake_anim_use_nla_strips=True, bake_anim_use_all_actions=False,
             bake_anim_step=1.0, bake_anim_simplify_factor=0.05, bake_anim_force_startend_keying=True, add_leaf_bones=False,
-            use_metadata=False, path_mode="STRIP", use_mesh_edges=False)
+            use_metadata=False, path_mode="STRIP", use_mesh_edges=False, colors_type="LINEAR")
 
 
 # ---------------------------------------------------------------------------------- previews

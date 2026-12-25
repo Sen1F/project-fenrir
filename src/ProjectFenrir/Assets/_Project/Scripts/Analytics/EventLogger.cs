@@ -50,7 +50,12 @@ namespace Fenrir.Analytics
             BehaviorEventBus.Subscribe<DeathPatternFailEvent>(e => Log(e));
 
             BehaviorEventBus.Subscribe<CreatureSparedEvent>(e       => Log(e));
+            BehaviorEventBus.Subscribe<CreatureHuntedEvent>(e       => Log(e));
             BehaviorEventBus.Subscribe<CreatureHuntedRepeatEvent>(e => Log(e));
+            BehaviorEventBus.Subscribe<FightSoughtEvent>(e          => Log(e));
+            BehaviorEventBus.Subscribe<FightAvoidedEvent>(e         => Log(e));
+            BehaviorEventBus.Subscribe<PathLeftEvent>(e             => Log(e));
+            BehaviorEventBus.Subscribe<CampReadEvent>(e             => Log(e));
             BehaviorEventBus.Subscribe<SecretAreaDiscoveredEvent>(e => Log(e));
             BehaviorEventBus.Subscribe<NightExplorationEvent>(e    => Log(e));
             BehaviorEventBus.Subscribe<NpcHelpedEvent>(e           => Log(e));

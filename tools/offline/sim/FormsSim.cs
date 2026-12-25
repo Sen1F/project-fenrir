@@ -36,8 +36,8 @@ public static class FormsSim
 
     private static PlayStyle[] Styles() => new[]
     {
-        new PlayStyle { Name = "Berserker", About = "heavy attacks only, blocks half the time, never dodges, takes every fight",
-            Bot = new Bot { Defence = Defence.Block, Offence = Offence.HeavyOnly, CastsSpells = true },
+        new PlayStyle { Name = "Berserker", About = "breaks guards, blocks only half the time, never dodges, takes every fight",
+            Bot = new Bot { Defence = Defence.Block, Offence = Offence.Heavy, CastsSpells = true },
             Pack = Fork.Fight, Night = Fork.Fight, Hidden = Fork.Fight, Stag = "hunt", Reads = false },
         new PlayStyle { Name = "Brawler", About = "breaks guards, parries, takes every fight",
             Bot = new Bot { Defence = Defence.Parry, Offence = Offence.Heavy, CastsSpells = true },

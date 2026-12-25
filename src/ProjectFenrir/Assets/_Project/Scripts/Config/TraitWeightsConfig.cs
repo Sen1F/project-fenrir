@@ -35,7 +35,8 @@ namespace Fenrir.Config
             // DeathAmbushEvent → no trait shift (handled in TraitAccumulator)
 
             // ── Creature ─────────────────────────────────────────────────────
-            ["CreatureSparedEvent"]         = new() { ["Mercy"]        = 3.0f, ["Curiosity"] = 1.5f },
+            ["CreatureSparedEvent"]         = new() { ["Mercy"]        = 4.0f, ["Curiosity"] = 1.5f },
+            ["CreatureHuntedEvent"]         = new() { ["Mercy"]        = -3.0f, ["Aggression"] = 3.0f, ["Dominance"] = 1.5f },
             ["CreatureHuntedRepeatEvent"]   = new() { ["Dominance"]    = 2.0f, ["Aggression"] = 1.5f },
 
             // ── World ────────────────────────────────────────────────────────
@@ -58,9 +59,15 @@ namespace Fenrir.Config
 
             // ── Exploration ──────────────────────────────────────────────────
             ["ExtendedDangerZoneEvent"]     = new() { ["Aggression"]   = 1.5f, ["Recklessness"] = 1.5f },
-            ["ExtendedSafeZoneEvent"]       = new() { ["Loyalty"]      = 1.5f, ["Patience"]     = 1.5f },
+            ["ExtendedSafeZoneEvent"]       = new() { ["Loyalty"]      = 2.0f, ["Patience"]     = 1.5f },
             ["AllSecretsFoundEvent"]        = new() { ["Exploration"]  = 4.0f, ["Wisdom"]       = 2.0f },
-            ["NightExplorationEvent"]       = new() { ["Curiosity"]    = 1.5f },
+            ["NightExplorationEvent"]       = new() { ["Curiosity"]    = 1.5f, ["Exploration"]  = 2.0f },
+
+            // ── Run path choices ─────────────────────────────────────────────
+            ["FightSoughtEvent"]            = new() { ["Aggression"]   = 4.0f, ["Dominance"] = 1.5f, ["Mercy"] = -1.5f },
+            ["FightAvoidedEvent"]           = new() { ["Mercy"]        = 2.0f, ["Recklessness"] = -1.0f },
+            ["PathLeftEvent"]               = new() { ["Exploration"]  = 3.0f, ["Curiosity"] = 1.0f },
+            ["CampReadEvent"]               = new() { ["Loyalty"]      = 3.0f },
 
             // ── Boss ─────────────────────────────────────────────────────────
             ["BossKilledEvent"]             = new() { ["Dominance"]    = 3.0f, ["Wisdom"]   =  2.0f },

@@ -339,6 +339,45 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(1, Count<SecretAreaDiscoveredEvent>());
         }
 
+        [TestCase("lore_tree", false)]
+        [TestCase("wait_for_dawn", false)]
+        [TestCase("lore_doctrine", false)]
+        [TestCase("threshold_pack", true)]
+        [TestCase("night_wisp", true)]
+        [TestCase("fields_pack", true)]
+        public void AForkWithAWayAroundAFight_SaysWhetherTheFightWasTaken(string nodeId, bool sought)
+        {
+            Enter(nodeId);
+            Assert.AreEqual(sought ? 1 : 0, Count<FightSoughtEvent>());
+            Assert.AreEqual(sought ? 0 : 1, Count<FightAvoidedEvent>());
+        }
+
+        [Test]
+        public void TheCamp_CountsOnlyWhenRead_AndTheTreeWhenApproached()
+        {
+            Enter("lore_camp");
+            _run.ResolveLore(read: false);
+            Assert.AreEqual(0, Count<CampReadEvent>());
+            Enter("lore_camp");
+            _run.ResolveLore(read: true);
+            Assert.AreEqual(1, Count<CampReadEvent>());
+
+            Enter("lore_tree");
+            Assert.AreEqual(1, Count<PathLeftEvent>());
+        }
+
+        [Test]
+        public void HuntingTheStag_CostsMercy_OnceItIsDead()
+        {
+            Enter("creature_stag");
+            _run.CompleteDuel(Loss(RunPath.StagId));
+            Assert.AreEqual(0, Count<CreatureHuntedEvent>());
+
+            _run.CompleteDuel(Win(50f, RunPath.StagId));
+            Assert.AreEqual(1, Count<CreatureHuntedEvent>());
+            Assert.Less(_accumulator.Profile.Get(TraitKey.Mercy), GameConfig.TraitNeutral);
+        }
+
         [Test]
         public void DirectPath_FiresNoHiddenPathSignals()
         {

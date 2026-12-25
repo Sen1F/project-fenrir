@@ -37,6 +37,7 @@ namespace Fenrir.Traits
     public class CreatureSparedEvent       : BehaviorEvent { }
     public class CreatureObservedEvent     : BehaviorEvent { public float DurationSeconds; }
     public class RareCreatureFoundEvent    : BehaviorEvent { }
+    public class CreatureHuntedEvent       : BehaviorEvent { }   // killed a creature that offered no fight
     public class CreatureHuntedRepeatEvent : BehaviorEvent { }   // same type hunted repeatedly
 
     // ── World / NPC ──────────────────────────────────────────────────────────
@@ -68,6 +69,13 @@ namespace Fenrir.Traits
     public class ExtendedSafeZoneEvent     : BehaviorEvent { }
     public class AllSecretsFoundEvent      : BehaviorEvent { }
     public class NightExplorationEvent     : BehaviorEvent { }   // exploring during Night phase
+
+    // ── Run path choices ─────────────────────────────────────────────────────
+
+    public class FightSoughtEvent          : BehaviorEvent { }   // took the fight where the path offered a way around
+    public class FightAvoidedEvent         : BehaviorEvent { }   // took the way around
+    public class PathLeftEvent             : BehaviorEvent { }   // stepped off the path to look at something
+    public class CampReadEvent             : BehaviorEvent { }   // stopped for the people who came before
 
     // ── Evolution / Shrine ───────────────────────────────────────────────────
 

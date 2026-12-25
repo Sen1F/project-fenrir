@@ -33,6 +33,8 @@ namespace Fenrir.Run
         public bool     IsNight;
         /// <summary>Trait signals fired the moment the player commits to this node.</summary>
         public Func<BehaviorEvent>[] OnChosen = Array.Empty<Func<BehaviorEvent>>();
+        /// <summary>Lore: further signals fired when it is read, beside the read itself.</summary>
+        public Func<BehaviorEvent>[] OnRead = Array.Empty<Func<BehaviorEvent>>();
         /// <summary>Lore: the read signal is among the entry signals, so reading does not repeat it.</summary>
         public bool ReadOnEntry;
     }
@@ -81,8 +83,13 @@ namespace Fenrir.Run
                     Prompt = "Claw marks run the height of the trunk.",
                     Reveal = "The marks are too large for any creature you know.",
                     AcceptLabel = "Examine it", DeclineLabel = "Walk on",
+                    OnChosen = new Func<BehaviorEvent>[]
+                    {
+                        () => new FightAvoidedEvent(),
+                        () => new PathLeftEvent(),
+                    },
                 },
-                Fight("threshold_pack", "Ash Wolf pack", "Two of them. They split to either side.", WolfId, WolfId)),
+                Sought(Fight("threshold_pack", "Ash Wolf pack", "Two of them. They split to either side.", WolfId, WolfId))),
 
             Fixed(ZoneAshwood, Fight("ashwood_sprite", "A Flame Sprite",
                 "It hangs in the air between the trunks, spitting.", SpriteId)),
@@ -102,6 +109,7 @@ namespace Fenrir.Run
                     Prompt = "A dead fire. Things left where they fell.",
                     Reveal = "Others came this way before you. They left in a hurry, or did not leave.",
                     AcceptLabel = "Read the camp", DeclineLabel = "Walk on",
+                    OnRead = new Func<BehaviorEvent>[] { () => new CampReadEvent() },
                 }),
 
             Fixed(ZoneAshwood, Waystone("waystone_ashwood")),
@@ -116,6 +124,7 @@ namespace Fenrir.Run
                     EnemyIds = new[] { WispId }, IsNight = true,
                     OnChosen = new Func<BehaviorEvent>[]
                     {
+                        () => new FightSoughtEvent(),
                         () => new NightExplorationEvent(),
                         () => new ExtendedDangerZoneEvent(),
                     },
@@ -125,6 +134,7 @@ namespace Fenrir.Run
                     Id = "wait_for_dawn", Kind = NodeKind.Waystone, Title = "Wait for dawn", Art = "waystone",
                     Prompt = "You put your back to the stone and wait for the light.",
                     AcceptLabel = "Rest",
+                    OnChosen = new Func<BehaviorEvent>[] { () => new FightAvoidedEvent() },
                 }),
 
             Fixed(ZoneEmberFields, Fight("fields_revenant", "An Ash Revenant",
@@ -142,13 +152,14 @@ namespace Fenrir.Run
                     // SLICE_DESIGN.md, Node types: taking the hidden path is both a discovery and a read.
                     OnChosen = new Func<BehaviorEvent>[]
                     {
+                        () => new FightAvoidedEvent(),
                         () => new SecretAreaDiscoveredEvent(),
                         () => new LoreObjectReadEvent(),
                     },
                     ReadOnEntry = true,
                 },
-                FightAtLevel(FieldsPackLevel, "fields_pack", "The direct path",
-                      "Three Ash Wolves hold the way through.", WolfId, WolfId, WolfId)),
+                Sought(FightAtLevel(FieldsPackLevel, "fields_pack", "The direct path",
+                      "Three Ash Wolves hold the way through.", WolfId, WolfId, WolfId))),
 
             Fixed(ZoneRavine, Shrine("shrine_ravine", "The Ravine Shrine")),
 
@@ -174,6 +185,13 @@ namespace Fenrir.Run
                 Id = id, Kind = NodeKind.Fight, Title = title, Prompt = prompt,
                 EnemyIds = enemyIds, Art = enemyIds[0],
             };
+
+        /// <summary>A fight the fork offered a way around.</summary>
+        private static RunNode Sought(RunNode fight)
+        {
+            fight.OnChosen = new Func<BehaviorEvent>[] { () => new FightSoughtEvent() };
+            return fight;
+        }
 
         private static RunNode FightAtLevel(int level, string id, string title, string prompt, params string[] enemyIds)
         {

@@ -155,6 +155,8 @@ namespace Fenrir.Run
             RunNode node = PendingNode;
             bool alreadyRead = node != null && node.ReadOnEntry;
             if (read && !alreadyRead) _emit(new LoreObjectReadEvent());
+            if (read && node != null)
+                foreach (Func<BehaviorEvent> signal in node.OnRead) _emit(signal());
             Advance();
         }
 
@@ -243,6 +245,7 @@ namespace Fenrir.Run
                     int kills = Increment(Run.Kills, id);
                     if (kills == GameConfig.KillsForHuntedRepeat) _emit(new CreatureHuntedRepeatEvent());
                 }
+                if (PendingNode?.Kind == NodeKind.Creature) _emit(new CreatureHuntedEvent());
 
                 // Winning clears the pattern-failure count for everything beaten in this fight.
                 foreach (string id in result.KilledEnemyIds) Reset(Run.Deaths, id);

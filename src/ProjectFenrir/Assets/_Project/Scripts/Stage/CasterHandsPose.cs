@@ -140,7 +140,7 @@ namespace Fenrir.Stage
         private const float FingersBy = 0.7f;                   // of a leg: the fist is closed before it arrives
         private const float StrainSize = 0.0016f, StrainRate = 13f, StrainFades = 9f, SetsForward = 0.006f;
         // Only the fist is dead in a stop: the shoulder sinks on behind it, and the elbow with it.
-        private const float SinksOver = 8f / 60f, ElbowSinks = 0.05f;
+        private const float SinksOver = 5f / 60f, ElbowSinks = 0.05f;
         private static readonly Vector3 Sinks = new Vector3(0f, -0.012f, 0.011f);
 
         private struct Leg { public string Name; public float Seconds, Whip, Opens; public Pace Pace; public bool Arc; public HandPose Over, To; }

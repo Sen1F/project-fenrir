@@ -18,7 +18,7 @@ namespace Fenrir.Stage
         private const float LongChamber  = 0.075f, ChamberStands = 0.033f;  // with time to spare the loaded fist is seen to wait
         private const float ShortestFlight = 0.02f;  // of the fire itself
         private const float CutsAfter = 0.5f / 60f;   // of the drive: from then on the edge draws its fire
-        private const float ViewHolds = 2f / 60f;     // before the view eases back, while the fist still stands
+        private const float ViewHolds = 1f / 60f;     // before the view eases back, while the fist still stands
         private const float GuardAfter = 0.32f, GuardSeconds = 0.20f;   // a hand that went home comes up again when nothing follows
         private const float BodyBack    = 11f / 60f;
         private const float HomeAfter   = 1.5f, HomeSeconds = 0.26f;     // still this long, the caster steps back into the first stance

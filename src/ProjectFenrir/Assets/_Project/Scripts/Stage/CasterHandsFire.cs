@@ -363,7 +363,7 @@ namespace Fenrir.Stage
             bool    wing = shot.Look == ThrownLook.Wing;
             bool    spear = shot.Look == ThrownLook.Cinder || shot.Look == ThrownLook.Straight;
             shot.Body = Fx.Bodies.Take(fan ? BodyShape.Crescent : spear ? BodyShape.Jet : BodyShape.Orb);
-            Fx.Bodies.Power(shot.Body, wing ? 1.25f : spear ? (shot.Look == ThrownLook.Cinder ? NeedlePower : SpearPower) : fan ? 0.72f + 0.2f * shot.Power : 1.9f);
+            Fx.Bodies.Power(shot.Body, wing ? 1.5f : spear ? (shot.Look == ThrownLook.Cinder ? NeedlePower : SpearPower) : fan ? 0.72f + 0.2f * shot.Power : 1.9f);
             if (spear)
             {
                 Fx.Bodies.Point(shot.Body, 1f);
@@ -452,7 +452,7 @@ namespace Fenrir.Stage
             Sheet(ref shot);
             CasterHandsRig rig = Arms[shot.Arm].Rig;
             for (int n = Fx.Swarm.Some(EdgeFlames); n > 0; n--)
-                Flame(Vector3.Lerp(rig.Joint(4, 0), rig.Tip(4), Fx.Swarm.Random01()), rig.EdgeWay * -Fx.Swarm.Range(0.2f, 0.9f) + Fx.Eye.up * 0.3f, Fx.Swarm.Range(0.06f, 0.11f), 0.022f, 0.030f, 1.5f, 2.2f, 0.5f, 0.1f, 5f);
+                Flame(Vector3.Lerp(rig.Joint(4, 0), rig.Tip(4), Fx.Swarm.Random01()), rig.EdgeWay * -Fx.Swarm.Range(0.2f, 0.9f) + Fx.Eye.up * 0.3f, Fx.Swarm.Range(0.06f, 0.11f), 0.018f, 0.024f, 1.6f, 2.2f, 0.5f, 0.1f, 5f);
         }
 
         private void Sheet(ref Shot shot)
@@ -480,7 +480,7 @@ namespace Fenrir.Stage
 
         private void Tail(in Shot shot, Vector3 cut, Vector3 sweep, float size)
             => Fx.Bodies.Span(shot.Tail, Arms[shot.Arm].Rig.Edge, 0.020f, cut + sweep * (size * TailReach), 0.050f);
-        private const float TailPower = 1.2f, TailReach = 0.55f, TailLasts = 0.12f, EdgeFlames = 4f, SheetAhead = 1.06f, LeastSheet = 0.05f, SheetBows = 0.35f;
+        private const float TailPower = 1.2f, TailReach = 0.55f, TailLasts = 0.12f, EdgeFlames = 3f, SheetAhead = 1.06f, LeastSheet = 0.11f, SheetBows = 0.35f;
 
         // From the knuckles to the enemy in one line. Its root lets go of the fist once its point is well on its way.
         private void Spear(in Shot shot, Vector3 point, float share)

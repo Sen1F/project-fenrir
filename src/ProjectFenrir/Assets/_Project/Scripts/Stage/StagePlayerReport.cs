@@ -183,6 +183,7 @@ namespace Fenrir.Stage
             Line(Casts("light", Energy.Light));
             Line(Casts("paid", Energy.Paid));
             Line(Casts("cuts", Energy.Cuts));
+            Line($"  heat rose to flame {Energy.Heat[1]} times, to white {Energy.Heat[2]}, flared out {Energy.FlaredOut}");
             Line($"  weapon conjured {Energy.Conjured} times, shattered {Energy.Shattered}, ran out {Energy.RanOut}");
             Line();
 
@@ -326,6 +327,9 @@ namespace Fenrir.Stage
                 json.Close();
             }
             json.CloseList();
+            json.Put("heatToFlame", Energy.Heat[1]);
+            json.Put("heatToWhite", Energy.Heat[2]);
+            json.Put("flaredOut", Energy.FlaredOut);
             json.Put("weaponsConjured", Energy.Conjured);
             json.Put("weaponsShattered", Energy.Shattered);
             json.Put("weaponsRanOut", Energy.RanOut);

@@ -43,6 +43,10 @@ namespace Fenrir.Stage
         public int Shattered { get; private set; }
         public int RanOut { get; private set; }
 
+        /// <summary>How often the element's heat reached each stage from below, and how often the highest one burnt out.</summary>
+        public readonly int[] Heat = new int[4];
+        public int FlaredOut { get; private set; }
+
         private float _began, _nextSample, _last, _gained;
         private PlayDraw _draw;
         private bool _ended, _hit, _evaded;
@@ -76,6 +80,10 @@ namespace Fenrir.Stage
                 case DuelEventType.WeaponDropped:
                     if (e.Flag) Shattered++;
                     else if (e.Detail == 1) RanOut++;
+                    break;
+                case DuelEventType.TemperChanged:
+                    if (e.Detail > e.Count) Heat[Math.Min(e.Detail, Heat.Length - 1)]++;
+                    if (e.Flag) FlaredOut++;
                     break;
                 case DuelEventType.StrikeHitPlayer: _hit = true; break;
                 case DuelEventType.PlayerDodged:    _evaded = true; break;

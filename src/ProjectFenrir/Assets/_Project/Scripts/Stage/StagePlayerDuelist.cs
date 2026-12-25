@@ -205,6 +205,14 @@ namespace Fenrir.Stage
             _was.UnionWith(fingers.Down);
         }
 
+        /// <summary>A frame in which the game does not listen.</summary>
+        public void GiveNothing(float seconds)
+        {
+            _clock += seconds;
+            _was.Clear();
+            _was.UnionWith(Duelist.Fingers.Down);
+        }
+
         /// <summary>Call after the rules have moved.</summary>
         public void Look(float seconds) => Duelist.Frame(seconds);
 

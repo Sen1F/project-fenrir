@@ -139,12 +139,14 @@ namespace Fenrir.Stage
 
         public void Step(float now, float seconds)
         {
+            // Each change falls on the frame nearest to its time, not on the first one after it.
+            now += seconds * 0.5f;
             for (int i = _doing.Count - 1; i >= 0; i--)
             {
                 Doing doing = _doing[i];
                 float gone = now - doing.Start;
                 if (doing.Way.UsesMouse) Move(doing, gone);
-                CountIt(doing, now, gone);
+                CountIt(doing, now, now - seconds * 0.5f, gone);
                 if (now >= doing.End) _doing.RemoveAt(i);
             }
 
@@ -175,13 +177,13 @@ namespace Fenrir.Stage
         }
 
         /// <summary>The instant the game has all it needs to know which move this is.</summary>
-        private void CountIt(Doing doing, float now, float gone)
+        private void CountIt(Doing doing, float nearly, float now, float gone)
         {
             if (doing.Input == null) return;
             bool known = doing.Way.IsFlick ? Math.Abs(X - doing.FromX) + Math.Abs(Y - doing.FromY) >= GameConfig.FlickScreenFraction
                        : doing.Move == PlayMove.Hold || doing.Move == PlayMove.Great ? gone >= GameConfig.StreamAfterSeconds + doing.Timing.Apart
                        : false;
-            if (known || now >= doing.End) _ledger.Count(doing.Input, now, _gathers(doing.Move));
+            if (known || nearly >= doing.End) _ledger.Count(doing.Input, now, _gathers(doing.Move));
         }
 
         private void GoBack(float most)

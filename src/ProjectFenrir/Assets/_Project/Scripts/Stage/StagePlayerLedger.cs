@@ -119,7 +119,8 @@ namespace Fenrir.Stage
         {
             bool Fits(PlayInput i) => i.Move == row.Move && (!row.ByHand || i.AnyHand || i.Hand == hand);
 
-            PlayInput input = _waiting.Find(Fits);
+            // What is not kept has its only chance as it is given, so an older one was already turned down.
+            PlayInput input = row.Kept ? _waiting.Find(Fits) : _waiting.FindLast(Fits);
             if (input != null)
             {
                 input.Fate = input.Free ? PlayFate.Done : PlayFate.Kept;

@@ -409,7 +409,7 @@ namespace Fenrir.Stage
                 }
                 if (engine.Outcome != DuelOutcome.Ongoing) { ending = engine.Outcome == DuelOutcome.Won ? PlayEnding.Won : PlayEnding.Lost; break; }
                 if (Phase != StageDuelPhase.Fighting) { ending = PlayEnding.Left; break; }
-                if (Now - began > most) { ending = PlayEnding.GivenUp; break; }
+                if (Now - began > most || _report.Edges != null && _report.Edges.Over) { ending = PlayEnding.GivenUp; break; }
                 if (!Flow.Paused) continue;
 
                 _duelist.HandsOff = true;

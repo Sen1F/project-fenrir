@@ -106,7 +106,7 @@ namespace Fenrir.Stage
 
         public static readonly PlayStyle Edges = new()
         {
-            Name = "edges", React = Good.React, ReactSpread = Good.ReactSpread, Aim = Good.Aim, ParryShare = 0.1f, StepShare = 0.8f,
+            Name = "edges", Orderly = false, React = Good.React, ReactSpread = Good.ReactSpread, Aim = Good.Aim, ParryShare = 0.1f, StepShare = 0.8f,
             Pace = Good.Pace, TriesEdges = true, Taught = true, MostFights = 3, FightSeconds = 90f, LaterFightSeconds = 90f, AllFightsSeconds = 100f,
         };
 

@@ -2,6 +2,27 @@
 
 Each item has a recommendation. Approve it, pick another option, or say what you want instead.
 
+**2026-12-25, owner:** development toward a playable V1 does not wait for these. Open items are
+built as recommended, provisionally, and he judges them by playing. All values stay configurable.
+
+| Item | Built for V1 as |
+| --- | --- |
+| 2 Ash Armour | A: keep the rebuilt rule |
+| 3 Trait signals | A: one judgement per fight for dodging and for the attack mix |
+| 4 Thresholds | A: re-size from simulated runs, after items 3, 8 and 9 are in |
+| 5 No matching form | A: finish the run unchanged |
+| 6 Orientation | A: landscape only, now also in Player Settings |
+| 7 Old 3D code | Kept until the slice has been played in the Editor, then deleted |
+| 8 Shrine placement | A: first shrine after the Ashwood waystone, second before the boss, together with item 4 |
+| 9 XP | A: the same XP for every stage |
+| 10 Forms in combat | A: the table in `COMBAT_MODEL.md` section 9 |
+| 11 Feedback | A: the sheet in `COMBAT_MODEL.md` section 10, with sounds generated in code |
+| 12 Boss matchup | Revised A: weakness +1 against a boss, strength stays at -2 |
+| 13 Run length | A: wait for the first playtest |
+| 14 Death | A: retry the same fight at the health it was entered with |
+| 15 Creature art | Blender wolf and stag go in; the other four keep the drawn art for V1 |
+| 16 Rerolls | A: keep both rules |
+
 ## 1. Fights are too easy to win by tapping (decided 2026-12-11)
 
 Decided by the owner: combat is defend-then-punish. Enemies guard; the player dodges, blocks or

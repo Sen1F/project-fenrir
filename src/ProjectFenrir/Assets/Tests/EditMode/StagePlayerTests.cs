@@ -198,6 +198,31 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(1, contacts.Unseen);
         }
 
+        [Test]
+        public void AThrow_IsJudgedByItsArrival()
+        {
+            var contacts = new StagePlayerContacts();
+            contacts.ThrowArrived(1.00f);
+            contacts.ThrowLanded(1.02f);
+            Assert.AreEqual(20.0, contacts.Gaps.Longest, 0.5);
+            // Late on screen: found all the same.
+            contacts.ThrowLanded(3.0f);
+            contacts.Watch("guard", 0f, 0f, 3.1f);
+            contacts.ThrowArrived(3.2f);
+            Assert.AreEqual(200.0, contacts.Gaps.Longest, 0.5);
+            Assert.AreEqual(2, contacts.Thrown);
+            // One that was broken off in the air is nobody's fault; one that lands unseen is.
+            contacts.ThrowArrived(5f);
+            contacts.Watch("guard", 0f, 0f, 6.5f);
+            contacts.ThrowLanded(7f);
+            contacts.Watch("guard", 0f, 0f, 8.5f);
+            Assert.AreEqual(1, contacts.NeverCame);
+            contacts.ThrowLanded(9f);
+            contacts.Close();
+            Assert.AreEqual(2, contacts.NeverCame);
+            Assert.AreEqual(2, contacts.Gaps.Count);
+        }
+
         // ── The way in and the brief ──────────────────────────────────────────
 
         [Test]
@@ -252,7 +277,7 @@ namespace Fenrir.Tests.EditMode
 
         private static StagePlayerReport Clean(PlayStyle style)
         {
-            var report = new StagePlayerReport { Request = new PlayRequest { Style = style }, MemoryStart = 500, MemoryFight = 600, MemoryMost = 640, MemoryEnd = 620 };
+            var report = new StagePlayerReport { Request = new PlayRequest { Style = style, Power = "mains" }, MemoryStart = 500, MemoryFight = 600, MemoryMost = 640, MemoryEnd = 620 };
             for (int i = 0; i < 300; i++) report.FightFrames.Add(16.7);
             report.Contacts.Watch("cut", 0.40f, 0.5f, 0.40f);
             report.Contacts.Watch("cut", 0.48f, 0.5f, 0.48f);
@@ -290,6 +315,7 @@ namespace Fenrir.Tests.EditMode
                 ["slow frames"] = r => { for (int i = 0; i < 300; i++) r.FightFrames.Add(22); },
                 ["a stutter"]   = r => r.FightFrames.Add(PlayLimits.FrameLongest + 1),
                 ["contact"]     = r => { r.Contacts.Watch("cut", 0.2f, 0.5f, 1.0f); r.Contacts.Watch("cut", 0.3f, 0.5f, 1.1f); r.Contacts.Landed(1.1f); },
+                ["throw"]       = r => { r.Contacts.ThrowLanded(2f); r.Contacts.Close(); },
                 ["memory"]      = r => r.MemoryEnd = r.MemoryFight + PlayLimits.GrowthMb + 1,
             };
             foreach (KeyValuePair<string, Action<StagePlayerReport>> fault in faults)
@@ -299,6 +325,19 @@ namespace Fenrir.Tests.EditMode
                 Assert.IsFalse(report.Passed, fault.Key);
                 Assert.IsTrue(report.Text().StartsWith("RESULT  FAIL"), fault.Key);
             }
+        }
+
+        [TestCase("battery")]
+        [TestCase("mains, low power mode")]
+        [TestCase("")]
+        public void SlowFrames_AreShownButNotJudged_UnlessOnMainsPower(string power)
+        {
+            StagePlayerReport report = Clean(PlayStyle.Good);
+            for (int i = 0; i < 300; i++) report.FightFrames.Add(33.3);
+            Assert.IsFalse(report.Passed);
+            report.Request.Power = power;
+            Assert.IsTrue(report.Passed);
+            Assert.IsTrue(report.Text().Contains("NOT judged"));
         }
 
         [Test]

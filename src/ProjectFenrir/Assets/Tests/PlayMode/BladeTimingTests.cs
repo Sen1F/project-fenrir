@@ -98,6 +98,7 @@ namespace Fenrir.Tests.PlayMode
             var shown    = new StageDuel(stage, engine);
             var contacts = new StagePlayerContacts();
             string before = "", clip = "";
+            double summed = 0;
             int judged = 0, answered = 0, blow = 0;
 
             engine.OnEvent += e =>
@@ -107,14 +108,18 @@ namespace Fenrir.Tests.PlayMode
                                     or DuelEventType.StrikeParried or DuelEventType.StrikeHitPlayer or DuelEventType.StrikeReflected;
                 if (lands)
                 {
-                    contacts.Landed(engine.Time);
+                    // A throw is judged by the thing itself, which has just been moved to where the rules are now.
+                    if (stage.ThrownArrivesIn is float left) contacts.Gaps.Add(Math.Abs(left) * 1000.0);
+                    else contacts.Landed(engine.Time);
                     Assert.AreEqual(0, contacts.Unseen, $"{name}: a blow landed while {stage.Enemy.Clip} was shown.");
                     if (contacts.Gaps.Count > judged)
                     {
                         judged = contacts.Gaps.Count;
+                        double sum = contacts.Gaps.Average * judged, gap = sum - summed;
+                        summed = sum;
                         string key = before.Length > 0 ? $"{clip} out of {before}" : clip;
                         _blows.TryGetValue(key, out (double worst, int seen) known);
-                        _blows[key] = (Math.Max(known.worst, contacts.Last), known.seen + 1);
+                        _blows[key] = (Math.Max(known.worst, gap), known.seen + 1);
                     }
                 }
                 shown.Handle(e);
@@ -130,7 +135,7 @@ namespace Fenrir.Tests.PlayMode
                 shown.AfterTick();
                 DuelActor actor = stage.Enemy;
                 if (actor.Clip != clip) (before, clip) = (clip, actor.Clip);
-                contacts.Watch(actor.Clip, actor.ClipTime, actor.Body.Timing(actor.Clip).Contact, engine.Time, stage.ThrownArrivesIn);
+                contacts.Watch(actor.Clip, actor.ClipTime, actor.Body.Timing(actor.Clip).Contact, engine.Time);
             }
         }
 

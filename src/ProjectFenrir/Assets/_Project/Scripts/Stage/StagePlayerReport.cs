@@ -55,6 +55,8 @@ namespace Fenrir.Stage
         /// <summary>Presses on the way to the fight that nothing came of.</summary>
         public readonly List<string> Ignored  = new();
         public double MemoryStart, MemoryFight, MemoryMost, MemoryEnd;      // megabytes
+        public int    LeftWith;                                           // what the app gave back to whoever started it
+        public int    PluggedIn;                                          // times the Mac's own keyboard or mouse came back and was unplugged again
         public float  Unfocused;                                          // seconds
         /// <summary>Why the run could not be carried through; empty if it was.</summary>
         public string Stopped = "";
@@ -81,10 +83,12 @@ namespace Fenrir.Stage
                 PlayedFight last = Fights[Fights.Count - 1];
                 Fail(style.MustWin && last.Ending != PlayEnding.Won, $"The {style.Name} player did not win.");
                 Fail(style.MustLose && Fights[0].Ending != PlayEnding.Lost, $"The {style.Name} player should have lost the first fight.");
+                Fail(style.Frantic && Fights.Exists(f => f.Ending == PlayEnding.Won), "Pressing everything at random won a fight.");
+                Fail(style.Finishes && last.Ending == PlayEnding.GivenUp, "The fight did not come to an end.");
                 Fail(style.MustRetry && Fights.Count < 2, "No second try followed the defeat.");
                 Fail(style.Frantic && Inputs.All.Count < PlayLimits.WildInputs, $"Only {Inputs.All.Count} inputs were sent.");
                 Fail(!style.Idle && Inputs.CountOf(i => i.Answered) == 0, "The game answered no input at all.");
-                Fail(Contacts.Gaps.Count + Contacts.Unseen == 0, "No blow of the enemy's was seen to land or miss.");
+                Fail(Contacts.Gaps.Count + Contacts.Unseen + Contacts.NeverCame == 0, "No blow of the enemy's was seen to land or miss.");
             }
 
             // Pressing two things in the same instant leaves room for doubt about which was answered.
@@ -101,13 +105,19 @@ namespace Fenrir.Stage
             foreach (double again in Agains) Over(reasons, "From asking for another try to being able to act took", again, PlayLimits.Again, "s");
             Over(reasons, "Inputs are answered late: on average", Inputs.Lateness().Average, PlayLimits.InputAverage, "ms");
             Over(reasons, "The picture's contact is off the rules' by up to", Contacts.Gaps.Longest, PlayLimits.Contact, "ms");
+            Fail(Contacts.NeverCame > 0, $"{Contacts.NeverCame} throws landed that were not seen to arrive.");
             Fail(Contacts.Unseen > 0, $"{Contacts.Unseen} blows landed that the picture did not show.");
-            Over(reasons, "The average frame of the fight takes", FightFrames.Average, PlayLimits.FrameAverage, "ms");
-            Over(reasons, "The worst one percent of its frames take", FightFrames.Worst, PlayLimits.FrameWorst, "ms");
-            Over(reasons, "Its longest frame took", FightFrames.Longest, PlayLimits.FrameLongest, "ms");
+            if (Request.FramesCount)
+            {
+                Over(reasons, "The average frame of the fight takes", FightFrames.Average, PlayLimits.FrameAverage, "ms");
+                Over(reasons, "The worst one percent of its frames take", FightFrames.Worst, PlayLimits.FrameWorst, "ms");
+                Over(reasons, "Its longest frame took", FightFrames.Longest, PlayLimits.FrameLongest, "ms");
+            }
             Over(reasons, "Memory grew over the fights by", Growth, PlayLimits.GrowthMb, "MB");
             return reasons;
         }
+
+        private string Power => Request.Power.Length > 0 ? Request.Power : "not known";
 
         private double Growth => MemoryFight > 0 ? MemoryEnd - MemoryFight : 0;
 
@@ -126,10 +136,12 @@ namespace Fenrir.Stage
 
             Line($"RESULT  {(reasons.Count == 0 ? "pass" : "FAIL")}");
             foreach (string reason in reasons) Line($"  - {reason}");
+            if (!Request.FramesCount) Line($"  ? frame times were NOT judged: that takes mains power without low power mode, and this was {Power}");
             Line();
             Line($"player  {Request.Style.Name}, by {Request.Rig.ToString().ToLowerInvariant()}, seed {Request.Seed}, {N(Seconds)} s");
             Line($"build   {Build}, {Started}");
             Line($"on      {Machine}, {Screen}, {Quality}");
+            Line($"power   {Power}");
             Line($"hands   {(Brief.InHands.Count > 0 ? string.Join(", ", Brief.InHands) : "nothing seen in them")}");
             Line();
 
@@ -159,7 +171,10 @@ namespace Fenrir.Stage
                 Line($"  {row.Move,-12}{sent,6}{Of(row.Move, PlayFate.Done),6}{Of(row.Move, PlayFate.Kept),6}{Of(row.Move, PlayFate.Lost),6}"
                    + $"{Twice(row.Move),7}{N(own.Average),7}{N(own.Longest),7}");
             }
+            foreach (PlayInput lost in Inputs.All)
+                if (lost.Fate == PlayFate.Lost) Line($"  lost: {lost.Move} {lost.Hand} at {N(lost.Begun)} s");
             foreach (string unasked in Inputs.Unasked) Line($"  unasked: {unasked}");
+            if (PluggedIn > 0) Line($"  the Mac's own keyboard or mouse came back {PluggedIn} times and was unplugged again");
             Line();
 
             if (Edges != null)
@@ -188,7 +203,8 @@ namespace Fenrir.Stage
             Line();
 
             Line("BLOWS, PICTURE AGAINST RULES");
-            Line($"  {Contacts.Gaps.Count} compared: {N(Contacts.Gaps.Average)} ms apart on average, {N(Contacts.Gaps.Longest)} ms at most, in {Contacts.WorstClip}; {Contacts.Unseen} not shown");
+            Line($"  {Contacts.Gaps.Count} compared: {N(Contacts.Gaps.Average)} ms apart on average, {N(Contacts.Gaps.Longest)} ms at most; {Contacts.Unseen} not shown, {Contacts.Thrown} of them thrown, {Contacts.NeverCame} thrown and never seen to arrive");
+            if (Contacts.Furthest.Length > 0) Line($"  furthest off: {Contacts.Furthest}");
             Line();
 
             Line("FRAMES, in milliseconds");
@@ -346,11 +362,17 @@ namespace Fenrir.Stage
             }
             json.Close();
 
+            json.Put("leftWith", LeftWith);
+            json.Put("power", Power);
+            json.Put("framesJudged", Request.FramesCount);
             json.Open("contacts");
             json.Put("compared", Contacts.Gaps.Count);
             json.Put("averageMs", Contacts.Gaps.Average);
             json.Put("mostMs", Contacts.Gaps.Longest);
             json.Put("notShown", Contacts.Unseen);
+            json.Put("thrown", Contacts.Thrown);
+            json.Put("neverCame", Contacts.NeverCame);
+            json.Put("furthest", Contacts.Furthest);
             json.Close();
 
             Put(json, "walkFrames", WalkFrames);

@@ -13,7 +13,8 @@ namespace Fenrir.Stage
     public sealed class PlayRequest
     {
         private const string FolderWord = "-stagePlayer", StyleWord = "-stagePlayerStyle", ElementWord = "-stagePlayerElement";
-        private const string SeedWord = "-stagePlayerSeed", SecondsWord = "-stagePlayerSeconds", HandsWord = "-stagePlayerHands";
+        private const string SeedWord = "-stagePlayerSeed", SecondsWord = "-stagePlayerSeconds", HandsWord = "-stagePlayerHands", ToTheEndWord = "-stagePlayerToTheEnd";
+        private const string PowerWord = "-stagePlayerPower", Mains = "mains";
         private const string WatchWord = "-watchDuel";
         private const float  UsualSeconds = 260f;
 
@@ -23,6 +24,10 @@ namespace Fenrir.Stage
         public Element   Element = Element.Fire;
         public int       Seed    = 1;
         public float     Seconds = UsualSeconds;     // the whole run, whatever state it is in
+        /// <summary>What the machine ran on, as the script that started this found it; empty if nobody said.</summary>
+        public string    Power   = "";
+        /// <summary>On a battery or saving power, a Mac halves its frames whatever the game does.</summary>
+        public bool      FramesCount => Power == Mains;
         /// <summary>What could not be understood; empty when all is well.</summary>
         public string    Trouble = "";
 
@@ -42,6 +47,12 @@ namespace Fenrir.Stage
             }
             if (After(words, HandsWord) is string hands && !Enum.TryParse(hands, true, out request.Rig))
                 request.Trouble = $"There is no way of playing called '{hands}'.";
+            if (Array.IndexOf(words, ToTheEndWord) >= 0)
+            {
+                request.Style   = request.Style.ToTheEnd();
+                request.Seconds = PlayStyle.EndlessSeconds + UsualSeconds;
+            }
+            request.Power = After(words, PowerWord) ?? "";
             if (After(words, ElementWord) is string element)
             {
                 if (Enum.TryParse(element, true, out Element known) && Enum.IsDefined(typeof(Element), known)) request.Element = known;

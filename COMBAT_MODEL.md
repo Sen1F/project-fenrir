@@ -31,8 +31,9 @@ their old chains and still open after a chain (see "Enemies not yet rebuilt" bel
 6. Left alone, the guard comes back. Being hit gives some of it back. Backing off costs ground.
 
 Input is never swallowed: an attack, a move or a spell given up to 0.3 s early is kept and done
-at the first moment it can be, and the latest one wins. A move or the guard cuts a recovery
-short once its first 0.15 s have passed. A spell is a full commitment for its 0.4 s.
+at the first moment it can be, and the latest one wins; raising the guard drops an attack kept
+before it. A heavy attack pressed too early starts charging as soon as the player is free, for as
+long as it is held. A move or the guard cuts a recovery short once its first 0.15 s have passed. A spell is a full commitment for its 0.4 s.
 
 ---
 

@@ -663,5 +663,39 @@ namespace Fenrir.Tests.EditMode
             }
             Assert.AreEqual(After(0.01f), After(0.6f), 0.05f);
         }
+
+        [Test]
+        public void AHeavyPressedDuringARecovery_ChargesAsSoonAsThePlayerIsFree_WhileItIsHeld()
+        {
+            DuelEngine engine = Fight(Dummy());
+            engine.Slash(SlashDirection.Left);
+            engine.AttackPress();
+            Advance(engine, GameConfig.DeflectRecoverSeconds + Step);
+            Assert.IsTrue(engine.IsCharging, "the key is still down");
+            Assert.AreEqual(1, CountOf(DuelEventType.ChargeStarted));
+
+            _events.Clear();
+            DuelEngine tapped = Fight(Dummy());
+            tapped.Slash(SlashDirection.Left);
+            tapped.AttackPress();
+            tapped.AttackRelease();
+            Advance(tapped, GameConfig.DeflectRecoverSeconds + Step);
+            Assert.IsFalse(tapped.IsCharging, "let go before it began");
+        }
+
+        [Test]
+        public void RaisingTheGuard_ReplacesAKeptAttack()
+        {
+            DuelEngine engine = Fight(Dummy());
+            engine.Slash(SlashDirection.Left);
+            Advance(engine, 0.12f);
+            engine.Slash(SlashDirection.Right);
+            engine.SetBlock(true);
+            Advance(engine, 0.1f);
+            Assert.IsTrue(engine.IsBlocking);
+            engine.SetBlock(false);
+            Advance(engine, 0.5f);
+            Assert.AreEqual(1, CountOf(DuelEventType.AttackDeflected), "the older swipe comes out after the guard");
+        }
     }
 }

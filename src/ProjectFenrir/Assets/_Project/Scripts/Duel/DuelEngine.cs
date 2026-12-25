@@ -29,7 +29,7 @@ namespace Fenrir.Duel
         private const int JabToken = -1;
         private const int NoDirection = -1;
 
-        private enum Intent { None, Jab, Slash, Evade, Spell }
+        private enum Intent { None, Jab, Slash, Evade, Spell, Charge }
 
         private readonly Action<BehaviorEvent> _emit;
         private readonly Random _rng;
@@ -221,10 +221,14 @@ namespace Fenrir.Duel
             return true;
         }
 
-        /// <summary>Finger down / key down: starts charging a heavy attack.</summary>
+        /// <summary>
+        /// Finger down / key down: starts charging a heavy attack, now or, while it stays down, as
+        /// soon as the player is free.
+        /// </summary>
         public void AttackPress()
         {
-            if (!CanAct) return;
+            if (Outcome != DuelOutcome.Ongoing || _action == PlayerAction.Charging) return;
+            if (!CanAct) { Buffer(Intent.Charge, 0); return; }
 
             _action      = PlayerAction.Charging;
             _actionTimer = 0f;
@@ -235,6 +239,7 @@ namespace Fenrir.Duel
         /// <summary>Releases the charge: a heavy attack if it was ready, otherwise nothing.</summary>
         public void AttackRelease()
         {
+            DropKeptCharge();
             if (Outcome != DuelOutcome.Ongoing || _action != PlayerAction.Charging) return;
 
             if (_actionTimer >= GameConfig.HeavyAttackChargeSeconds) HeavyAttack();
@@ -244,11 +249,17 @@ namespace Fenrir.Duel
         /// <summary>Drops a charge without attacking: the touch turned out to be a swipe, not a press.</summary>
         public void AttackCancel()
         {
+            DropKeptCharge();
             if (_action != PlayerAction.Charging) return;
 
             _action      = PlayerAction.Ready;
             _actionTimer = 0f;
             _readySince  = Time;
+        }
+
+        private void DropKeptCharge()
+        {
+            if (_buffered == Intent.Charge) _buffered = Intent.None;
         }
 
         /// <summary>Sidestep to that side. Kept for callers that only know left and right.</summary>
@@ -293,7 +304,12 @@ namespace Fenrir.Duel
 
         public void SetBlock(bool held)
         {
-            if (held && !_blockHeld) _blockHeldSince = Time;
+            if (held && !_blockHeld)
+            {
+                _blockHeldSince = Time;
+                // The guard is the newer wish; an attack kept from before must not follow it.
+                if (_buffered != Intent.Evade) _buffered = Intent.None;
+            }
             _blockHeld = held;
             RefreshBlock();
             if (!held) FlushBuffer();
@@ -313,7 +329,8 @@ namespace Fenrir.Duel
         private void FlushBuffer()
         {
             if (_buffered == Intent.None || Outcome != DuelOutcome.Ongoing) return;
-            if (Time - _bufferedAt > GameConfig.InputBufferSeconds) { _buffered = Intent.None; return; }
+            // A charge is dropped by letting go, not by age: the button is still down.
+            if (_buffered != Intent.Charge && Time - _bufferedAt > GameConfig.InputBufferSeconds) { _buffered = Intent.None; return; }
 
             Intent intent = _buffered;
             int arg = _bufferedArg;
@@ -333,6 +350,11 @@ namespace Fenrir.Duel
                     if (!CanAct) return;
                     _buffered = Intent.None;
                     Slash((SlashDirection)arg);
+                    break;
+                case Intent.Charge:
+                    if (!CanAct) return;
+                    _buffered = Intent.None;
+                    AttackPress();
                     break;
                 case Intent.Spell:
                     if (!CanAct) return;

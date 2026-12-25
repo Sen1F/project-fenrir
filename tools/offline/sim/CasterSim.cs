@@ -16,6 +16,8 @@ public static partial class Sim
 
     /// <summary>Whether the simulated players act on the enemy showing that it is wary. Off for the "blind" rows.</summary>
     private static bool _casterReads = true;
+    /// <summary>Whether the simulated players answer a feint as if it were a blow, and so pay an evasion's whole rise.</summary>
+    private static bool _casterFooled;
 
     private sealed class CasterTally
     {
@@ -124,6 +126,10 @@ public static partial class Sim
                 _casterReads = false;
                 Console.WriteLine($"  pours, never reads wary, 20%      {Row(CasterStyle.SpendsWell, 0.20)}");
                 _casterReads = true;
+                _casterFooled = true;
+                Console.WriteLine($"  pours, answers every feint, 10%   {Row(CasterStyle.SpendsWell, 0.10)}");
+                Console.WriteLine($"  pours, answers every feint, 20%   {Row(CasterStyle.SpendsWell, 0.20)}");
+                _casterFooled = false;
             }
             if (rows != "pour" && rows != "free")
             {
@@ -241,7 +247,7 @@ public static partial class Sim
             if (enemy.State == EnemyState.Telegraph)
             {
                 float seen = enemy.SecondsToImpact;
-                if (!enemy.CurrentStrike.Feint && !missed && !answered)
+                if ((!enemy.CurrentStrike.Feint || _casterFooled) && !missed && !answered)
                 {
                     if (answer == 0 && seen <= 0.12f) { StopHands(); if (engine.CanDodge) { engine.Evade(move); answered = true; } else block = true; }
                     else if (answer == 1 && seen <= 0.15f) { StopHands(); engine.Sweep(WayAgainst(enemy.CurrentStrike.Side), Hand.Left); answered = true; }

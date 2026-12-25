@@ -56,6 +56,7 @@ In these, `Side` names the hand: Left, Right, Center for both. A cast is shown l
 | `SpellLanded` | A gathered spell landed, or one step of a pour. Amount = damage, Flag = in an opening, Detail = slot, Count = marks spent or the step |
 | `SpellChosen` | Detail = slot |
 | `WeaponConjured`, `WeaponFading`, `WeaponDropped` | Fading: Amount = share of uses left, Count = uses left (sent for the last two). Dropped: Flag = shattered, Detail 1 = ran out |
+| `EvasionPhaseChanged` | Detail = `EvasionPhase` now begun (Drop, Protected, Rise; None = free again), Count = the `Evasion`, Amount = seconds the phase lasts, Flag = a blow was evaded. `DuelEngine.Phase` gives the same as a state |
 | `ChannelStarted`, `ChannelStep`, `ChannelEnded` | Started: Flag = the enemy was not open, Amount = seconds until its next string begins (`DuelEnemy.SecondsToString`). Step: Amount = energy gained. Ended: Amount = total drawn, Flag = a blow ended it |
 | `StatusChanged`, `StatusSpent`, `StatusHurt` | Marks on the enemy. Detail = `StatusKind`, Count = marks now, or marks spent |
 | `RangeChanged` | Amount = distance, Detail = `EnemyMovement` |
@@ -79,6 +80,14 @@ kills, `EnemyDied`, `KillingBlow` and the won outcome are raised from inside the
 - A guard or a step does not shorten the recovery of a cast already let go.
 - While the weapon is being conjured a second ask is ignored, and a step asked for happens when
   the conjuring ends.
+- Evasions have weight. From the press: a duck protects from 0.05 to 0.37 s, a sidestep from 0.03 to
+  0.35 s, a step back from 0.03 to 0.39 s. If nothing was evaded a rise follows of 0.22, 0.14 or
+  0.18 s; if a blow was evaded the rise ends 0.12 s after the blow, however early the press. In the
+  rise there is no evasion and no guard, but the hands may strike; an evasion or guard asked for
+  then happens when the rise ends. `IsDodging` covers all three parts.
+- The rise takes the place of the sword's repeat time. A form that repeats evasions sooner
+  (Galeform) rises sooner by the same share; Air's longer evasion lengthens the protected part;
+  Water's energy for an evasion does not exist for a caster, who gains none in a fight.
 - The Revenant has 1.2 times its health against a caster (`CasterHealthScale`): 38.4 S at rating 4.
 - Marks, up to four: from a parry and from a flick landed during a string. A clean hit taken puts
   one out. Paid casts landing in an opening spend them.

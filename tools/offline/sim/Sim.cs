@@ -83,6 +83,7 @@ public static partial class Sim
         new Bot { Name = "spells",    Defence = Defence.Dodge,        Offence = Offence.Slash,    Miss = miss, CastsSpells = true },
         new Bot { Name = "heavy-only", Defence = Defence.None,       Offence = Offence.HeavyOnly,        Miss = 1.0 },
         new Bot { Name = "turtle",    Defence = Defence.Block,        Offence = Offence.DamageSpellsOnly, Miss = 0.0, NeverDodges = true },
+        new Bot { Name = "parry-only", Defence = Defence.Parry,       Offence = Offence.Nothing,  Miss = miss, NeverDodges = true },
         new Bot { Name = "tapper",    Defence = Defence.None,         Offence = Offence.Mash,     Miss = 1.0 },
     };
 
@@ -478,6 +479,15 @@ public static partial class Sim
         }
     }
 
+    /// <summary>
+    /// A person sees their health drop: nobody pays health for a spell whose last cast is still
+    /// waiting to be used, or when paying would leave them close to death.
+    /// </summary>
+    private static bool CanSpareHealth(DuelEngine engine, SpellDefinition spell)
+        => spell.HealthCost <= 0f
+        || (engine.EmpoweredSlashesLeft == 0
+            && engine.PlayerHp / engine.PlayerMaxHp - spell.HealthCost >= GameConfig.SacrificeHpThreshold);
+
     private static void Attack(DuelEngine engine, Bot bot, float soonest, Dictionary<int, float> openSince,
                                ref int slashes, ref bool holding)
     {
@@ -528,6 +538,7 @@ public static partial class Sim
             for (int slot = engine.SpellCount - 1; slot >= 0; slot--)
             {
                 if (!engine.CanCastSpell(slot) || bot.MayCast?.Invoke(engine, slot) == false) continue;
+                if (bot.MayCast == null && !CanSpareHealth(engine, engine.SpellAt(slot))) continue;
                 if (bot.SpellsOnlyWhenFull && engine.Energy < GameConfig.EnergyMax) break;
                 engine.CastSpell(slot);
                 return;

@@ -1,5 +1,5 @@
 // Which play style reaches which form (the evidence behind EvolutionSignatures.json).
-//   forms [seeds] [miss]    form reached per element and style, at which shrine, with deaths and give-ups
+//   forms [seeds] [miss]    form reached per element and style, at which shrine, with give-ups and mean deaths per fight
 //   traits [seeds] [miss]   CSV of the hidden traits at both shrines with no form ever given, for sizing thresholds
 // Styles differ in how they fight and in what they choose at the forks; both feed the traits.
 using System;
@@ -81,6 +81,7 @@ public static class FormsSim
         public bool   GaveUp;
         public float  EvolvedFights, Fights;
         public readonly List<float[]> AtShrine = new();
+        public readonly Dictionary<string, int> DeathsAt = new();   // by node
     }
 
     // ── Reports ───────────────────────────────────────────────────────────────
@@ -104,7 +105,11 @@ public static class FormsSim
                     + $"fights evolved {Percent(runs.Sum(r => r.EvolvedFights), runs.Sum(r => r.Fights)),4}   "
                     + string.Join(", ", forms.Select(g => $"{Name(g.Key)} {Percent(g.Count(), seeds)}"
                         + (g.Key.Length > 0 ? $" [{Percent(g.Count(r => r.Shrine == FirstShrine), g.Count())}]" : "")))
-                    + string.Concat(runs.Where(r => r.GaveUp).GroupBy(r => r.StuckAt).Select(g => $"  !{g.Key} {g.Count()}")));
+                    + string.Concat(runs.Where(r => r.GaveUp).GroupBy(r => r.StuckAt).Select(g => $"  !{g.Key} {g.Count()}"))
+                    + "   | " + string.Join(", ", runs.SelectMany(r => r.DeathsAt).GroupBy(d => d.Key)
+                        .Select(g => (Node: g.Key, Mean: g.Sum(d => d.Value) / (double)seeds))
+                        .Where(d => d.Mean >= 0.05).OrderByDescending(d => d.Mean)
+                        .Select(d => $"{d.Node} {d.Mean.ToString("F1", Inv)}")));
             }
             int styles = Styles().Length;
             Console.WriteLine("  all styles: " + string.Join(", ", styleShares.OrderByDescending(s => s.Value)
@@ -206,6 +211,7 @@ public static class FormsSim
             run.CompleteDuel(engine.Result);
             if (engine.Outcome == DuelOutcome.Won) return;
             outcome.Deaths++;
+            outcome.DeathsAt[node.Id] = outcome.DeathsAt.GetValueOrDefault(node.Id) + 1;
         }
         outcome.GaveUp = true;
         outcome.StuckAt = node.Id;

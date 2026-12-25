@@ -248,6 +248,13 @@ namespace Fenrir.Presentation
             _flash  = 1f;
         }
 
+        /// <summary>A hit landed in an opening: the body is thrown the way the slash went. A finisher throws it furthest.</summary>
+        public void Reel(SlashDirection direction, float weight, bool finisher)
+            => Flinch(weight, direction == SlashDirection.Left ? -1f : direction == SlashDirection.Right ? 1f : 0f);
+
+        /// <summary>Its strike from this side was knocked aside; the chain may go on.</summary>
+        public void KnockedAside(StrikeSide side) => Recoil();
+
         /// <summary>The strike landed or was answered: show the strike frame briefly and lunge.</summary>
         public void StrikeLanded(StrikeSide side, string attackId)
         {

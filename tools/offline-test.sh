@@ -22,7 +22,7 @@ src+=("$S/Evolution/EvolutionCandidate.cs" "$S/Evolution/EvolutionChecker.cs"
       "$S/Presentation/CreatureFrames.cs"
       "$S/Stage/PlaceDefinition.cs" "$S/Stage/PlaceReader.cs" "$S/Stage/IDuelStage.cs"
       "$S/Stage/ActorClips.cs" "$S/Stage/DemoDuel.cs"
-      "$S/Presentation/FeedbackCues.cs" "$S/Presentation/DuelFeedback.cs" "$S/Presentation/FeedbackSettings.cs")
+      "$S/Presentation/FeedbackCues.cs" "$S/Presentation/DuelFeedback.cs" "$S/Presentation/StageSounds.cs" "$S/Presentation/FeedbackSettings.cs")
 tests=("${(@f)$(find "$P/Assets/Tests/EditMode" -name '*.cs' ! -name 'SaveManagerTests.cs')}")
 
 "$DOTNET" "$CSC" -nologo -target:exe -langversion:9.0 -nowarn:CS1701,CS1702,CS8632 \

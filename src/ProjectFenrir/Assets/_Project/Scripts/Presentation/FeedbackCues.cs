@@ -138,6 +138,7 @@ namespace Fenrir.Presentation
         FireSweep,
         FireRise,
         FireFall,
+        FireBreath,
         FireStreamStart,
         FireStream,
         FireStreamEnd,
@@ -358,7 +359,7 @@ namespace Fenrir.Presentation
     {
         RestCold, RestFlame, RestWhite,                             // loops: the hands at rest, by heat
         HeatUp, HeatWhite, HeatDown, WhiteEnding, WhiteOut,
-        Bolt, Sweep, Rise, Fall,
+        Bolt, Sweep, Rise, Fall, Breath,
         StreamStart, Stream, StreamEnd, PourStep, PourBurst,        // Stream is a loop
         Gather, Great, Kindle,                                      // Gather is a loop
         WardUp, WardStruck, WardPerfect, Deflect,

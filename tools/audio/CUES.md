@@ -20,7 +20,7 @@ real duel, `SoundPlayer.Stage` elsewhere). Calls marked * describe a state and m
 | `blade_pass` | A blow goes by | `BlowMissed()` |
 | `shard_pass` | The shard goes by and breaks behind | `BlowMissed()` |
 | `revenant_feint` | A blow taken back | `BlowPulled()` |
-| `revenant_step`, `revenant_step_far` | One foot down, near to far | `EnemyStep(near)`, `Approaches()` |
+| `revenant_step`, `revenant_step_far` | One foot down, near to far | `Walks(clip, from, to, near)`, `EnemyStep(near)`, `Approaches()` |
 | `revenant_cloak` | It steps in or slips aside | `Approaches()`, `EnemySlips()` |
 | `revenant_breath` | Between its strings | `Breathes(time, idle)`* |
 | `revenant_taunt` | It shows contempt | `Taunts()` |
@@ -40,8 +40,9 @@ real duel, `SoundPlayer.Stage` elsewhere). Calls marked * describe a state and m
 | `fire_heat_up`, `fire_heat_white`, `fire_heat_down` | The heat changes | same |
 | `fire_white_ending` | One second before white flares out | `WhiteEnding()` |
 | `fire_white_out` | White flares out | `WhiteOut(left)` |
-| `fire_bolt` | A punch or palm: breath, sleeve, flame | `Bolt(hand)` |
+| `fire_bolt` | A punch or palm: sleeve, flame | `Bolt(hand)` |
 | `fire_sweep`, `fire_rise`, `fire_fall` | A flick left or right, up, down | `Shape(hand, way)` |
+| `fire_breath` | The breath behind it, on every third light cast; the pour, its burst and the great cast have their own | by itself |
 | `fire_stream_start`, `fire_stream`, `fire_stream_end` | Pouring; the loop surges every 0.4 s | `Stream(hand, on)`* |
 | `fire_pour_step` | A paid step bites, four notes climbing | `PourStep(hand, index)` |
 | `fire_pour_burst` | The pour let go at the end of an opening | `PourBurst(hand)` |
@@ -80,22 +81,33 @@ real duel, `SoundPlayer.Stage` elsewhere). Calls marked * describe a state and m
 
 ## Wiring
 
-`Shatter()` is the landing as well: do not add `Landed` or `Finisher` to it.
-
-`DuelFeedback` makes these calls by itself when the enemy is the Ash Revenant, for every event the rules
-have today. Events of the casting rules, to be added to `DuelFeedback.HearOnStage` once both are together:
+`DuelFeedback` makes these calls by itself when the enemy is the Ash Revenant. A cast is heard twice, leaving
+the hand and landing, each from its own event. `CasterSoundTests` holds this table against whole duels.
 
 | Event | Call |
 | --- | --- |
-| `CastGathering`, and each frame after | `Gather(hand, charge)` |
-| `CastReleased` | `Bolt`, `Shape`, `Great`, or `Cut` when it is the weapon |
-| `CastLanded`, `SpellLanded` | `Landed`, `Marks`; for a pour `PourStep(hand, index)`, for its last burst `PourBurst` |
-| `PlayerJabHit`, `PlayerSlashHit`, `PlayerHeavyHit`, `AttackDeflected` from a caster | Nothing more: they were heard leaving the hand and landing |
+| `CastReleased` | `Bolt`, `Shape`, `Great`, or `Cut` when it is the weapon; a gathered spell was heard at `SpellCast` |
+| `CastLanded` | `Landed`; nothing for the held cut, whose landing is `Shatter` |
+| `SpellCast` | `Spell(hand, slot)`; nothing for a pour |
+| `SpellLanded` | For a pour `PourStep`, with `GuardMends` when the guard rose, and `PourBurst` for its last burst; otherwise `Landed`, if it did damage |
+| `StreamStarted`, `StreamEnded` | `Stream(hand, on)`, and `Fizzle` when it could not be paid for |
 | `CastEnded` | `Gather(hand, 0)`, and `Fizzle` when it could not be paid for |
-| `StreamStarted`, `StreamEnded` | `Stream(hand, on)` |
+| `Finisher` | `Finisher`; only `Staggered` after a great cast, which has bitten as hard already |
 | `SpellChosen` | `Choose(hand, kind)` |
 | `WeaponConjured`, `WeaponFading`, `WeaponDropped` | `Conjure`, `WeaponThin`, and `Shatter`, `Dissipate` or `Conjure(hand, false)` |
-| `ChannelStarted`, `ChannelStep`, `ChannelEnded` | `DrawStarted`, `DrawStep`, `DrawEnded(broken)` |
-| `StatusChanged`, `StatusSpent` for marks | `Marks(count, spent)` |
-| The heat changing, white about to end, white ending | `Heat`, `WhiteEnding`, `WhiteOut` |
-| A foot coming down in a walking clip | `EnemyStep(1 - distance)` |
+| `ChannelStarted`, `ChannelStep`, `ChannelEnded` | `DrawStarted`, `DrawStep` and `DrawFull`, `DrawEnded(broken)` |
+| `StatusChanged`, `StatusSpent` | `Marks(count, spent)` |
+| `TemperChanged` | `Heat(heat)`, or `WhiteOut(left)` when the top stage ran out |
+| `TelegraphStarted` | `BlowStarted`, `ShardStarted` for a thrown one, and for the first blow of a rush see below |
+| `EnemyChanged`, `PunishAnswered` | `Changes`, `EnemySlips` |
+| `PlayerJabHit`, `PlayerSlashHit`, `PlayerHeavyHit`, `AttackDeflected`, `CounterHit` from a caster | Nothing: they would say a cast or a parry again |
+| Each frame | `Gather(hand, charge)`, `WeaponLeft`, `Ward`, `Energy`, `Health`, `Tension`, `Breathes`; `WhiteEnding` one second before white flares out, but not when it is cooling first |
+
+**The rush.** Drawing before an enemy that waits provokes it, so `Rushes` begins with `ChannelStarted`. The
+blow it carries gathers in its own way for the last 0.45 s before contact.
+
+**Its feet.** Whoever moves its body calls `Walks(clip, from, to, near)` each frame, with the clip's name and
+the two seconds of it that the frame went between; `near` is 1 in reach and 0 where it stalks. The approach
+may run backwards. The seconds at which a foot falls are in `StageSounds`: `ash_revenant.json` has the clips'
+lengths but no footfalls, so they come from the keys in `tools/art/blender/revenant_motion.py`. The rush has
+its running feet in `gather_rush`, so its clip adds none. Nothing makes this call yet.

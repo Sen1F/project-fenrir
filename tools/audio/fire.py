@@ -43,9 +43,8 @@ def sleeve(rng, s, low=900, high=5200):
 
 
 def strike_out(rng, s, at, weight=1.0):
-    """What every light cast begins with: breath, then the sleeve as the arm locks."""
-    out = 0.5 * exhale(rng, s, vary(rng, 0.15))
-    place(out, 0.75 * weight * sleeve(rng, s - at), at)
+    """What every light cast begins with: the sleeve as the arm locks. The breath is a cue of its own, so that it does not tire."""
+    out = place(np.zeros(count(s)), 0.75 * weight * sleeve(rng, s - at), at)
     return place(out, 0.35 * weight * thump(190 * vary(rng, 0.06), 90, s - at, 0.025), at)
 
 
@@ -84,6 +83,11 @@ def fire_fall(rng):
     u = ramp(s)
     drop = flame(rng, s, glide(3600 * vary(rng, 0.08), 240, u ** 0.7), 1.0, 0.55) * swell(s, 0.42)
     return strike_out(rng, s, lock, 0.7) + drop + 0.45 * place(np.zeros(count(s)), thump(170, 65, s - 0.2, 0.06, 3), 0.2)
+
+
+def fire_breath(rng):
+    """The breath behind a punch. The game puts it on every third light cast."""
+    return exhale(rng, 0.26, vary(rng, 0.2))
 
 
 # ── Paid casts ────────────────────────────────────────────────────────────────
@@ -400,6 +404,7 @@ CUES = {
     "fire_sweep":        (fire_sweep,        -21, ONCE, 0.002, 0.06, 4),
     "fire_rise":         (fire_rise,         -21, ONCE, 0.002, 0.06, 2),
     "fire_fall":         (fire_fall,         -21, ONCE, 0.002, 0.06, 2),
+    "fire_breath":       (fire_breath,       -27, ONCE, 0.001, 0.05, 3),
     # paid casts
     "fire_stream_start": (fire_stream_start, -21, ONCE, 0.002, 0.12, 1),
     "fire_stream":       (fire_stream,       -27, LOOP, 0, 0, 1),

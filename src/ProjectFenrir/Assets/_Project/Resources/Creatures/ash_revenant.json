@@ -1,0 +1,482 @@
+{
+  "model": "ash_revenant",
+  "fps": 30,
+  "clips": {
+    "idle": {
+      "length": 5.0,
+      "loop": true,
+      "from": "ready",
+      "to": "ready"
+    },
+    "prowl": {
+      "length": 4.0,
+      "loop": true,
+      "from": "prowl",
+      "to": "prowl"
+    },
+    "guard": {
+      "length": 2.0,
+      "loop": true,
+      "from": "guard",
+      "to": "guard"
+    },
+    "open": {
+      "length": 2.0,
+      "loop": true,
+      "from": "open",
+      "to": "open"
+    },
+    "blow_left": {
+      "length": 2.0667,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "contact": 0.8333,
+      "chain": 1.0667
+    },
+    "blow_right": {
+      "length": 2.0667,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "contact": 0.8333,
+      "chain": 1.0667
+    },
+    "blow_overhead": {
+      "length": 2.2667,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "contact": 0.9333,
+      "chain": 1.2
+    },
+    "blow_low": {
+      "length": 2.1333,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "contact": 0.8333,
+      "chain": 1.0667
+    },
+    "blow_thrust": {
+      "length": 2.0667,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "contact": 0.8333,
+      "chain": 1.1333
+    },
+    "blow_heavy": {
+      "length": 3.3333,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "contact": 1.7333,
+      "chain": 2.1333
+    },
+    "blow_thrown": {
+      "length": 2.8,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "contact": 1.3333,
+      "chain": 1.8,
+      "ranged": true
+    },
+    "rush": {
+      "length": 1.0,
+      "loop": false,
+      "from": "ready",
+      "to": "rushed",
+      "chain": 1.0,
+      "travel": 3.2,
+      "moves": [
+        0.4,
+        0.9667
+      ]
+    },
+    "stalk_left": {
+      "length": 1.4,
+      "loop": true,
+      "from": "stalk_left",
+      "to": "stalk_left",
+      "speed": 0.55
+    },
+    "stalk_right": {
+      "length": 1.4,
+      "loop": true,
+      "from": "stalk_right",
+      "to": "stalk_right",
+      "speed": 0.55
+    },
+    "stalk_forward": {
+      "length": 1.4,
+      "loop": true,
+      "from": "stalk_forward",
+      "to": "stalk_forward",
+      "speed": 0.8
+    },
+    "stalk_back": {
+      "length": 1.4,
+      "loop": true,
+      "from": "stalk_back",
+      "to": "stalk_back",
+      "speed": 0.65
+    },
+    "left_to_right": {
+      "length": 1.8333,
+      "loop": false,
+      "from": "after_left",
+      "to": "ready",
+      "contact": 0.6,
+      "chain": 0.8333,
+      "follows": "blow_left",
+      "becomes": "blow_right"
+    },
+    "left_to_low": {
+      "length": 1.9333,
+      "loop": false,
+      "from": "after_left",
+      "to": "ready",
+      "contact": 0.6333,
+      "chain": 0.8667,
+      "follows": "blow_left",
+      "becomes": "blow_low"
+    },
+    "left_to_overhead": {
+      "length": 2.0,
+      "loop": false,
+      "from": "after_left",
+      "to": "ready",
+      "contact": 0.6667,
+      "chain": 0.9333,
+      "follows": "blow_left",
+      "becomes": "blow_overhead"
+    },
+    "left_to_thrust": {
+      "length": 1.8667,
+      "loop": false,
+      "from": "after_left",
+      "to": "ready",
+      "contact": 0.6333,
+      "chain": 0.9333,
+      "follows": "blow_left",
+      "becomes": "blow_thrust"
+    },
+    "left_to_heavy": {
+      "length": 2.8,
+      "loop": false,
+      "from": "after_left",
+      "to": "ready",
+      "contact": 1.2,
+      "chain": 1.6,
+      "follows": "blow_left",
+      "becomes": "blow_heavy"
+    },
+    "right_to_left": {
+      "length": 1.8333,
+      "loop": false,
+      "from": "after_right",
+      "to": "ready",
+      "contact": 0.6,
+      "chain": 0.8333,
+      "follows": "blow_right",
+      "becomes": "blow_left"
+    },
+    "right_to_overhead": {
+      "length": 2.0,
+      "loop": false,
+      "from": "after_right",
+      "to": "ready",
+      "contact": 0.6667,
+      "chain": 0.9333,
+      "follows": "blow_right",
+      "becomes": "blow_overhead"
+    },
+    "right_to_thrust": {
+      "length": 1.8667,
+      "loop": false,
+      "from": "after_right",
+      "to": "ready",
+      "contact": 0.6333,
+      "chain": 0.9333,
+      "follows": "blow_right",
+      "becomes": "blow_thrust"
+    },
+    "right_to_heavy": {
+      "length": 2.8,
+      "loop": false,
+      "from": "after_right",
+      "to": "ready",
+      "contact": 1.2,
+      "chain": 1.6,
+      "follows": "blow_right",
+      "becomes": "blow_heavy"
+    },
+    "low_to_left": {
+      "length": 1.8333,
+      "loop": false,
+      "from": "after_low",
+      "to": "ready",
+      "contact": 0.6,
+      "chain": 0.8333,
+      "follows": "blow_low",
+      "becomes": "blow_left"
+    },
+    "low_to_overhead": {
+      "length": 2.0,
+      "loop": false,
+      "from": "after_low",
+      "to": "ready",
+      "contact": 0.6667,
+      "chain": 0.9333,
+      "follows": "blow_low",
+      "becomes": "blow_overhead"
+    },
+    "low_to_thrust": {
+      "length": 1.8667,
+      "loop": false,
+      "from": "after_low",
+      "to": "ready",
+      "contact": 0.6333,
+      "chain": 0.9333,
+      "follows": "blow_low",
+      "becomes": "blow_thrust"
+    },
+    "low_to_heavy": {
+      "length": 2.8,
+      "loop": false,
+      "from": "after_low",
+      "to": "ready",
+      "contact": 1.2,
+      "chain": 1.6,
+      "follows": "blow_low",
+      "becomes": "blow_heavy"
+    },
+    "overhead_to_low": {
+      "length": 1.9333,
+      "loop": false,
+      "from": "after_overhead",
+      "to": "ready",
+      "contact": 0.6333,
+      "chain": 0.8667,
+      "follows": "blow_overhead",
+      "becomes": "blow_low"
+    },
+    "overhead_to_left": {
+      "length": 1.8333,
+      "loop": false,
+      "from": "after_overhead",
+      "to": "ready",
+      "contact": 0.6,
+      "chain": 0.8333,
+      "follows": "blow_overhead",
+      "becomes": "blow_left"
+    },
+    "overhead_to_right": {
+      "length": 1.8333,
+      "loop": false,
+      "from": "after_overhead",
+      "to": "ready",
+      "contact": 0.6,
+      "chain": 0.8333,
+      "follows": "blow_overhead",
+      "becomes": "blow_right"
+    },
+    "overhead_to_thrust": {
+      "length": 1.8667,
+      "loop": false,
+      "from": "after_overhead",
+      "to": "ready",
+      "contact": 0.6333,
+      "chain": 0.9333,
+      "follows": "blow_overhead",
+      "becomes": "blow_thrust"
+    },
+    "thrust_to_left": {
+      "length": 1.8333,
+      "loop": false,
+      "from": "after_thrust",
+      "to": "ready",
+      "contact": 0.6,
+      "chain": 0.8333,
+      "follows": "blow_thrust",
+      "becomes": "blow_left"
+    },
+    "thrust_to_right": {
+      "length": 1.8333,
+      "loop": false,
+      "from": "after_thrust",
+      "to": "ready",
+      "contact": 0.6,
+      "chain": 0.8333,
+      "follows": "blow_thrust",
+      "becomes": "blow_right"
+    },
+    "thrust_to_overhead": {
+      "length": 2.0,
+      "loop": false,
+      "from": "after_thrust",
+      "to": "ready",
+      "contact": 0.6667,
+      "chain": 0.9333,
+      "follows": "blow_thrust",
+      "becomes": "blow_overhead"
+    },
+    "thrust_to_low": {
+      "length": 1.9333,
+      "loop": false,
+      "from": "after_thrust",
+      "to": "ready",
+      "contact": 0.6333,
+      "chain": 0.8667,
+      "follows": "blow_thrust",
+      "becomes": "blow_low"
+    },
+    "rush_to_left": {
+      "length": 1.8333,
+      "loop": false,
+      "from": "after_rush",
+      "to": "ready",
+      "contact": 0.6,
+      "chain": 0.8333,
+      "follows": "rush",
+      "becomes": "blow_left"
+    },
+    "rush_to_right": {
+      "length": 1.8333,
+      "loop": false,
+      "from": "after_rush",
+      "to": "ready",
+      "contact": 0.6,
+      "chain": 0.8333,
+      "follows": "rush",
+      "becomes": "blow_right"
+    },
+    "rush_to_overhead": {
+      "length": 2.0,
+      "loop": false,
+      "from": "after_rush",
+      "to": "ready",
+      "contact": 0.6667,
+      "chain": 0.9333,
+      "follows": "rush",
+      "becomes": "blow_overhead"
+    },
+    "rush_to_low": {
+      "length": 1.9333,
+      "loop": false,
+      "from": "after_rush",
+      "to": "ready",
+      "contact": 0.6333,
+      "chain": 0.8667,
+      "follows": "rush",
+      "becomes": "blow_low"
+    },
+    "rush_to_thrust": {
+      "length": 1.8667,
+      "loop": false,
+      "from": "after_rush",
+      "to": "ready",
+      "contact": 0.6333,
+      "chain": 0.9333,
+      "follows": "rush",
+      "becomes": "blow_thrust"
+    },
+    "rush_to_heavy": {
+      "length": 2.8,
+      "loop": false,
+      "from": "after_rush",
+      "to": "ready",
+      "contact": 1.2,
+      "chain": 1.6,
+      "follows": "rush",
+      "becomes": "blow_heavy"
+    },
+    "aside_left": {
+      "length": 1.0667,
+      "loop": false,
+      "from": "met_left",
+      "to": "open"
+    },
+    "aside_right": {
+      "length": 1.0667,
+      "loop": false,
+      "from": "met_right",
+      "to": "open"
+    },
+    "aside_up": {
+      "length": 1.1333,
+      "loop": false,
+      "from": "met_overhead",
+      "to": "open"
+    },
+    "guard_hit": {
+      "length": 0.6667,
+      "loop": false,
+      "from": "guard",
+      "to": "guard"
+    },
+    "guard_break": {
+      "length": 1.0,
+      "loop": false,
+      "from": "guard",
+      "to": "open"
+    },
+    "reel_left": {
+      "length": 0.8,
+      "loop": false,
+      "from": "open",
+      "to": "open"
+    },
+    "reel_right": {
+      "length": 0.8,
+      "loop": false,
+      "from": "open",
+      "to": "open"
+    },
+    "reel_up": {
+      "length": 0.8,
+      "loop": false,
+      "from": "open",
+      "to": "open"
+    },
+    "reel_down": {
+      "length": 0.8667,
+      "loop": false,
+      "from": "open",
+      "to": "open"
+    },
+    "finisher_hit": {
+      "length": 1.9333,
+      "loop": false,
+      "from": "open",
+      "to": "open"
+    },
+    "recover": {
+      "length": 0.9333,
+      "loop": false,
+      "from": "open",
+      "to": "ready"
+    },
+    "approach": {
+      "length": 2.8,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "travel": 2.4
+    },
+    "taunt": {
+      "length": 2.8,
+      "loop": false,
+      "from": "ready",
+      "to": "ready"
+    },
+    "death": {
+      "length": 3.6,
+      "loop": false,
+      "from": "open",
+      "to": "down"
+    }
+  }
+}

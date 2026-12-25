@@ -98,7 +98,10 @@ namespace Fenrir.Save
                 }
                 catch (Exception ex)
                 {
+                    // Carrying on would start a new game and overwrite the only copy.
                     Debug.LogError($"[SaveManager] Could not recover the interrupted save: {ex}");
+                    LastLoad = SaveLoadStatus.Unreadable;
+                    return false;
                 }
             }
 

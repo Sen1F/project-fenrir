@@ -17,9 +17,10 @@ public static partial class Sim
     private sealed class CasterTally
     {
         public bool Won; public float Seconds; public int Breaks; public float HpLeft;
+        public int Conjured, Shattered, RanOut; public float ShatterDamage;
     }
 
-    private static void Caster(EnemyRoster roster, SpellBook spells, string config, string id, int players, int rating)
+    private static void Caster(EnemyRoster roster, SpellBook spells, string config, string id, int players, int rating, string rows)
     {
         EnemyDefinition enemy = roster.Get(id);
         ElementKit kit = CastingBook.Parse(File.ReadAllText(Path.Combine(config, "Casting.json"))).KitFor(Element.Fire);
@@ -37,7 +38,14 @@ public static partial class Sim
             setup.Spells.AddRange(spells.ForElement(Element.Fire));
             var engine = new DuelEngine(setup, null);
             var tally = new CasterTally();
-            engine.OnEvent += e => { if (e.Type == DuelEventType.GuardBroken) tally.Breaks++; };
+            engine.OnEvent += e =>
+            {
+                if (e.Type == DuelEventType.GuardBroken) tally.Breaks++;
+                else if (e.Type == DuelEventType.WeaponConjured) tally.Conjured++;
+                else if (e.Type == DuelEventType.WeaponDropped && e.Flag) tally.Shattered++;
+                else if (e.Type == DuelEventType.WeaponDropped && e.Detail == 1) tally.RanOut++;
+                else if (e.Type == DuelEventType.CastLanded && e.Detail == (int)CastShape.Great) tally.ShatterDamage += e.Amount / engine.SlashDamage;
+            };
             PlayCaster(engine, style, miss, new Random(4000 + seed));
             tally.Won = engine.Outcome == DuelOutcome.Won;
             tally.Seconds = engine.Time;
@@ -48,7 +56,7 @@ public static partial class Sim
         string Row(CasterStyle style, double startMiss)
         {
             var tries = new List<int>();
-            double seconds = 0, breaks = 0; int wins = 0, first = 0;
+            double seconds = 0, breaks = 0, conjured = 0, shattered = 0, ranOut = 0, shatterDamage = 0; int wins = 0, first = 0;
             for (int p = 0; p < players; p++)
             {
                 int attempt = 0; bool won = false;
@@ -58,14 +66,19 @@ public static partial class Sim
                     CasterTally t = One(style, miss, p * 131 + attempt * 7);
                     attempt++;
                     won = t.Won;
-                    if (won) { wins++; seconds += t.Seconds; breaks += t.Breaks; if (attempt == 1) first++; }
+                    if (won)
+                    {
+                        wins++; seconds += t.Seconds; breaks += t.Breaks; if (attempt == 1) first++;
+                        conjured += t.Conjured; shattered += t.Shattered; ranOut += t.RanOut; shatterDamage += t.ShatterDamage;
+                    }
                 }
                 tries.Add(won ? attempt : TriesCap + 1);
             }
             tries.Sort();
             int median = tries[tries.Count / 2];
             return $"median {(median > TriesCap ? "never" : median.ToString(Inv)),5}   first try {100.0 * first / players,4:F0}%   "
-                 + $"ever {100.0 * wins / players,4:F0}%   winning fight {(wins > 0 ? seconds / wins : 0),4:F0}s with {(wins > 0 ? breaks / wins : 0),4:F1} breaks";
+                 + $"ever {100.0 * wins / players,4:F0}%   winning fight {(wins > 0 ? seconds / wins : 0),4:F0}s with {(wins > 0 ? breaks / wins : 0),4:F1} breaks"
+                 + (conjured > 0 ? $"   weapons {conjured / wins:F1}, shattered {shattered / wins:F1} for {shatterDamage / Math.Max(1, wins):F1} S in all, ran out {ranOut / wins:F1}" : "");
         }
 
         {
@@ -76,6 +89,8 @@ public static partial class Sim
             Console.WriteLine($"{id} at rating {rating} against a level {CalibrationLevel} Fire caster: health {e.Front.MaxHp / e.SlashDamage:F1} S, "
                             + $"a blow {e.Front.StrikeUnit / e.PlayerMaxHp:P0} of the player's health. {players} players per row, up to {TriesCap} tries.");
         }
+        if (rows == "all")
+        {
         foreach (double miss in new[] { 0.35, 0.20, 0.10, 0.05 })
             Console.WriteLine($"  spends well, misses {miss,4:P0}   {Row(CasterStyle.SpendsWell, miss)}");
         Console.WriteLine("Styles that should not be the safe way (missing 10%):");
@@ -83,9 +98,13 @@ public static partial class Sim
         Console.WriteLine($"  free casts only             {Row(CasterStyle.FreeCastsOnly, 0.10)}");
         Console.WriteLine($"  conjures and only cuts      {Row(CasterStyle.WeaponOnly, 0.10)}");
         Console.WriteLine($"  draws at every chance       {Row(CasterStyle.DrawsAtEveryChance, 0.10)}");
+        }
         Console.WriteLine("Loops, to see whether one beats the rest (missing 20%, 10%, 5%):");
-        foreach (CasterStyle loop in new[] { CasterStyle.SpendsWell, CasterStyle.KindleThenPour, CasterStyle.GreatCasts, CasterStyle.WeaponAndDraw })
-            foreach (double miss in new[] { 0.20, 0.10, 0.05 })
+        CasterStyle[] loops = rows == "weapon" ? new[] { CasterStyle.WeaponAndDraw }
+                            : rows == "kindle" ? new[] { CasterStyle.SpendsWell, CasterStyle.KindleThenPour }
+                            : new[] { CasterStyle.SpendsWell, CasterStyle.KindleThenPour, CasterStyle.GreatCasts, CasterStyle.WeaponAndDraw };
+        foreach (CasterStyle loop in loops)
+            foreach (double miss in rows == "weapon" || rows == "kindle" ? new[] { 0.10 } : new[] { 0.20, 0.10, 0.05 })
                 Console.WriteLine($"  {loop,-16} misses {miss,4:P0}   {Row(loop, miss)}");
     }
 
@@ -163,7 +182,7 @@ public static partial class Sim
                     else if (answer == 2 && seen <= 0.15f) { StopHands(); block = true; if (seen <= 0.02f) answered = true; }
                 }
                 // A lash thrown early in the warning lays a mark and leaves time for the answer.
-                if (!flicked && seen > 0.45f && !weapon && engine.Hands.IsFree(Hand.Right) && !pouring && !drawing)
+                if (!flicked && seen > 0.45f && !(weapon && engine.IsArmed) && style != CasterStyle.WeaponOnly && engine.Hands.IsFree(Hand.Right) && !pouring && !drawing)
                 {
                     engine.Sweep(lash++ % 2 == 0 ? CastWay.Right : CastWay.Left, Hand.Right);
                     flicked = true;
@@ -188,7 +207,7 @@ public static partial class Sim
                 { engine.HandPress(Hand.Left); holdLeft = true; heldAt = engine.Time; }
                 else if (style == CasterStyle.GreatCasts && !drawing && !drawFirst && engine.Energy >= 80f && left > 1.5f && engine.Hands.BothFree)
                 { engine.HandPress(Hand.Left); engine.HandPress(Hand.Right); holdLeft = holdRight = true; }
-                else if (style == CasterStyle.WeaponAndDraw && !drawing && engine.IsArmed && engine.Hands.WeaponUsesLeft <= 2 && left > 1.5f && engine.Hands.IsFree(Hand.Right))
+                else if (style == CasterStyle.WeaponAndDraw && !drawing && engine.IsArmed && (engine.Hands.WeaponUsesLeft <= 2 || engine.Marks >= 3) && left > 1.5f && engine.Hands.IsFree(Hand.Right))
                 { engine.HandPress(Hand.Right); holdRight = true; }
                 else if (style == CasterStyle.WeaponAndDraw && !drawing && !engine.IsArmed && engine.Energy >= 50f) engine.Conjure();
                 else if (style == CasterStyle.WeaponAndDraw && !drawing && !engine.IsArmed && left > 0.8f && engine.Hands.BothFree) drawing = engine.Channel(true);
@@ -198,7 +217,8 @@ public static partial class Sim
                     if (left <= 0.25f || (drawFirst && engine.Hands.ChannelSeconds >= 0.55f)) { engine.Channel(false); drawing = false; drawFirst = false; }
                 }
                 else if (drawFirst && engine.Hands.BothFree) drawing = engine.Channel(true);
-                else if (weapon && !drawing) { if (engine.IsArmed && engine.Hands.IsFree(Hand.Right)) engine.Bolt(Hand.Right); }
+                else if (weapon && !drawing && engine.IsArmed) { if (left > 0.4f && engine.Hands.IsFree(Hand.Right)) engine.Bolt(Hand.Right); }
+                else if (style == CasterStyle.WeaponOnly) { }
                 else if (spend && engine.Energy >= 12.5f && left > 0.7f && engine.Hands.IsFree(Hand.Right)) { engine.HandPress(Hand.Right); pouring = true; }
                 else if (style != CasterStyle.FreeCastsOnly && style != CasterStyle.Hoards && engine.Energy < (style == CasterStyle.GreatCasts ? 80f : 60f) && left > 0.8f && engine.Hands.BothFree)
                     drawing = engine.Channel(true);

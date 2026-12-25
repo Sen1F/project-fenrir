@@ -320,6 +320,26 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void HeldHeatDoesNotCoolButWhiteStillFlaresOut()
+        {
+            var heat = new Temper(Fire().Temper) { Held = true };
+            heat.Raise();
+            Assert.IsFalse(heat.Tick(10f, out _));
+            Assert.AreEqual(1, heat.Stage);
+            heat.Raise();
+            Assert.IsTrue(heat.Tick(4.1f, out bool spent));
+            Assert.IsTrue(spent);
+        }
+
+        [Test]
+        public void TheShippedKindleKeepsTheHeat()
+        {
+            List<SpellDefinition> fire = SpellBook.Parse(File.ReadAllText(Shipped("Spells.json"))).ForElement(Element.Fire);
+            Assert.IsTrue(fire[1].HoldsTemper);
+            Assert.IsFalse(fire[0].HoldsTemper);
+        }
+
+        [Test]
         public void WhiteHeatFlaresOutToColdHoweverItIsFed()
         {
             var heat = new Temper(Fire().Temper);

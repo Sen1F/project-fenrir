@@ -37,6 +37,8 @@ namespace Fenrir.Casting
         public int    Stage     { get; private set; }
         public string StageName => _definition.Stages[Stage];
         public bool   AtTop     => Stage == _definition.Top && Stage > 0;
+        /// <summary>Something is keeping it from cooling by itself. Its top stage still runs out. Set by the fight.</summary>
+        public bool   Held      { get; set; }
         public float  PourScale  => Of(_definition.PourScale);
         public float  GuardScale => Of(_definition.GuardScale);
 
@@ -55,7 +57,7 @@ namespace Fenrir.Casting
             get
             {
                 float next = float.PositiveInfinity;
-                if (Stage > 0 && _definition.CoolSeconds > 0f) next = _definition.CoolSeconds - _sinceUp;
+                if (Stage > 0 && _definition.CoolSeconds > 0f && !Held) next = _definition.CoolSeconds - _sinceUp;
                 if (AtTop && _definition.TopSeconds > 0f) next = Math.Min(next, _definition.TopSeconds - _atTop);
                 return Math.Max(next, 0f);
             }
@@ -66,7 +68,7 @@ namespace Fenrir.Casting
         {
             spent = false;
             if (Stage == 0) return false;
-            _sinceUp += dt;
+            if (!Held) _sinceUp += dt;
             if (AtTop && _definition.TopSeconds > 0f && (_atTop += dt) >= _definition.TopSeconds - Epsilon)
             {
                 Stage = 0;

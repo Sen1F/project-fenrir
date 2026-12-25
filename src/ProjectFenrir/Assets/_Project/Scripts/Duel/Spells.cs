@@ -48,6 +48,8 @@ namespace Fenrir.Duel
         public Fenrir.Casting.CastDelivery Delivery = Fenrir.Casting.CastDelivery.Gather;
         /// <summary>For a caster: slashes of damage added for each mark the spell spends.</summary>
         public float   PerMark;
+        /// <summary>For a caster: while what this spell strengthens is still unspent, the element's temper does not cool.</summary>
+        public bool    HoldsTemper;
         /// <summary>For a caster: seconds it gathers. 0 = the element's usual time.</summary>
         public float   Gather;
         public SpellEffect[] Effects = Array.Empty<SpellEffect>();
@@ -139,6 +141,7 @@ namespace Fenrir.Duel
             };
             if (map.ContainsKey("Delivery") && !Enum.TryParse(Text(map, "Delivery", id), false, out spell.Delivery))
                 throw new FormatException($"Spells: 'Delivery' in '{id}' must be Gather or Pour.");
+            spell.HoldsTemper = map.TryGetValue("HoldsTemper", out object holds) && holds is bool held && held;
             if (spell.PerMark < 0f || spell.Gather < 0f)
                 throw new FormatException($"Spells: 'PerMark' and 'Gather' in '{id}' must be at least 0.");
             if (!(spell.Cost > 0f) || spell.Cost > GameConfig.EnergyMax)

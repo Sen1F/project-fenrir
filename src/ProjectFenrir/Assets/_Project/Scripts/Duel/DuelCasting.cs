@@ -18,6 +18,7 @@ namespace Fenrir.Duel
 
         private Caster _caster;
         private Temper _temper;
+        private bool   _holdsTemper;                       // the strengthening now unspent came from a spell that keeps the temper
         private AgainstDefinition _against;                // the element's pair against the enemy in front
         private bool   _guardFresh;
         private readonly float[] _poured = new float[2];   // damage dealt by the pour under way, by hand
@@ -196,6 +197,7 @@ namespace Fenrir.Duel
             _caster.Tick(dt);
             SyncCaster();
             if (_temper == null) return;
+            _temper.Held = _holdsTemper && _empowerHits > 0;
             int before = _temper.Stage;
             if (_temper.Tick(dt, out bool spent))
                 Raise(new DuelEvent(DuelEventType.TemperChanged, FrontIndex, flag: spent, detail: _temper.Stage, count: before));
@@ -511,6 +513,7 @@ namespace Fenrir.Duel
         {
             SpellDefinition spell = _setup.Spells[cast.Slot];
             if (!Pay(spell, spell.Cost)) return false;
+            if (Array.Exists(spell.Effects, e => e.Type == SpellEffectType.Empower)) _holdsTemper = spell.HoldsTemper;
             Raise(new DuelEvent(DuelEventType.SpellCast, FrontIndex, SideOf(cast.Hand), detail: cast.Slot));
             // What a spell does to its caster happens as it is let go; what it does to the enemy, when it lands.
             foreach (SpellEffect effect in spell.Effects)
@@ -623,7 +626,8 @@ namespace Fenrir.Duel
             float wear = weapon != null ? weapon.CutWear : shape.Wear;
             if (weapon == null && shape.RowAt > 0 && _row % shape.RowAt == 0) wear *= 1f + shape.RowBonus;
 
-            if (inString && weapon == null) MarkFrom(MarkSource.FlickInString, target);
+            // A cut thrown into a string counts as a flick does: a mark, and whatever else a flick moves.
+            if (inString) MarkFrom(MarkSource.FlickInString, target);
             Raise(new DuelEvent(DuelEventType.CastLanded, target, SideOf(cast.Hand), 0f, false, (int)cast.Shape, Marks));
             Wear(target, wear, inString ? GuardWear.Trade : GuardWear.Press);
         }

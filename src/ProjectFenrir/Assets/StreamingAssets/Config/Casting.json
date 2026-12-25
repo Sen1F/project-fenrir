@@ -22,7 +22,7 @@
       "Great":  { "Gather": 0.9, "Release": 0.12, "FlightNear": 0.10, "FlightFar": 0.30, "Recover": 0.5,
                   "Cost": 80, "Damage": 3.5, "PerMark": 1.5, "Wear": 30 },
       "Burst":  { "Gather": 0.6, "Release": 0.10, "FlightNear": 0.10, "FlightFar": 0.30, "Recover": 0.35 },
-      "Weapon": { "Name": "Ember Greatsword", "Cost": 50, "Gather": 0.4, "CutDamage": 0.5, "CutWear": 8,
+      "Weapon": { "Name": "Ember Greatsword", "Cost": 50, "Gather": 0.4, "CutDamage": 0.5, "CutWear": 14,
                   "CutRecover": 1.1, "Reach": 0.15, "Shatter": 1.5, "ShatterPerMark": 1, "Uses": 8 }
     }
   ]

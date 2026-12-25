@@ -63,7 +63,9 @@ Shader "Fenrir/Stage/Sky"
                 // The fire lights the smoke from below, brightest where the smoke is thin.
                 // Thick smoke hides the fire but takes its colour on the underside.
                 half lit = saturate((fast - slow) * 3.0 + 0.5);
-                color += _Band.rgb * band * lerp(1.1, 0.16 + 0.42 * lit, smoke);
+                // Further up, the fire's colour is lost in dust.
+                half3 dust = dot(_Band.rgb, half3(0.3, 0.5, 0.2)) * half3(1.12, 0.92, 0.88);
+                color += lerp(_Band.rgb, dust, saturate(up * 3.4)) * band * lerp(1.1, 0.16 + 0.42 * lit, smoke);
                 color += _Core.rgb * core * lerp(1.1, 0.5, smoke) * (0.94 + 0.06 * _StageFlicker.y);
                 return half4(color, 1);
             }

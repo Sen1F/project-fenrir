@@ -55,13 +55,13 @@ Shader "Fenrir/Stage/Spark"
                 float angle = s.x * 6.2831853;
                 float up = s.y * 2.0 - 1.0;
                 float3 any = float3(cos(angle) * sqrt(1.0 - up * up), up, sin(angle) * sqrt(1.0 - up * up));
-                float3 velocity = normalize(any * _Aim.w + _Aim.xyz) * _Speed * lerp(0.25, 1.25, s.z * s.z);
+                float3 velocity = normalize(any * _Aim.w + _Aim.xyz) * _Speed * lerp(0.06, 1.3, s.z * s.z);
                 float life = _Life * lerp(0.35, 1.0, s.w);
                 float age = _Age;
                 float3 start = TransformObjectToWorld(float3(0, 0, 0));
 
                 float3 head = TransformWorldToView(Flight(start, velocity, age));
-                float3 tail = TransformWorldToView(Flight(start, velocity, max(age - 0.028, 0.0)));
+                float3 tail = TransformWorldToView(Flight(start, velocity, max(age - 0.013, 0.0)));
                 float2 along = head.xy - tail.xy;
                 float len = max(length(along), 1e-4);
                 along /= len;

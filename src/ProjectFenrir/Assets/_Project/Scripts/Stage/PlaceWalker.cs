@@ -22,7 +22,7 @@ namespace Fenrir.Stage
         private const float HeightSmooth = 5f;        // per second: the head does not follow every bump
 
         // ── Marks ─────────────────────────────────────────────────────────────
-        private const float MarkAhead    = 5.0f;      // a mark lies this far along the way, or at its end
+        private const float MarkAhead    = 9.0f;      // a mark lies this far along the way, or at its end
         private const float MarkSize     = 1.25f;
         private const float MarkLift     = 0.06f;
         private const float MarkStrength = 0.85f, HoverStrength = 2.1f;
@@ -83,6 +83,7 @@ namespace Fenrir.Stage
             _eyes.Place(eye, LookOf(At), At.FieldOfView);
             _eyes.Bob(Vector3.zero, 0f);
             _hands.Walk(Vector3.zero);
+            _hands.Ready(At.HasEnemy);
             MarkWays();
         }
 

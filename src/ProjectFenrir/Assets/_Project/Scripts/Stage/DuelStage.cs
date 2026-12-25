@@ -24,6 +24,7 @@ namespace Fenrir.Stage
         private const float DeathEmbersEvery = 0.22f, DeathEmbersFor = 2.8f, DeathEmbersFrom = 0.9f;
 
         private const float EnemyTrailStrength = 1.35f;
+        private const float EnemyTrailNear     = 1.5f;    // metres: nearer than this it would curtain the view
         private static readonly Color SteelSpark  = new Color(1.00f, 0.72f, 0.36f);
         private static readonly Color EmberSpark  = new Color(1.00f, 0.36f, 0.08f);
         private static readonly Color BlowTrail   = new Color(1.00f, 0.40f, 0.12f);
@@ -54,13 +55,18 @@ namespace Fenrir.Stage
             duel._enemy  = DuelActor.Create(root.transform, point.Enemy, place.Materials, at);
             duel._hands  = PlayerHands.Create(eyes, place.Materials, accent);
             duel._sparks = ContactSparks.Create(root.transform, place.Materials, place.Quality, at.y);
-            duel._enemyTrail = BladeTrail.Create(root.transform, duel._enemy.Body.BladeBase, duel._enemy.Body.BladeTip,
-                                                 place.Materials.Glow(StageMaterials.GlowShape.Trail, BlowTrail, EnemyTrailStrength));
+            Material trail = place.Materials.Glow(StageMaterials.GlowShape.Trail, BlowTrail, EnemyTrailStrength);
+            trail.SetFloat(StageMaterials.Id.Near, EnemyTrailNear);
+            duel._enemyTrail = BladeTrail.Create(root.transform, duel._enemy.Body.BladeBase, duel._enemy.Body.BladeTip, trail);
             return duel;
         }
 
         /// <summary>The two face each other: the enemy lifts its sword.</summary>
-        public void Begin() => _enemy.React(ActorClips.Approach, ActorClips.Guard);
+        public void Begin()
+        {
+            _hands.Ready(true);
+            _enemy.React(ActorClips.Approach, ActorClips.Guard);
+        }
 
         // ── Time ──────────────────────────────────────────────────────────────
 

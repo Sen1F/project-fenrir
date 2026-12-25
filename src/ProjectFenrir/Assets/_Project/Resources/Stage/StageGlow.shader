@@ -8,6 +8,7 @@ Shader "Fenrir/Stage/Glow"
         _Strength ("Strength", Float) = 1
         _Shape ("Shape", Float) = 0
         _Phase ("Phase", Float) = 0
+        _Near ("A trail is gone this close to the eye, in metres", Float) = 0
     }
     SubShader
     {
@@ -28,6 +29,7 @@ Shader "Fenrir/Stage/Glow"
                 half  _Strength;
                 half  _Shape;
                 float _Phase;
+                float _Near;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; half4 color : COLOR; };
@@ -71,8 +73,9 @@ Shader "Fenrir/Stage/Glow"
                     half torn = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, i.uv * float2(0.7, 0.35)).r;
                     half tail = i.uv.x;
                     half out1 = i.uv.y * i.uv.y;
-                    half a = i.color.a * tail * tail * tail * out1 * out1 * saturate(torn * 2.6 - 0.75 + tail * 0.45);
-                    half tip = saturate((i.uv.y - 0.90) * 10.0) * tail * tail * i.color.a;
+                    half clear = saturate((distance(i.positionWS, _WorldSpaceCameraPos) - _Near) * 1.1);
+                    half a = clear * i.color.a * tail * tail * tail * out1 * out1 * saturate(torn * 2.6 - 0.75 + tail * 0.45);
+                    half tip = saturate((i.uv.y - 0.90) * 10.0) * tail * tail * i.color.a * clear;
                     half3 c = _Color.rgb * _Strength * (a * 0.75 + tip);
                     return half4(c, a * 0.15);
                 }

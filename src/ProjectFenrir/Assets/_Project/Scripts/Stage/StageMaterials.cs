@@ -30,6 +30,7 @@ namespace Fenrir.Stage
             public static readonly int Scale       = Shader.PropertyToID("_Scale");
             public static readonly int Stretch     = Shader.PropertyToID("_Stretch");
             public static readonly int Bump        = Shader.PropertyToID("_Bump");
+            public static readonly int Near        = Shader.PropertyToID("_Near");
             public static readonly int OwnUv       = Shader.PropertyToID("_OwnUv");
             public static readonly int Gloss       = Shader.PropertyToID("_Gloss");
             public static readonly int Rim         = Shader.PropertyToID("_Rim");

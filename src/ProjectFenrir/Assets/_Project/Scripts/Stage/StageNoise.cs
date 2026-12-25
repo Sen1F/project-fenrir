@@ -17,7 +17,7 @@ namespace Fenrir.Stage
         private const float FineCrackShare = 0.45f;
         private const float CrackWarp      = 0.35f; // in cells: bends the cracks out of straight lines
         private const float CrackWidth     = 0.55f; // in cells: distance at which the crack value reaches 1
-        private const float SlopeStrength  = 2800f; // per texel of a texture one unit across
+        private const float SlopeStrength  = 0.0055f; // times the texture's side, so a finer texture is no flatter
         private const float HeightFromCracks = 0.55f;
         private const int   Anisotropy     = 4;
 
@@ -81,7 +81,7 @@ namespace Fenrir.Stage
                 }
             });
 
-            float slope = SlopeStrength / n;
+            float slope = SlopeStrength * n;
             var pixels = new Color32[n * n];
             for (int y = 0; y < n; y++)
             for (int x = 0; x < n; x++)

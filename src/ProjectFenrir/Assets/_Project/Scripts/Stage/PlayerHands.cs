@@ -20,6 +20,7 @@ namespace Fenrir.Stage
         private const float LagPerDegree = 0.0035f;
         private const float SwayRate     = 0.21f, SwaySize = 0.006f;
         private const float HeatCooling  = 3.5f;
+        private const float DrawSeconds  = 0.55f;
 
         private struct Hold
         {
@@ -44,12 +45,13 @@ namespace Fenrir.Stage
 
         // ── Holds ─────────────────────────────────────────────────────────────
 
-        private static readonly Vector3 LeftRest = V(-0.27f, -0.255f, 0.50f);
-        private static readonly Hold Carried = new Hold(V(0.27f, -0.205f, 0.55f), V(0.20f, 0.44f, 0.87f), V(-0.75f, 0.6f, -0.1f), LeftRest);
+        private static readonly Vector3 LeftRest = V(-0.30f, -0.44f, 0.46f);
+        private static readonly Hold Carried = new Hold(V(0.30f, -0.235f, 0.54f), V(0.03f, 0.40f, 0.92f), V(-0.70f, 0.68f, -0.2f), LeftRest);
+        private static readonly Hold Lowered = new Hold(V(0.31f, -0.36f, 0.52f), V(-0.30f, 0.05f, 0.95f), V(-0.55f, 0.8f, -0.2f), LeftRest);
         private static readonly Hold Guarding = new Hold(V(0.30f, -0.175f, 0.54f), V(-0.95f, 0.27f, 0.16f), V(0f, 0.35f, -1f), V(-0.30f, -0.045f, 0.60f));
         private static readonly Hold Shoved   = new Hold(V(0.31f, -0.215f, 0.43f), V(-0.95f, 0.16f, 0.05f), V(0f, 0.55f, -1f), V(-0.30f, -0.115f, 0.47f));
         private static readonly Hold Flung    = new Hold(V(0.44f, -0.17f, 0.46f), V(0.80f, 0.45f, 0.40f), V(0f, 0.2f, -1f), V(-0.46f, -0.13f, 0.46f));
-        private static readonly Hold Raised   = new Hold(V(0.36f, 0.09f, 0.46f), V(0.42f, 0.86f, -0.12f), V(-0.9f, 0.4f, 0f), V(0.31f, -0.02f, 0.45f));
+        private static readonly Hold Raised   = new Hold(V(0.36f, 0.09f, 0.46f), V(0.42f, 0.86f, -0.12f), V(-0.9f, 0.4f, 0f), V(0.33f, 0.00f, 0.46f));
         private static readonly Hold Tucked   = new Hold(V(0.31f, -0.19f, 0.47f), V(0.40f, 0.60f, 0.70f), V(-0.8f, 0.5f, -0.2f), V(-0.24f, -0.21f, 0.47f));
         private static readonly Hold Fallen   = new Hold(V(0.36f, -0.50f, 0.42f), V(0.70f, -0.10f, 0.70f), V(0f, 1f, 0f), V(-0.32f, -0.50f, 0.40f));
 
@@ -75,7 +77,7 @@ namespace Fenrir.Stage
         private readonly List<Moment> _motion = new();
         private float _time, _swing, _swingSeconds, _heat;
         private Hold _shown, _from;
-        private bool _guarding, _dead;
+        private bool _guarding, _dead, _ready;
         private Spring3 _lag = new Spring3(LagStiffness, LagDamping);
         private float _clock;
         private Vector3 _walk;
@@ -93,8 +95,8 @@ namespace Fenrir.Stage
             root.transform.SetParent(eyes.Head, false);
             var hands = root.AddComponent<PlayerHands>();
             hands.Build(materials, accent);
-            hands._shown = hands._from = Tucked;
-            hands.Show(Tucked);
+            hands._shown = hands._from = Lowered;
+            hands.Show(Lowered);
             return hands;
         }
 
@@ -107,7 +109,15 @@ namespace Fenrir.Stage
             Begin(up ? 0.09f : 0.20f, Rest);
         }
 
-        private Hold Rest => _guarding ? Guarding : Carried;
+        /// <summary>The blade up and forward for a fight, or low and out of the way for a walk.</summary>
+        public void Ready(bool ready)
+        {
+            if (_ready == ready || _dead) return;
+            _ready = ready;
+            Begin(DrawSeconds, Rest);
+        }
+
+        private Hold Rest => _guarding ? Guarding : _ready ? Carried : Lowered;
 
         /// <summary>A cut whose bite is now.</summary>
         public void Cut(Slash slash, bool heavy)
@@ -300,11 +310,13 @@ namespace Fenrir.Stage
                 }, 16, false, false));
                 Part(fore, _skin.Body, 0.3f, m =>
                 {
-                    for (int i = 0; i < 4; i++)
+                    // One long plate, a raised rim at each end, and a short one over the wrist.
+                    m.Loft(new[]
                     {
-                        float y = 0.10f + i * 0.056f, w = 0.056f - i * 0.0045f;
-                        m.Loft(new[] { R(y, w, w * 1.04f, lit), R(y + 0.008f, w + 0.004f, w * 1.04f + 0.004f, lit), R(y + 0.052f, w - 0.003f, w - 0.001f, lit), R(y + 0.060f, w - 0.008f, w - 0.006f, dim) }, 14, false, false);
-                    }
+                        R(0.070f, 0.058f, 0.060f, dim), R(0.074f, 0.064f, 0.066f, lit), R(0.090f, 0.063f, 0.065f, lit), R(0.094f, 0.057f, 0.060f, lit),
+                        R(0.190f, 0.050f, 0.054f, lit), R(0.270f, 0.042f, 0.046f, lit), R(0.274f, 0.046f, 0.050f, lit), R(0.286f, 0.045f, 0.049f, lit), R(0.290f, 0.036f, 0.040f, dim),
+                    }, 14, false, false);
+                    m.Loft(new[] { R(0.292f, 0.038f, 0.042f, dim), R(0.298f, 0.040f, 0.044f, lit), R(0.335f, 0.036f, 0.041f, lit), R(0.342f, 0.030f, 0.034f, dim) }, 12, false, false);
                 });
             }
             BuildHand(Part, _handRight, R, lit, dim);
@@ -348,7 +360,7 @@ namespace Fenrir.Stage
             Material trail = materials.Glow(StageMaterials.GlowShape.Trail, Color.Lerp(accent, Color.white, 0.55f), TrailStrength);
             _trail = BladeTrail.Create(transform, Marker(0.30f), BladeTip, trail);
         }
-        private const float TrailStrength = 0.85f;
+        private const float TrailStrength = 1.9f;
 
         private Transform Marker(float share)
         {

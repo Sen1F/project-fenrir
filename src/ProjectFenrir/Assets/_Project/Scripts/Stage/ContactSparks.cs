@@ -62,7 +62,7 @@ namespace Fenrir.Stage
 
             if (flare <= 0f) return;
             _flareAge = 0f;
-            _flareStrength = 1.5f * flare;
+            _flareStrength = 0.8f * flare;
             _flareSize = FlareSize * (0.6f + 0.4f * power);
             _flareMaterial.SetColor(StageMaterials.Id.Color, colour);
             _flare.transform.position = at;

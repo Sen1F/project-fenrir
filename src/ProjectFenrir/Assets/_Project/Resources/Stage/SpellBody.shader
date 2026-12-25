@@ -86,7 +86,7 @@ Shader "Fenrir/Stage/SpellBody"
                     half2 sway = NoiseAt(float2(x * 0.45 - _StageTime * 0.9, _Seed)) - 0.5;
                     float3 up = normalize(cross(side, along));
                     p += (side * sway.x + up * sway.y) * (0.34 * x * (1.0 - x * 0.5) * (1.0 - 0.93 * _Point));
-                    p += side * v.uv.y * lerp(_From.w, _To.w, pow(saturate(x), 0.75));
+                    p += side * v.uv.y * lerp(_From.w, _To.w, pow(saturate(x), 0.75)) * lerp(1.0, pow(saturate((1.0 - x) * 2.2), 0.7), _Point);
                 }
                 else if (_Shape > 4.5)
                 {

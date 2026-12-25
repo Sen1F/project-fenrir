@@ -23,7 +23,7 @@ namespace Fenrir.Stage
         private const float WalkShare = 0.40f, GuardShare = 0.30f;   // the fire of a guarding hand is in its shield
         private const float ColdSmaller = 0.40f, ColdDuller = 0.62f, ColdFewer = 0.60f, WhiteTighter = 0.12f, WhiteHotter = 0.60f, WhiteMore = 0.25f;
         private const float Dragged = 0.25f;          // of the hand's own speed, thrown on by the flame it carries
-        private const float DraggedInABlow = 0.7f;
+        private const float DraggedInABlow = 0.7f, FewerInABlow = 0.4f;     // or it would leave drops of fire hanging in its path
         private const float HandLight = 0.55f, HandLightRange = 2.6f, FlareLight = 1.1f;
         private const float RestGlow = 0.34f, FlareGlow = 0.75f, ChargeGlow = 0.9f;
         private const float WanderSize = 0.011f, WanderRate = 0.31f, WanderTurn = 5f, WanderFingers = 0.10f;
@@ -32,7 +32,7 @@ namespace Fenrir.Stage
 
         // ── In the air ────────────────────────────────────────────────────────
         private const float BoltSize = 0.070f, BoltStretch = 2.4f, BoltFlameEvery = 0.026f;
-        private const float LashFrom = 0.20f, LashTo = 0.46f, WingFrom = 0.34f, WingFlameEvery = 0.16f, WingTo = 0.56f, HookTo = 0.34f, LashFlameEvery = 0.055f;
+        private const float LashFrom = 0.20f, LashTo = 0.46f, WingFrom = 0.42f, WingFlameEvery = 0.16f, WingTo = 0.80f, HookTo = 0.34f, LashFlameEvery = 0.055f;
         private const float GreatSize = 0.24f, GreatFlameEvery = 0.030f;
 
         // ── What goes on burning ──────────────────────────────────────────────
@@ -155,7 +155,7 @@ namespace Fenrir.Stage
             bool  spent = arm.Pours || arm.Charge > 0f;
 
             // Round the fingers. A hand that moves leaves more behind, so its path can be seen.
-            float rate = (FingerFlames * (spent ? 0.45f : 1f) * (arm.Wards ? GuardShare : 1f) * (arm.Carries == Carried.Kindled ? 0.35f : 1f) + fast * FlamesPerSpeed + arm.Flare * 50f) * there;
+            float rate = (FingerFlames * (spent ? 0.45f : 1f) * (arm.Wards ? GuardShare : 1f) * (arm.Carries == Carried.Kindled ? 0.35f : 1f) + fast * FlamesPerSpeed + arm.Flare * 50f) * there * (arm.Striking > 0f ? FewerInABlow : 1f);
             for (int n = swarm.Due(ref arm.FlameCarry, rate, seconds); n > 0; n--)
             {
                 int finger = (int)(swarm.Random01() * CasterHandsRig.Fingers);
@@ -363,7 +363,7 @@ namespace Fenrir.Stage
             bool    wing = shot.Look == ThrownLook.Wing;
             bool    spear = shot.Look == ThrownLook.Cinder || shot.Look == ThrownLook.Straight;
             shot.Body = Fx.Bodies.Take(fan ? BodyShape.Crescent : spear ? BodyShape.Jet : BodyShape.Orb);
-            Fx.Bodies.Power(shot.Body, wing ? 1.25f : fan ? 0.72f + 0.2f * shot.Power : 1.9f);
+            Fx.Bodies.Power(shot.Body, wing ? 1.25f : spear ? SpearPower : fan ? 0.72f + 0.2f * shot.Power : 1.9f);
             if (spear)
             {
                 Fx.Bodies.Point(shot.Body, 1f);
@@ -432,10 +432,13 @@ namespace Fenrir.Stage
         private void Spear(in Shot shot, Vector3 point, float share)
         {
             bool thick = shot.Look == ThrownLook.Straight;
+            Vector3 way  = (shot.Target - shot.From).normalized;
             Vector3 root = Vector3.Lerp(shot.From, shot.Target, Mathf.Clamp01((share - RootHolds) / (1f - RootHolds)) * RootFollows);
-            Fx.Bodies.Span(shot.Body, root, thick ? 0.034f : 0.012f, point + (shot.Target - shot.From).normalized * 0.05f, thick ? 0.105f : 0.040f);
+            // It is a shape from the moment it leaves, not a spot that grows into one.
+            Vector3 tip  = point + way * Mathf.Lerp(FirstLength * Vector3.Distance(shot.From, shot.Target), 0.05f, share);
+            Fx.Bodies.Span(shot.Body, root, thick ? 0.036f : 0.016f, tip, thick ? 0.120f : 0.055f);
         }
-        private const float RootHolds = 0.55f, RootFollows = 0.55f;
+        private const float RootHolds = 0.60f, RootFollows = 0.12f, FirstLength = 0.30f, SpearPower = 1.35f, SpearLasts = 0.13f;
 
         // A short tongue of fire from the hand itself.
         private void Breath(Vector3 from, Vector3 way, int pieces, float wide, float slowest, float fastest, float size)
@@ -536,10 +539,11 @@ namespace Fenrir.Stage
                     for (int n = swarm.Some(16); n > 0; n--)
                         Flame(at + back * 0.06f + swarm.Within() * 0.06f + Vector3.down * 0.18f, Vector3.up * swarm.Range(1.0f, 3.4f), swarm.Range(0.18f, 0.36f), 0.022f, swarm.Range(0.026f, 0.044f), 1.2f, 3.0f, 1.2f, 0.2f, 3f);
                 Fx.Bodies.LetGo(shot.Body, 0.26f, sweep * 0.7f + way * 0.3f);
-                for (int n = swarm.Some(18 * p); n > 0; n--)
+                bool cut = shot.Look == ThrownLook.Wing;
+                for (int n = swarm.Some((cut ? 9 : 18) * p); n > 0; n--)
                 {
                     float along = swarm.Range(-0.36f, 0.36f);
-                    Flame(at + sweep * along + back * 0.05f, sweep * swarm.Range(0.4f, 2.0f) + lick * swarm.Range(0.1f, 0.7f) + back * 0.25f, swarm.Range(0.18f, 0.40f), 0.024f, swarm.Range(0.035f, 0.058f), 1.0f);
+                    Flame(at + sweep * along + back * 0.05f, sweep * (cut ? swarm.Range(2.0f, 4.0f) : swarm.Range(0.4f, 2.0f)) + lick * swarm.Range(0.1f, cut ? 0.3f : 0.7f) + back * 0.25f, swarm.Range(0.18f, 0.40f), 0.024f, swarm.Range(0.035f, 0.058f), 1.0f);
                 }
                 Fx.Sparks.Fly(at + back * 0.08f, sweep * 1.1f + back * 0.35f + Vector3.up * 0.2f, Spark, 0.85f * p, 0.40f);
                 Catch(at + sweep * 0.14f + lick * 0.02f, 1.3f, 0.85f);
@@ -547,7 +551,7 @@ namespace Fenrir.Stage
             }
             else
             {
-                Fx.Bodies.LetGo(shot.Body, great ? 0.14f : 0.09f);
+                Fx.Bodies.LetGo(shot.Body, great ? 0.14f : shot.Look == ThrownLook.Cinder || shot.Look == ThrownLook.Straight ? SpearLasts : 0.09f);
                 float reach = great ? 2.2f : 1f;
                 Fx.Scorch.Burn(Fx.Victim, at, way, great ? 0.20f : 0.085f);
                 for (int n = swarm.Some(great ? 46 : 24); n > 0; n--)

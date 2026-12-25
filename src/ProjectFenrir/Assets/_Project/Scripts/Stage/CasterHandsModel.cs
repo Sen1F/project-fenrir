@@ -81,7 +81,7 @@ namespace Fenrir.Stage
         // The model ends a hand's breadth beyond the elbow. What is there is drawn out into an upper arm, with a bone
         // of its own after all the others.
         private const float ElbowAt = -0.25f, LongerBeyond = 4.2f, Blend = 0.02f;
-        private const float SleeveFrom = -0.12f, SleeveWidth = 0.56f;      // of its width as modelled: a wide cuff would hide the fist
+        private const float SleeveFrom = -0.12f, SleeveWidth = 0.56f, SleeveShade = 0.26f, ShadeFrom = -0.05f, ShadeTo = -0.20f;      // of its width and light as modelled: a wide, bright cuff would draw the eye from the fist
 
         private void AddUpperArm()
         {
@@ -92,6 +92,7 @@ namespace Fenrir.Stage
                     float slim = Mathf.Lerp(1f, SleeveWidth, Mathf.InverseLerp(SleeveFrom, ElbowAt, _positions[i].y));
                     _positions[i].x *= slim;
                     _positions[i].z *= slim;
+                    _colours[i].r = (byte)(_colours[i].r * Mathf.Lerp(1f, SleeveShade, Mathf.InverseLerp(ShadeFrom, ShadeTo, _positions[i].y)));
                 }
                 float beyond = ElbowAt - _positions[i].y;
                 if (beyond < -Blend) continue;

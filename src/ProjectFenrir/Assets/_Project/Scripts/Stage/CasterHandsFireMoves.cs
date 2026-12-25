@@ -22,8 +22,8 @@ namespace Fenrir.Stage
             => B(at, along, Vector3.RotateTowards(along.normalized, (Breast - at).normalized, bend * Mathf.Deg2Rad, 0f), palm, shape, shoulder);
         private static HandPose B(Vector3 at, Vector3 along, Vector3 fingers, Vector3 palm, FingerShape shape, Vector3 shoulder)
             => new HandPose(at, fingers, palm, shape, shoulder, Vector3.down) { Along = along.normalized };
-        private const float MostBend = 9f;
-        private static readonly Vector3 Breast = V(0f, -0.03f, 2.82f);     // about where it is, from the caster's eyes
+        private const float MostBend = 9.5f;
+        private static readonly Vector3 Breast = V(0.16f, 0f, 2.82f);     // about where it is from the caster's eyes, once they have turned with the blow
 
         // ── Stance ────────────────────────────────────────────────────────────
         // One hand up before the face, the other loaded at the ribs, both closed. The enemy is seen between them.
@@ -33,7 +33,7 @@ namespace Fenrir.Stage
         private static readonly HandPose Lead    = A(V(0.110f, -0.130f, 0.440f), V(-0.20f, 0.62f, 0.76f), V(-0.95f, -0.10f, 0.20f), FingerShape.Fist, V(0.015f, -0.010f, -0.035f), 25f);
         private static readonly HandPose Chamber = A(V(0.200f, -0.190f, 0.340f), V(-0.14f, 0.42f, 0.90f), V(-0.85f, 0.45f, 0.10f), FingerShape.Fist, V(0f, 0f, -0.050f));
         /// <summary>The same fist drawn in harder, while the other one strikes.</summary>
-        public static readonly HandPose Loaded   = A(V(0.210f, -0.202f, 0.292f), V(-0.14f, 0.42f, 0.90f), V(-0.75f, 0.60f, 0.10f), FingerShape.Fist, V(0.005f, 0f, -0.105f));
+        public static readonly HandPose Loaded   = A(V(0.210f, -0.202f, 0.292f), V(-0.14f, 0.42f, 0.90f), V(-0.75f, 0.60f, 0.10f), FingerShape.Fist, V(0.005f, 0f, -0.104f));
         public static readonly HandPose LeftWalk   = P(V(0.265f, -0.335f, 0.430f), V(-0.08f, 0.10f, 0.99f), V(-0.90f, -0.35f, 0.10f), FingerShape.Relaxed);
         public static readonly HandPose RightWalk  = P(V(0.255f, -0.305f, 0.420f), V(-0.16f, 0.22f, 0.96f), V(-0.80f, 0.55f, 0.10f), FingerShape.Relaxed);
 
@@ -72,7 +72,7 @@ namespace Fenrir.Stage
         {
             Look = ThrownLook.Straight, Straight = true, Whip = 1.9f, Set = 8f / 60f,
             Wind = A(V(0.205f, -0.195f, 0.325f), V(-0.14f, 0.40f, 0.91f), V(-0.60f, 0.80f, 0.05f), FingerShape.Fist, V(-0.030f, 0.024f, 0f)),
-            Past = A(V(0.030f, -0.110f, 0.680f), V(-0.27f, 0.11f, 0.96f), V(-0.25f, -0.95f, 0f), FingerShape.Fist, V(-0.085f, 0.070f, 0.070f)),
+            Past = A(V(0.030f, -0.110f, 0.680f), V(-0.200f, 0.092f, 0.97f), V(-0.25f, -0.95f, 0f), FingerShape.Fist, V(-0.075f, 0.066f, 0.064f)),
             Hips = V(1.0f, -4.0f, 1.2f), Weight = V(-0.015f, -0.025f, 0.080f),
         };
         // The leading hand's: from the guard, thumb up, no further back than it is.
@@ -80,7 +80,7 @@ namespace Fenrir.Stage
         {
             Look = ThrownLook.Cinder, Straight = true, Whip = 1.3f, Set = 6f / 60f,
             Wind = A(V(0.114f, -0.135f, 0.430f), V(-0.20f, 0.52f, 0.83f), V(-0.95f, -0.10f, 0.20f), FingerShape.Fist, V(-0.012f, 0.020f, 0.004f)),
-            Past = A(V(0.050f, -0.080f, 0.640f), V(-0.27f, 0.12f, 0.96f), V(-0.90f, -0.42f, 0f), FingerShape.Fist, V(-0.065f, 0.065f, 0.055f)),
+            Past = A(V(0.050f, -0.080f, 0.640f), V(-0.222f, 0.100f, 0.96f), V(-0.90f, -0.42f, 0f), FingerShape.Fist, V(-0.065f, 0.065f, 0.055f)),
             Hips = V(0.4f, -2.6f, 0.8f), Weight = V(-0.006f, -0.010f, 0.055f),
         };
         // The heel of the hand, fingers up.
@@ -138,7 +138,7 @@ namespace Fenrir.Stage
             Look = ThrownLook.Wing, Tilt = -0.40f, Whip = 1.7f, Slow = 1.13f,
             Wind    = B(V(-0.090f, -0.050f, 0.380f), V(-0.88f, 0.42f, 0.05f), V(-0.88f, 0.46f, -0.05f), V(-0.10f, -0.80f, -0.55f), FingerShape.Blade, V(-0.050f, 0.040f, -0.020f)),
             Through = B(V(0.060f, -0.085f, 0.560f), V(-0.45f, 0.20f, 0.87f), V(-0.50f, 0.16f, 0.85f), V(0.05f, -0.98f, 0.10f), FingerShape.Blade, V(-0.005f, 0.050f, 0.030f)),
-            Past    = B(V(0.290f, -0.125f, 0.545f), V(0.62f, 0.12f, 0.78f), V(0.73f, 0.02f, 0.68f), V(0.06f, -0.99f, 0f), FingerShape.Blade, V(0.045f, 0.060f, 0.065f)),
+            Past    = B(V(0.290f, -0.125f, 0.545f), V(0.62f, 0.12f, 0.78f), V(0.71f, 0.05f, 0.70f), V(0.06f, -0.99f, 0f), FingerShape.Blade, V(0.045f, 0.060f, 0.065f)),
             Hips = V(0.8f, 3.8f, -1.2f), Weight = V(0.025f, -0.022f, 0.060f),
         };
 

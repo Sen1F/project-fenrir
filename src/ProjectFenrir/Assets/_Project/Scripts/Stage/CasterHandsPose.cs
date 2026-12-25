@@ -210,6 +210,8 @@ namespace Fenrir.Stage
                 return;
             }
             float u = leg.Pace == Pace.Drive ? Mathf.Pow(t, DrivePower) : leg.Pace == Pace.Snap ? 1f - Mathf.Pow(1f - t, SnapPower) : t * t * (3f - 2f * t);
+            // The shoulder is thrown in first, then the arm unfolds, and the wrist comes last.
+            float first = leg.Pace == Pace.Drive ? 1f - (1f - t) * (1f - t) : u;
             float late = Mathf.Pow(u, leg.Whip), early = 1f - Mathf.Pow(1f - u, leg.Whip), closed = Mathf.Clamp01(u / FingersBy);
             HandPose a = _legFrom, b = leg.To;
             if (leg.Arc)
@@ -217,14 +219,14 @@ namespace Fenrir.Stage
                 Vector3 bow = leg.Over.At * 2f - (a.At + b.At) * 0.5f;
                 _shown.At       = Vector3.Lerp(Vector3.Lerp(a.At, bow, u), Vector3.Lerp(bow, b.At, u), u);
                 _shown.Turn     = late < 0.5f ? Quaternion.Slerp(a.Turn, leg.Over.Turn, late * 2f) : Quaternion.Slerp(leg.Over.Turn, b.Turn, late * 2f - 1f);
-                _shown.Shoulder = early < 0.5f ? Vector3.Lerp(a.Shoulder, leg.Over.Shoulder, early * 2f) : Vector3.Lerp(leg.Over.Shoulder, b.Shoulder, early * 2f - 1f);
+                _shown.Shoulder = Vector3.Lerp(a.Shoulder, b.Shoulder, first);
                 _shown.Along    = early < 0.5f ? Vector3.Slerp(a.Along, leg.Over.Along, early * 2f) : Vector3.Slerp(leg.Over.Along, b.Along, early * 2f - 1f);
             }
             else
             {
                 _shown.At       = Vector3.Lerp(a.At, b.At, u);
                 _shown.Turn     = Quaternion.Slerp(a.Turn, b.Turn, late);
-                _shown.Shoulder = Vector3.Lerp(a.Shoulder, b.Shoulder, early);
+                _shown.Shoulder = Vector3.Lerp(a.Shoulder, b.Shoulder, first);
                 _shown.Along    = Vector3.Slerp(a.Along, b.Along, early);
             }
             _shown.Base   = Vector4.Lerp(a.Base, b.Base, closed);

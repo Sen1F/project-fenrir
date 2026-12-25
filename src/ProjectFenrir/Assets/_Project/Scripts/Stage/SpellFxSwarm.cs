@@ -31,7 +31,7 @@ namespace Fenrir.Stage
         private const int   MacMost = 1100, PhoneMost = 480;
         private const float FullRichness = 90f;          // the sparks a burst has on the best machine
         private const float Unculled = 200f;
-        private const float Leash = 0.105f, LeftBehindSeconds = 0.13f;   // a flame further than this from its hand has nothing left to burn
+        private const float Leash = 0.105f, LeftBehindSeconds = 0.07f;   // a flame further than this from its hand has nothing left to burn
         private const float GoesAlong = 0.80f;           // of the hand's movement, when young; less as it ages
         private const float CurlRate = 2.3f, CurlSize = 5.5f;
         private const float SlowestStretch = 0.25f;      // metres a second below which a piece simply stands upright

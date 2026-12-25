@@ -229,6 +229,14 @@ All sizes are powers of two.
 `<enemy>` is one of `ash_wolf`, `flame_sprite`, `ember_stag`, `ash_revenant`,
 `inferno_wisp`, `emberlord`.
 
+The Ash Wolf and the Ember Stag are rendered from 3D models (`tools/art/blender`); everything else
+is drawn by `tools/art/build.py`, which also copies those two creatures' finished frames into the
+game. `tools/art/preview/drawn_vs_rendered.png` compares them with the drawn versions they replaced.
+
+Only the current fight's creature frames are kept in memory. They load behind the encounter card
+and are released when the next screen after the fight appears (`Art.Hold`, `Art.Sweep`). On iOS the
+large masks are imported as ASTC 4x4.
+
 ---
 
 ## Code layout

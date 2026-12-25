@@ -107,15 +107,16 @@ def ear_mesh(side):
 
 # Left antler: the main beam (points, radii), then tines as (fraction along the beam, direction,
 # length, root radius). Up and out, then the crown turns forward; the tines rise so the rack reads
-# as a wide crown of points head-on, and they point at the viewer once the head drops to charge.
+# as a wide crown of points head-on. They lean back as well as up: when the head drops to charge,
+# back turns into up, so the points still stand off the beam instead of vanishing end-on.
 BEAM = ([(0.035, -0.33, 0.955), (0.085, -0.32, 1.005), (0.15, -0.30, 1.05), (0.215, -0.29, 1.10),
          (0.27, -0.31, 1.16), (0.295, -0.35, 1.215)],
         [0.031, 0.029, 0.026, 0.022, 0.018, 0.013])
 TINES = [(0.10, (0.35, -0.85, 0.55), 0.14, 0.021),   # brow tine, forward over the face
-         (0.30, (0.30, -0.55, 0.85), 0.11, 0.018),
-         (0.55, (0.05, -0.35, 1.0), 0.13, 0.017),
-         (0.78, (-0.35, -0.25, 1.0), 0.10, 0.015),
-         (0.88, (0.65, -0.15, 0.75), 0.09, 0.014)]
+         (0.32, (-0.35, 0.75, 0.90), 0.16, 0.018),
+         (0.55, (-0.30, 0.75, 0.95), 0.18, 0.017),
+         (0.76, (-0.35, 0.70, 0.90), 0.15, 0.015),
+         (0.86, (0.85, 0.35, 0.35), 0.12, 0.014)]
 
 
 def _along(pts, f):

@@ -274,8 +274,8 @@ def validate(c):
 
 
 def sheet_versions(c):
-    """Folders for the sheets' rows: the drawn creature, the last few Blender renders kept in v<n>/
-    subfolders, then the current one."""
+    """Folders for the sheets' rows: the frames installed in the game, the last few Blender renders
+    kept in v<n>/ subfolders, then the current one."""
     old = sorted((d for d in os.listdir(c.out) if d[:1] == "v" and d[1:].isdigit()
                   and os.path.isdir(os.path.join(c.out, d))), key=lambda d: int(d[1:]))
     return [GAME_ART] + [os.path.join(c.out, d) for d in old[-SHEET_KEEP:]] + [c.out]

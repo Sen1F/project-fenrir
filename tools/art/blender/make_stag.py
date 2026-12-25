@@ -6,7 +6,8 @@
 
 Run with plain python3 it relaunches itself inside Blender (headless). Blender defaults to
 /Applications/Blender.app; set BLENDER to the executable to use another. Output goes to
-tools/art/preview/blender_stag/ only; the game's Resources/Art is read, never written.
+tools/art/preview/blender_stag/ only. To put the frames into the game, run
+    python3 tools/art/build.py ember_stag
 """
 import os
 import subprocess

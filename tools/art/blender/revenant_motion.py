@@ -219,7 +219,10 @@ def blow_keys(b, start, contact, turn, link=False):
         top.update({ch: strike[first][ch] for ch in b.link_fix})
     # A front foot left far out by a lunge is drawn in at once, before the hips leave it behind.
     wind = dict(WIND, L=(0.14, 0.56), R=(0.58, 0.88)) if start["L"][1] < -0.8 else WIND
-    keys = travel_keys(start, top, 0, contact + first, wind, None if link else b.via, dip=0.04, creep=0.16)
+    if not link:
+        wind = dict(wind, **b.info.get("wind", {}))
+    via = {} if link else b.via
+    keys = travel_keys(start, top, 0, contact + first, wind, via, dip=0.0 if "h" in via else 0.04, creep=0.16)
     if link:  # the grip is carried round by the chest: it goes from place to place as the body sees them
         turn = {f: v["c"] for f, v in keys if "c" in v}
         turn = Curve(sorted(turn), [turn[f] for f in sorted(turn)], False)
@@ -240,6 +243,10 @@ def blow_keys(b, start, contact, turn, link=False):
              key((contact + first) * 0.75, lw=hold), key(contact, lw=hold), key(contact + b.chain, lw=hold),
              key((contact + first) * 0.7, look=0.97, e=b.head.get("e", (0, 0)), lo=(0, 0), lc=0.9 if b.two else 0.12),
              key(contact + b.chain, look=0.95, lo=(0, 0), lc=0.9 if b.two else 0.2, e=(0, 0))]
+    if b.info.get("buried"):
+        keys += [key(contact, pierce=0), key(contact + 2, pierce=b.info["buried"]), key(contact + max(b.strike), pierce=b.info["buried"])]
+    if start["pierce"].max() > 0:
+        keys += [key(0, pierce=start["pierce"]), key(5, pierce=0)]
     n0, n1 = np.array(start["n"], float), np.array(b.head["n"][min(b.head["n"])], float)
     keys.append(key((contact + first) * 0.62, n=(n0 + n1) / 2 - (5, 0.8 * n1[1], 0.8 * n1[2])))  # the head sinks, then rises to aim
     for f, v in b.head["n"].items():
@@ -256,7 +263,12 @@ def settle(b, contact):
     f0, f1 = contact + last, contact + b.tail
     low = np.array(S["c"], float)
     back = {"c": {0.60: low + (10, 0, 0)}, **b.info.get("back", {})}  # stays down behind the blade until its feet are home
-    keys = travel_keys(end, rest, f0, f1, dict(SETTLE, **b.info.get("steps", {})), back, over=0.04, dip=0.07)
+    keys = travel_keys(end, rest, f0, f1, dict(SETTLE, **b.info.get("steps", {})), back, over=0.04,
+                       dip=0.0 if "h" in back else 0.07)
+    if b.info.get("buried"):
+        keys += [key(f0, pierce=b.info["buried"]), key(f0 + (f1 - f0) * 0.30, pierce=0)]
+    if "eyes" in b.info:
+        keys.append(key(f0 + (f1 - f0) * 0.40, n=b.info["eyes"]))
     return keys + [key(f0 + (f1 - f0) * 0.25, lw=1.0 if b.two else 0.0), key(f0 + (f1 - f0) * 0.6, lw=0.0),
                    key(f0 + (f1 - f0) * 0.8, lc=S["lc"], lo=S["lo"])]
 
@@ -290,9 +302,9 @@ CUT_LOW = take("low_left", 11, -6, 8, 0.58, (0.55, 0.55), 0.40, 1.0, 1.4, {
     "l": {-6: (0.30, 0.20, -0.42), 0: (0.44, -0.14, -0.30), 8: (0.56, -0.26, -0.18)},
 })
 CUT_DOWN = take("down", 15, -6, 9, 0.30, (0.95, 0.12), 0.49, 1.0, 0.35, {
-    "h": {-6: (0.0, 0.14, -0.04), -4: (0.0, 0.10, 0.03), -2: (0.0, -0.08, -0.02), 0: (0.0, -0.30, -0.26), 2: (0.0, -0.38, -0.40), 4: (0.0, -0.38, -0.37), 9: (0.0, -0.37, -0.39)},
+    "h": {-6: (0.0, 0.14, -0.04), -4: (0.0, 0.10, 0.03), -2: (0.0, -0.08, -0.02), 0: (0.0, -0.30, -0.26), 2: (0.0, -0.38, -0.40), 5: (0.0, -0.37, -0.50), 9: (0.0, -0.36, -0.47)},
     "hr": {-6: (-9, 3, -36), -3: (-6, 2, -14), 0: (14, 0, 10), 2: (20, -2, 20), 9: (19, -2, 22)},
-    "c": {-6: (-17, -7, -32), -4: (-19, -7, -30), -1: (8, -2, -8), 0: (28, 1, 4), 2: (52, 6, 20), 4: (45, 5, 21), 9: (50, 6, 17)},
+    "c": {-6: (-17, -7, -32), -4: (-19, -7, -30), -1: (8, -2, -8), 0: (28, 1, 4), 2: (52, 6, 20), 5: (57, 5, 21), 9: (54, 6, 17)},
     "L": {-6: (0.18, -0.34, 0, 4, 0), 0: (0.19, -0.34, 0, 14, 26), 9: (0.19, -0.33, 0, 18, 42)},
     "R": {-6: (-0.25, 0.30, 0.0, -34, 20), -4: (-0.25, 0.30, 0.03, N, N), -2: (N, N, 0.15, N, N), 0: (-0.20, -0.60, 0.0, -4, 0), 9: (-0.20, -0.62, 0, -2, 0)},
 }, arm=False)
@@ -314,7 +326,7 @@ def grips(strike, keys):
 
 CUT_DOWN = grips(CUT_DOWN, {
     "g": {-6: (-0.07, -0.08, 0.50), -4: (-0.08, 0.00, 0.54), -3: (-0.07, -0.08, 0.58), -2: (-0.06, -0.26, 0.56), -1: (-0.05, -0.46, 0.36),
-          0: (-0.05, -0.55, 0.02), 1: (-0.04, -0.54, -0.28), 2: (-0.03, -0.50, -0.44), 4: (-0.03, -0.46, -0.42), 9: (-0.03, -0.45, -0.47)},
+          0: (-0.05, -0.55, 0.02), 1: (-0.04, -0.54, -0.28), 2: (-0.03, -0.50, -0.44), 5: (-0.03, -0.49, -0.37), 9: (-0.03, -0.48, -0.39)},
     "l": {-6: (0.1, -0.3, 0.3), 9: (0.1, -0.4, -0.4)}})
 CUT_HEAVY = grips(CUT_HEAVY, {
     "g": {-9: (-0.06, -0.04, 0.52), -5: (-0.07, 0.03, 0.55), -3: (-0.07, -0.06, 0.60), -2: (-0.06, -0.24, 0.58), -1: (-0.05, -0.46, 0.38),
@@ -350,11 +362,22 @@ BLOWS = [
          back={"b": {0.35: (-120, -18, 84), 0.62: (-60, -40, 74)}, "g": {0.55: (-0.56, 0.04, -0.44)}}),
     Blow("overhead", 28, 20, 40, 8, CUT_DOWN,
          {-6: flat(-4, 122, 90), -5: (-3, 136, 74), -4: (-2, 143, 52), -3: (-1, 146, 28), -2: (0, 128, 8), -1: (0, 78, 0), 0: (0, 14, 0),
-          1: (0, -14, 0), 2: (0, -27, 0), 4: (0, -23, 0), 9: (0, -25, 0)},
-         {"b": {0.24: (-8, -2, 50), 0.56: flat(-4, 68, 60)}, "g": {0.26: (-0.36, -0.34, -0.26), 0.56: (-0.14, -0.40, 0.22)}},
-         {"n": {-6: (18, 0, 0), -1: (4, 0, 0), 0: (-8, 0, 0), 2: (-22, 0, 0), 9: (-20, 0, 0)}, "e": (-18, -18)}, two=True,
+          1: (0, -20, 0), 2: (0, -34, 0), 4: (0, -36, 0), 9: (0, -35, 0)},
+         # It settles on the front heel, point and hem swinging past; sinks on to the rear boot with the
+         # chest wound and the hilt drawn up beside the hood; then the legs push it all up tall.
+         {"h": {0.17: (0.05, -0.06, -0.25), 0.54: (-0.05, 0.25, -0.40), 0.62: (-0.05, 0.25, -0.38)},
+          "hr": {0.17: (10, 1, -20), 0.52: (5, -5, -52)},
+          "c": {0.19: (32, 2, -16), 0.56: (14, -9, -62)},
+          "g": {0.18: (-0.40, -0.20, -0.53), 0.36: (-0.36, -0.36, -0.26), 0.58: (-0.36, -0.20, 0.14)},
+          "b": {0.18: (-22, -39, 60), 0.38: (-8, 6, 50), 0.60: flat(16, 74, 60)}},
+         {"n": {-6: (18, 0, 0), -1: (4, 0, 0), 0: (-8, 0, 0), 2: (-20, 0, 0), 5: (-25, 0, 0), 9: (-18, 0, 0)}, "e": (-18, -18)}, two=True,
+         wind={"h": (0.0, 0.97), "hr": (0.0, 0.97), "c": (0.02, 0.97)},
          link_fix={"R": {-6: (-0.22, -0.16, 0, -16, 12), -4: (-0.22, -0.16, 0.01, N, 18), -3: (-0.22, -0.20, 0.07, N, 20), -1: (-0.21, -0.44, 0.09, N, 8)}},
-         back={"b": {0.5: (-3, -31, 24)}, "g": {0.5: (-0.18, -0.42, -0.47)}}),
+         # Buried, it kneels on the blade; the hips rise first and lever the hilt clear, the eyes come up
+         # before the shoulders, and the point is dragged home last.
+         buried=0.11, eyes=(8, 0, 0), steps={"h": (0.0, 0.62), "hr": (0.0, 0.70), "c": (0.16, 0.92), "g": (0.02, 0.90), "b": (0.10, 1.0)},
+         back={"b": {0.36: (-2, -46, 6), 0.62: (-5, -40, 40)}, "g": {0.32: (-0.08, -0.46, -0.26), 0.62: (-0.26, -0.38, -0.44)},
+               "h": {0.30: (0.0, -0.27, -0.34)}, "c": {0.34: (47, 4, 10), 0.64: (37, 0, -10)}}),
     Blow("low", 25, 19, 39, 7, CUT_LOW,
          {-6: (138, -10, 90), -4: (152, -9, 90), -3: (152, -10, 90), -2: (126, -13, 90), -1: (76, -15, 90), 0: (8, -15, 90),
           1: (-58, -14, 90), 2: (-100, -11, 90), 4: (-132, -6, 90), 6: (-144, -3, 90), 8: (-141, -6, 90)},
@@ -375,7 +398,7 @@ BLOWS = [
           "g": {0.24: (-0.60, -0.06, -0.36), 0.50: (-0.36, -0.12, 0.54), 0.72: (-0.31, -0.10, 0.62)},
           "c": {0.24: (20, -8, -38), 0.55: (-14, -4, -18)}, "h": {0.24: (-0.02, 0.18, -0.22), 0.55: (-0.02, 0.26, 0.02)},
           "l": {0.30: (0.60, -0.22, -0.18), 0.55: (0.68, -0.08, 0.08), 0.74: (0.70, -0.06, 0.12)}},
-         {"n": {-20: (-10, 2, 0), -9: (20, 0, 0), -1: (4, 0, 0), 0: (-14, 0, 0), 2: (-34, 0, 0), 12: (-28, 0, 0)}, "e": (-20, -20)}, two=True,
+         {"n": {-20: (-10, 2, 0), -9: (20, 0, 0), -1: (4, 0, 0), 0: (-14, 0, 0), 2: (-22, 0, 0), 12: (-15, 0, 0)}, "e": (-20, -20)}, two=True,
          link_fix={"R": {-9: (-0.24, 0.02, 0, -20, 14), -5: (-0.24, 0.02, 0.01, N, 20), -4: (-0.24, -0.01, 0.10, N, 24), -1: (-0.22, -0.44, 0.13, N, 8)}}, unguardable=True,
          back={"b": {0.5: (-3, -30, 24)}, "g": {0.5: (-0.18, -0.42, -0.47)}}),
 ]

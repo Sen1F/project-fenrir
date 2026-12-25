@@ -1,4 +1,4 @@
-"""The Ash Revenant's body, robe and greatsword, built from code.
+"""The Ash Revenant's body, coat and greatsword, built from code.
 
 Metres, facing -Y, +X its left. Armour is rigid on single bones and overlaps at the joints, so
 nothing has to stretch; the under-suit, hood and cloth carry the bending. Everything comes out as
@@ -19,11 +19,20 @@ BODY, EMBER, METAL, CLOTH = range(4)
 # ------------------------------------------------------------------------------------- cloth
 
 def _robe_point(ang, t):
-    """Robe surface: angle from the front (+ to its left), t 0 at the waist to 1 at the hem."""
+    """Coat surface: angle from the front (+ to its left), t 0 at the waist to 1 at the hem."""
     a = math.radians(ang)
-    rx = 0.185 + 0.27 * t ** 0.85
-    ry = 0.145 + (0.27 if abs(ang) > 90 else 0.20) * t ** 0.9
-    return v3(math.sin(a) * rx, -math.cos(a) * ry + 0.02, 1.09 - 0.93 * t)
+    rx = 0.185 + 0.30 * t ** 0.85
+    ry = 0.145 + (0.30 if abs(ang) > 90 else 0.20) * t ** 0.9
+    return v3(math.sin(a) * rx, -math.cos(a) * ry + 0.02, 1.09 - 0.94 * t)
+
+
+def _tabard_point(ang, t):
+    """The narrow cloth that hangs from the belt between the legs."""
+    return v3(ang / 8 * (0.040 + 0.012 * t), -0.185 - 0.055 * t ** 0.8, 1.07 - 0.54 * t)
+
+
+def _strip_point(ang, t):
+    return _tabard_point(ang, t) if abs(ang) < 20 else _robe_point(ang + math.copysign(13 * t, ang) * (abs(ang) < 90), t)
 
 
 def _cape_point(u, t):
@@ -32,22 +41,24 @@ def _cape_point(u, t):
     return v3(x, 0.165 + 0.27 * t ** 0.8 - 0.10 * u * u * (1 - 0.4 * t), 1.70 - 0.05 * u * u - 1.54 * t)
 
 
-ROBE = [-156, -112, -68, -24, 24, 68, 112, 156]
+# The coat is open at the front so that the legs can be read; strips 4 and 5 are the cloth between them.
+ROBE = [-155, -115, -75, -8, 8, 75, 115, 155]
 CAPE = [-1, -0.5, 0, 0.5, 1]
+HOOD = [(0, 0.030, 2.130), (0.012, 0.055, 2.260), (0.050, 0.125, 2.385)]
 LEGS = [(f"{a}.{s}", f"{b}.{s}", r) for s in "LR"
         for a, b, r in (("thigh", "shin", 0.125), ("shin", "foot", 0.095))]
 
 
 def cloth_groups():
-    robe = np.array([[_robe_point(a, t / 3) for t in range(4)] for a in ROBE])
+    robe = np.array([[_strip_point(a, t / 3) for t in range(4)] for a in ROBE])
     cape = np.array([[_cape_point(u, t / 4) for t in range(5)] for u in CAPE])
-    hood = np.array([[v3(0, 0.08, 2.12), v3(0, 0.155, 2.03), v3(0, 0.212, 1.885)]])
+    hood = np.array([[v3(*p) for p in HOOD]])
 
     def group(names, parent, pts, stiff, drag, weight, avoid, ring):
         gap = None
         if ring:
             i = np.arange(len(names))
-            pairs = (i, np.roll(i, -1)) if ring == "closed" else (i[:-1], i[1:])
+            pairs = (np.array((3, 5, 6, 7, 0, 1)), np.array((4, 6, 7, 0, 1, 2))) if ring == "coat" else (i[:-1], i[1:])
             gap = np.linalg.norm(pts[pairs[1]] - pts[pairs[0]], axis=2)
             ring = pairs
         return dict(names=names, parent=parent, pts=pts, stiff=stiff, drag=drag, weight=weight, avoid=avoid,
@@ -56,10 +67,10 @@ def cloth_groups():
     torso = [("hips", "chest", 0.20), ("chest", "neck", 0.17)]
     return [
         group([f"robe{i + 1}_" for i in range(8)], "hips", robe, (0.075, 0.030, 0.016), 2.4, 1.0,
-              LEGS + [("hips", "spine1", 0.17)], "closed"),
+              LEGS + [("hips", "spine1", 0.17)], "coat"),
         group([f"cape{i + 1}_" for i in range(5)], "chest", cape, (0.070, 0.022, 0.010, 0.007), 2.8, 0.9,
               torso + [(a, b, r + 0.05) for a, b, r in LEGS], "open"),
-        group(["hood_"], "head", hood, (0.16, 0.10), 6.0, 0.35, [], None),
+        group(["hood_"], "head", hood, (0.42, 0.26), 7.0, 0.25, [], None),
     ]
 
 
@@ -73,11 +84,14 @@ def chains(groups):
 class Build:
     def __init__(self, seed=5):
         self.v, self.w, self.f, self.m = [], [], [], []
+        self.paint = []  # per vertex: how far the cracks burn, blade edge, how freely it hangs
+        self.hot, self.edge, self.hang = (lambda p: 0.0), 0.0, 0.0
         self.rnd = random.Random(seed)
 
     def vert(self, p, w):
         self.v.append(np.array(p, float))
         self.w.append(w if isinstance(w, dict) else {w: 1.0})
+        self.paint.append((min(1.0, max(0.0, self.hot(self.v[-1]))) ** 0.6, self.edge, self.hang))
         return len(self.v) - 1
 
     def face(self, idx, mat):
@@ -204,6 +218,7 @@ def torso(b):
     zs = [1.0, 1.08, 1.16, 1.24, 1.32, 1.40, 1.48, 1.56, 1.64, 1.70, 1.77, 1.84, 1.92]
     b.solid([ellipse_ring(z, *lerp_table(table, z), 0.0, 14) for z in zs], lambda i, j: spine_weights(zs[i]), BODY)
 
+    b.hot = lambda p: (1.15 - math.hypot(p[0] * 1.15, (p[2] - 1.57) * 0.85) / 0.23) * (p[1] < 0.02)
     # Breastplate: deep keel, waist cut to a point, collar standing off the neck.
     n = 28
     rows = []
@@ -223,9 +238,7 @@ def torso(b):
                 y -= 0.040 * max(0, 1 - abs(x) / 0.16) * prof
             ring.append(v3(x, y, z))
         rows.append(ring)
-    first = len(b.f)
     b.shell(rows, "chest", METAL, closed=True, thick=0.014)
-    plate = (first, len(b.f))
     # Two raised rims keep the big plate from reading as one flat shape.
     for lo, hi, grow in ((0.0, 0.05, 0.012), (0.93, 1.0, 0.012)):
         i0, i1 = int(lo * 7), min(7, int(math.ceil(hi * 7)))
@@ -233,6 +246,7 @@ def torso(b):
         mid = [[q0 * (1 - s) + q1 * s for q0, q1 in zip(*band)] for s in ((0.0, 0.28) if lo == 0 else (0.72, 1.0))]
         b.shell(mid, "chest", METAL, closed=True, thick=0.016)
 
+    b.hot = lambda p: (0.8 - abs(p[0]) / 0.17 - max(0.0, 1.30 - p[2]) * 3) * (p[1] < 0)
     # Overlapping plates down the belly, each on its own bone, each flaring over the next.
     for z0, z1, r0, r1, bone in ((1.365, 1.270, (0.158, 0.128), (0.176, 0.146), "spine2"),
                                  (1.285, 1.185, (0.160, 0.130), (0.182, 0.150), "spine1"),
@@ -245,11 +259,11 @@ def torso(b):
                 p[2] -= 0.035 * t * max(0, -p[1] / 0.17) ** 4
             rows.append(ring)
         b.shell(rows, bone, METAL, closed=True, thick=0.010)
+    b.hot = lambda p: 0.0
     # Belt with a heavy clasp.
     b.shell([ellipse_ring(z, 0.212, 0.176, 0.0, 22) for z in (1.105, 1.055)], "hips", BODY, closed=True, thick=0.022)
     b.solid([[v3(sx * r, -0.196 - d, 1.08 + sz * r * 1.25) for sx, sz in ((0, 1), (1, 0), (0, -1), (-1, 0))]
              for r, d in ((0.050, 0.0), (0.050, 0.012), (0.022, 0.026))], "hips", METAL)
-    return plate
 
 
 def head(b):
@@ -281,36 +295,38 @@ def head(b):
         rows.append(row)
     b.shell(rows, "head", METAL, thick=0.010)
 
-    # Hood: a deep, heavy cowl whose brim overhangs the face; the empty tip slumps down the back and
-    # lags on its own two bones.
-    sec = [(-0.172, 0.090, 1.800, 2.085, 0.046), (-0.152, 0.114, 1.785, 2.128, 0.038), (-0.100, 0.137, 1.775, 2.178, 0.020),
-           (-0.035, 0.150, 1.770, 2.206, 0.006), (0.030, 0.150, 1.770, 2.202, 0.0), (0.085, 0.138, 1.775, 2.166, 0.0),
-           (0.130, 0.116, 1.780, 2.110, 0.0), (0.164, 0.088, 1.785, 2.040, 0.0), (0.190, 0.056, 1.790, 1.962, 0.0),
-           (0.212, 0.014, 1.800, 1.885, 0.0)]
+    # Hood: a deep, heavy cowl whose brim overhangs the face. The crown is drawn up into a tall point
+    # that leans back and to one side; the empty part lags on two bones of its own.
+    # y, half width, bottom, top, how far the brim nods, how much of a point the crown makes
+    sec = [(-0.172, 0.090, 1.800, 2.090, 0.046, 0.0), (-0.154, 0.114, 1.785, 2.142, 0.038, 0.10), (-0.110, 0.136, 1.775, 2.180, 0.020, 0.25),
+           (-0.062, 0.147, 1.772, 2.212, 0.010, 0.50), (-0.018, 0.151, 1.770, 2.256, 0.004, 0.75), (0.020, 0.151, 1.770, 2.330, 0.0, 0.95),
+           (0.052, 0.147, 1.770, 2.412, 0.0, 1.0), (0.086, 0.138, 1.775, 2.265, 0.0, 0.8), (0.118, 0.122, 1.780, 2.130, 0.0, 0.4),
+           (0.150, 0.095, 1.785, 2.010, 0.0, 0.1), (0.174, 0.050, 1.790, 1.890, 0.0, 0.0)]
+    spire = [(0.0, (1.0,)), (0.35, (1.0,)), (0.48, (0.93,)), (0.60, (0.72,)), (0.72, (0.47,)), (0.84, (0.25,)), (0.94, (0.10,)), (1.0, (0.0,))]
     wob = [b.rnd.uniform(-1, 1) for _ in range(40)]
     rows = []
-    for i, (y, hw, zb, top, nod) in enumerate(sec):
+    for i, (y, hw, zb, top, nod, point) in enumerate(sec):
         row = []
-        for j, t in enumerate(np.linspace(-1, 1, 17)):
+        for j, t in enumerate(np.linspace(-1, 1, 21)):
             u = (1 - abs(t)) ** 0.85
-            x = math.copysign(hw * (1 - u ** 2.7) ** 0.55, t) if u < 1 else 0.0
+            dome = (1 - u ** 2.7) ** 0.55 if u < 1 else 0.0
+            x = math.copysign(hw * (dome * (1 - point) + lerp_table(spire, u)[0] * point), t)
             tuck = 0.93 + 0.07 * min(1, u / 0.35)
             crease = 0.007 * math.sin(j * 1.9 + i * 0.8) + 0.004 * wob[(i * 3 + j) % 40]
             # The middle of the brim dips to a point over the brow.
             beak = 0.026 * max(0, 1 - abs(t) * 3.2) * (i < 2)
-            row.append(v3(x * tuck + crease, y - nod * u + 0.045 * (1 - u) * (y < 0) - beak,
-                          zb + (top - zb) * u - beak * 0.9 + crease))
+            z = zb + (top - zb) * u - beak * 0.9 + crease
+            bent = max(0.0, z - 2.13)
+            row.append(v3(x * tuck + crease * (1 - 0.6 * point * u) + 0.75 * bent * bent, y - nod * u + 0.045 * (1 - u) * (y < 0) - beak + 1.05 * bent * bent,
+                          z - 0.30 * bent * bent))
         rows.append(row)
 
     def hw(i, j):
         x, y, z = rows[i][j]
-        k = max(0.0, min(1.0, (y - 0.06) / 0.09))
-        k2 = max(0.0, min(1.0, (y - 0.15) / 0.05))
-        low = max(0.0, min(1.0, (1.90 - z) / 0.12)) * 0.6 * (1 - k)
-        out = {"hood_1": k - k2, "hood_2": k2, "neck": low}
-        out["head"] = 1 - sum(out.values())
-        return {n: v for n, v in out.items() if v > 0.01}
-    b.shell(rows, hw, CLOTH, thick=0.016)
+        low = max(0.0, min(1.0, (1.90 - z) / 0.12)) * 0.6 * max(0.0, min(1.0, (0.15 - y) / 0.09))
+        k, k2 = max(0.0, min(1.0, (z - 2.13) / 0.12)), max(0.0, min(1.0, (z - 2.25) / 0.09))
+        return {n: v for n, v in {"neck": low, "head": 1 - low - k, "hood_1": k - k2, "hood_2": k2}.items() if v > 0.01}
+    b.shell(rows, hw, CLOTH, thick=0.014)
 
     # Cowl: the hood's skirt over collar and shoulders, torn to points front and back.
     n = 30
@@ -345,35 +361,36 @@ def pauldron(b, side):
         d = axis * math.cos(theta) + (ref * math.cos(phi) + ref2 * math.sin(phi)) * math.sin(theta)
         return c + d * v3(0.160, 0.158, 0.148) * r * big
 
-    first = len(b.f)
-    n = 12
+    n = 16
+    b.hot = lambda p: 0.70 * max(0.0, min(1.0, (abs(p[0]) - 0.25) / 0.14)) * (0.35 if p[1] > 0.06 else 1.0)
     rows = []
     for i, t in enumerate((0.03, 0.34, 0.62, 0.84, 1.0)):
-        th = math.radians(80) * t
+        th = math.radians(60) * t
         rows.append([point(th, base + 2 * math.pi * k / n,
-                           1.0 + (0.07 if i == 4 else 0) + (0.055 * t if k % 3 == 0 else 0) + b.rnd.uniform(-0.018, 0.018))
+                           1.0 + (0.07 if i == 4 else 0) + (0.030 * t if k % 4 == 0 else 0))
                      for k in range(n)])
     b.shell(rows, bone, METAL, closed=True, thick=0.016)
-    cap = (first, len(b.f))
-    for lo, hi, r in ((66, 104, 0.985), (94, 132, 0.965)):
+    for lo, hi, r in ((48, 82, 0.985), (72, 107, 0.970), (97, 133, 0.950)):
         rows = []
         for t in np.linspace(0, 1, 4):
             row = []
             for u in np.linspace(-1, 1, 11):
                 phi = base + u * math.radians(118)
                 chip = 9 * math.sin(u * 17 + lo) * (t > 0.9)
-                row.append(point(math.radians(lo + (hi - lo) * t + chip), phi, r + 0.10 * t ** 2))
+                row.append(point(math.radians(lo + (hi - lo) * t + chip), phi, r + 0.13 * t ** 2))
             rows.append(row)
         lower = lo > 90
         b.shell(rows, {f"upperarm.{side}": 0.45, bone: 0.55} if lower else bone, METAL, thick=0.012)
-    spikes = [(16, 0.0, 0.250, 0.036), (42, 0.6, 0.190, 0.033), (42, -0.65, 0.170, 0.032)]
+    # A crown of spikes: the tallest at the top, shorter ones round the rim.
+    spikes = [(12, 0.0, 0.215, 0.031), (38, 0.75, 0.165, 0.029), (38, -0.75, 0.170, 0.029), (44, 0.0, 0.190, 0.030),
+              (70, 0.55, 0.115, 0.024), (70, -0.55, 0.120, 0.024)]
     if side == "L":
-        spikes += [(62, 0.05, 0.140, 0.028)]
+        spikes += [(66, 0.0, 0.150, 0.027), (60, 1.35, 0.120, 0.024), (60, -1.35, 0.110, 0.024)]
     for th, ph, ln, r in spikes:
-        p = point(math.radians(th), base + ph, 0.98)
+        p = point(math.radians(th), base + ph, 0.99 + 0.04 * (th > 50))
         d = unit(p - c)
-        b.spike(p, d + v3(0.05 * s, 0.05, 0.55), ln, r, bone, METAL, bend=(-0.10 * s, 0.05, 0.28), sides=6)
-    return cap
+        b.spike(p, d + v3(0.05 * s, 0.03, 0.42), ln, r, bone, METAL, bend=(-0.06 * s, 0.03, 0.20), sides=6)
+    b.hot = lambda p: 0.0
 
 
 def arm(b, side):
@@ -411,7 +428,9 @@ def arm(b, side):
         b.shell(rows, bone, mat, closed=arc == 360, thick=thick)
 
     sleeve(sh, el, ((0.40, 0.086), (0.55, 0.086), (0.80, 0.076)), up, arc=230, jag=0.05)
+    b.hot = lambda p: 0.55 * max(0.0, 1.0 - np.linalg.norm(p - wr) / 0.26)
     sleeve(el, wr, ((0.14, 0.094), (0.24, 0.076), (0.45, 0.070), (0.72, 0.057), (0.93, 0.052), (1.0, 0.066)), fo, jag=0.05)
+    b.hot = lambda p: 0.0
     # Elbow: a cupped plate with a short hooked spur, carried half by each bone.
     half = {up: 0.5, fo: 0.5}
     back = unit(el * 2 - sh - wr)
@@ -513,34 +532,39 @@ def leg(b, side):
 
 
 def robe(b):
+    """A long coat, open at the front and torn to tatters, and a narrow cloth between the legs."""
     rnd = b.rnd
+    after = {0: 1, 1: 2, 5: 6, 6: 7, 7: 0, 3: 4}  # strips sewn to one another; the front stays open
+    before = {v: k for k, v in after.items()}
     for i, a0 in enumerate(ROBE):
-        cols, rows_n = 9, 9
-        half = 29
-        hem = [1.0 - (0.05 + 0.20 * rnd.random() if k % 2 else 0.05 * rnd.random()) for k in range(cols)]
+        tabard = i in (3, 4)
+        cols, rows_n = (6, 9) if tabard else (13, 10)
+        half = 8.0 if tabard else 29
+        # Long tongues of cloth with the tears between them, no two alike.
+        hem = []
+        for k in range(cols):
+            tongue = 1.0 - 0.10 * rnd.random()
+            hem.append(tongue if k % 2 == 0 else tongue - rnd.uniform(0.10, 0.34))
+        if not tabard:
+            hem[rnd.choice((3, 5, 7, 9))] -= 0.16
         lift = 0.010 * (i % 2) + 0.004
-        nb = {-1: (i - 1) % 8, 1: (i + 1) % 8}
-        rows = []
-        for r in range(rows_n):
-            t = r / (rows_n - 1)
-            row = []
-            for k in range(cols):
-                u = k / (cols - 1) * 2 - 1
-                tt = t * hem[k]
-                p = _robe_point(a0 + half * u * (1 - 0.10 * t), tt)
-                out = unit(v3(p[0], p[1], 0))
-                fold = 0.016 * math.sin(u * 7 + i) * t
-                row.append(p + out * (lift + fold))
-            rows.append(row)
 
-        def w(r, k, i=i, hem=hem, nb=nb):
-            t = r / 8 * hem[k] * 3
-            u = k / 8 * 2 - 1
-            side = 1 if u > 0 else -1
-            j = nb[side]
-            across = 0.42 * abs(u) ** 1.5
-            if (i, j) in ((3, 4), (4, 3)):  # the front is slit, so the legs can stride through
-                across = 0.0
+        def place(u, t):
+            if tabard:
+                return _tabard_point(a0 + half * u, t) + v3(0, -0.004 * (i % 2) - 0.006 * math.sin(u * 5 + i) * t, 0)
+            p = _robe_point(a0 + half * u + math.copysign(13 * t, a0) * (abs(a0) < 90), t)
+            out = unit(v3(p[0], p[1], 0))
+            return p + out * (lift + 0.022 * math.sin(u * 8 + i) * t)
+        rows = [[place(k / (cols - 1) * 2 - 1, r / (rows_n - 1) * hem[k]) for k in range(cols)] for r in range(rows_n)]
+        side = {1: after.get(i), -1: before.get(i)}
+
+        def w(r, k, hem=hem, side=side, cols=cols, rows_n=rows_n):
+            if r == 0:
+                return {"hips": 1.0}
+            t = r / (rows_n - 1) * hem[k] * 3
+            u = k / (cols - 1) * 2 - 1
+            j = side[1 if u > 0 else -1]
+            across = 0.0 if j is None else 0.42 * abs(u) ** 1.5
             out = {}
             for c, wc in ((i, 1 - across), (j, across)):
                 if wc < 0.02:
@@ -555,17 +579,18 @@ def robe(b):
                 for q, wq in pairs:
                     n = f"robe{c + 1}_{q + 1}"
                     out[n] = out.get(n, 0) + wc * wq
-            if r == 0:
-                return {"hips": 1.0}
             return out
+        b.hot, b.hang = (lambda p: 0.8 * max(0.0, 1.0 - (p[2] - 0.12) / 0.22)), 0.3
         b.shell(rows, w, CLOTH, thick=0.010)
-    # Hip plates hang on the robe's top bones and swing with it.
-    for i, a0 in ((2, -58), (5, 58), (1, -104), (6, 104)):
+        b.hang = 0.0
+    b.hot = lambda p: 0.0
+    # Hip plates hang on the coat's top bones and swing with it.
+    for i, a0 in ((2, -80), (5, 80), (1, -118), (6, 118)):
         rows = []
         for t in np.linspace(0, 1, 5):
             row = []
             for u in np.linspace(-1, 1, 7):
-                p = _robe_point(a0 + 21 * u * (1 - 0.35 * t ** 2), 0.01 + (0.30 - 0.07 * abs(u)) * t)
+                p = _robe_point(a0 + 20 * u * (1 - 0.35 * t ** 2), 0.01 + (0.27 - 0.07 * abs(u)) * t)
                 out = unit(v3(p[0], p[1], 0))
                 row.append(p + out * (0.030 + 0.012 * (1 - abs(u)) + 0.012 * t))
             rows.append(row)
@@ -612,70 +637,6 @@ def cape(b):
     b.shell(rows, w, CLOTH, thick=0.012)
 
 
-# ------------------------------------------------------------------------------------- ember
-
-def crack(b, bvh, start, direction, length, width, bone, rnd, branches=0, bend=0.5, step=0.022, raise_=0.004):
-    """A glowing seam that wanders over the armour: a tapered strip lying just proud of it."""
-    from mathutils import Matrix, Vector
-    p, n, *_ = bvh.find_nearest(Vector(start))
-    if n.dot(Vector(start) - p) < 0:
-        n = -n
-    d = Vector(direction).normalized()
-    pts, nrm = [p], [n]
-    for i in range(max(3, int(length / step))):
-        d = (d - n * d.dot(n)).normalized()
-        jag = rnd.uniform(0.4, 1.0) * bend * (1 if i % 2 else -1)
-        e = (Matrix.Rotation(jag, 3, n) @ d).normalized()
-        q, n2, *_ = bvh.find_nearest(p + e * step + n * 0.012)
-        if q is None or (q - p).length < step * 0.3:
-            break
-        if n2.dot(n) < 0:
-            n2 = -n2
-        p, n = q, n2
-        pts.append(p)
-        nrm.append(n)
-    m = len(pts)
-    if m < 3:
-        return
-    top = []
-    for i, (p, n) in enumerate(zip(pts, nrm)):
-        t = i / (m - 1)
-        dd = (pts[min(i + 1, m - 1)] - pts[max(i - 1, 0)]).normalized()
-        side = n.cross(dd).normalized()
-        w = width * (1.0 - 0.8 * t ** 1.5) * min(1.0, 0.45 + 4 * t) * (0.7 + 0.6 * rnd.random()) * 0.5
-        c = p + n * raise_
-        top.append([b.vert(c - side * w, bone), b.vert(c + n * 0.003, bone), b.vert(c + side * w, bone)])
-    for r0, r1 in zip(top, top[1:]):
-        b.face((r0[0], r1[0], r1[1], r0[1]), EMBER)
-        b.face((r0[1], r1[1], r1[2], r0[2]), EMBER)
-    for _ in range(branches):
-        k = rnd.randint(max(1, m // 5), max(1, m * 4 // 5))
-        t = (pts[min(k + 1, m - 1)] - pts[k - 1]).normalized()
-        bd = Matrix.Rotation(rnd.choice((-1, 1)) * rnd.uniform(0.7, 1.15), 3, nrm[k]) @ t
-        crack(b, bvh, pts[k] + nrm[k] * 0.01, bd, length * rnd.uniform(0.28, 0.45), width * 0.62, bone, rnd, 0, bend, step, raise_)
-
-
-def embers(b, plate, caps):
-    from mathutils import Vector
-    from mathutils.bvhtree import BVHTree
-
-    def tree(span):
-        faces = b.f[span[0]:span[1]]
-        return BVHTree.FromPolygons([Vector(v) for v in b.v], faces)
-    rnd = random.Random(21)
-    t = tree(plate)
-    # Split like struck stone: one seam down from the collar, forking outwards as it falls.
-    crack(b, t, (0.050, -0.30, 1.70), (-0.22, 0, -1), 0.45, 0.024, "chest", rnd, bend=0.42)
-    for x, y0, dx, dz, ln, w, br in ((0.035, 1.665, 0.85, -0.75, 0.24, 0.016, 2), (0.015, 1.600, -0.95, -0.60, 0.24, 0.016, 2),
-                                     (0.000, 1.535, 0.55, -0.90, 0.19, 0.014, 1), (-0.020, 1.470, -0.60, -0.90, 0.13, 0.012, 1),
-                                     (-0.110, 1.690, -0.35, -1.0, 0.14, 0.012, 0)):
-        crack(b, t, (x, -0.30, y0), (dx, 0, dz), ln, w, "chest", rnd, branches=br, bend=0.45)
-    for side, span in caps.items():
-        s = 1 if side == "L" else -1
-        tr = tree(span)
-        crack(b, tr, (0.33 * s, -0.24, 1.82), (0.10 * s, -0.3, -1), 0.26, 0.017, f"pauldron.{side}", rnd, branches=2, bend=0.42)
-
-
 # ------------------------------------------------------------------------------------- sword
 
 def sword(b):
@@ -700,28 +661,65 @@ def sword(b):
         t = 0.0125 if x < 1.3 else 0.008
         rings.append([X * x + Y * a, X * x + Y * (a - e) + Z * t * 0.72, X * x + Z * t, X * x - Y * (c - e) + Z * t * 0.72,
                       X * x - Y * c, X * x - Y * (c - e) - Z * t * 0.72, X * x - Z * t, X * x + Y * (a - e) - Z * t * 0.72])
-    base = len(b.v)
-    ids = [[b.vert(p, "sword") for p in r] for r in rings]
+    b.hot = lambda p: 0.35 + 0.65 * min(1.0, max(0.0, (p[0] - 0.22) / 0.10))
+    ids = []
+    for r in rings:
+        row = []
+        for k, p in enumerate(r):
+            b.edge = 1.0 if k in (0, 4) else 0.0
+            row.append(b.vert(p, "sword"))
+        ids.append(row)
+    b.edge = 0.0
+    # The cutting edge still burns where it is not chipped away or gone cold.
     for i, (r0, r1) in enumerate(zip(ids, ids[1:])):
         for k in range(8):
             q = (k + 1) % 8
-            hot = k in (0, 3, 4, 7) and i >= 3
-            b.face((r0[k], r0[q], r1[q], r1[k]), EMBER if hot else METAL)
+            b.face((r0[k], r0[q], r1[q], r1[k]), METAL)
     tip = b.vert(X * R.BLADE_TIP, "sword")
     for k in range(8):
-        b.face((ids[-1][k], ids[-1][(k + 1) % 8], tip), EMBER)
+        b.face((ids[-1][k], ids[-1][(k + 1) % 8], tip), METAL)
     b.face(ids[0][::-1], METAL)
-    # Cut runes down the middle of both faces.
-    for i, x in enumerate(np.linspace(0.30, 1.16, 9)):
-        for sgn in (1, -1):
-            for dx, dy in ((0.034, 0.024), (-0.034, 0.024)) if i % 3 else ((0.030, 0.0), (0.0, 0.026), (-0.030, 0.012)):
-                d = unit(v3(dx, dy, 0) + v3(1e-6, 0, 0))
-                n = v3(-d[1], d[0], 0) * 0.0042
-                c, h = v3(x, 0, 0), v3(dx, dy, 0)
-                q = [c - h - n, c + h - n, c + h + n, c - h + n]
-                z = [sgn * (0.0125 * (1 - 0.28 * min(1, abs(p[1]) / 0.043)) + 0.0025) for p in q]
-                f = [b.vert(p + Z * zz, "sword") for p, zz in zip(q, z)]
+    for sgn in (1, -1):
+        rim = [(x, r[0 if sgn > 0 else 4]) for x, r in zip(st, rings) if x > 0.23]
+        for (x0, p0), (x1, p1) in zip(rim, rim[1:]):
+            if rnd.random() < 0.24:
+                continue
+            m = (p0 + p1) / 2
+            ends = []
+            for p, wd in ((p0, rnd.uniform(0.001, 0.004)), (m, rnd.uniform(0.004, 0.010)), (p1, rnd.uniform(0.001, 0.004))):
+                rise = wd * 0.50 + 0.0012
+                ends.append([b.vert(p + Y * sgn * 0.0014, "sword"), b.vert(p - Y * sgn * wd + Z * rise, "sword"), b.vert(p - Y * sgn * wd - Z * rise, "sword")])
+            for a, c in zip(ends, ends[1:]):
+                for u, v in ((0, 1), (1, 2), (2, 0)):
+                    b.face((a[u], a[v], c[v], c[u]), EMBER)
+    # The blade has split along its middle: one long seam, wider and narrower, throwing off branches
+    # that the cracks of the material carry on to the edges.
+
+    def top(x, y):
+        half = lerp_table([(0.2, (0.074,)), (0.9, (0.063,)), (1.22, (0.058,)), (1.32, (0.044,)), (1.41, (0.014,))], x)[0]
+        t = 0.0125 if x < 1.3 else 0.0125 - (x - 1.3) * 0.055
+        return t * (1 - 0.28 * min(1.0, abs(y) / max(0.012, half - min(0.0165, half * 0.36)))) + 0.0012
+
+    def seam(x0, x1, y0, y1, wide, sgn, wander):
+        n = max(3, int(abs(x1 - x0) / 0.026))
+        prev = None
+        for i in range(n + 1):
+            t = i / n
+            x = x0 + (x1 - x0) * t + (rnd.uniform(-0.006, 0.006) if 0 < i < n else 0)
+            y = y0 + (y1 - y0) * t + (wander * (1 if i % 2 else -1) * rnd.uniform(0.3, 1.0) if 0 < i < n else 0)
+            w = wide * (1 - t ** 3) * rnd.uniform(0.45, 1.25) * (0.3 if i == 0 else 1)
+            row = [b.vert(v3(x, y + e * w, sgn * top(x, y + e * w)), "sword") for e in (-1, 1)]
+            if prev:
+                f = (prev[0], row[0], row[1], prev[1])
                 b.face(f if sgn > 0 else f[::-1], EMBER)
+            prev = row
+    for sgn in (1, -1):
+        seam(0.205, 1.385, 0.0, 0.0, 0.0072, sgn, 0.0065)
+        for x in np.arange(0.29, 1.24, 0.085):
+            x += rnd.uniform(-0.02, 0.02)
+            far = rnd.choice((-1, 1)) * rnd.uniform(0.026, 0.050)
+            seam(x, x + rnd.uniform(0.045, 0.10), 0.0, far, 0.0034, sgn, 0.003)
+    b.hot = lambda p: 0.0
     # Guard: heavy bar bent towards the blade, clawed ends.
     for s in (1, -1):
         b.tube([v3(0.078, 0.0, 0), v3(0.080, 0.07 * s, 0), v3(0.094, 0.135 * s, 0), v3(0.128, 0.185 * s, 0), v3(0.185, 0.212 * s, 0)],
@@ -737,31 +735,133 @@ def sword(b):
 
 # --------------------------------------------------------------------------- Blender objects
 
-LOOK = {"body": ((0.012, 0.010, 0.010), 0.85, 0.0), "metal": ((0.030, 0.027, 0.027), 0.42, 0.85),
-        "cloth": ((0.020, 0.014, 0.013), 0.95, 0.0), "ember": ((1.0, 0.26, 0.04), 0.6, 0.0)}
+# colour, roughness, metallic, how often the tile repeats in a metre, relief, how far cracks may burn
+LOOK = {"body": ((0.050, 0.044, 0.044), 0.80, 0.0, 1.5, 0.0, 0.0), "metal": (None, 0.46, 0.80, 1.1, 1.0, 1.0),
+        "cloth": ((0.040, 0.031, 0.030), 0.95, 0.0, 2.2, 0.0, 0.7), "ember": ((1.0, 0.26, 0.04), 0.6, 0.0, 0, 0, 0)}
+GLOW = (1.0, 0.21, 0.026, 1)
 
 
-def materials():
+def materials(plate, rust):
+    """plate, rust: the two images revenant_surface writes."""
     import bpy
+    tile = bpy.data.images.load(plate)
+    tile.colorspace_settings.name = "Non-Color"
+    tile.alpha_mode = "CHANNEL_PACKED"
+    rust = bpy.data.images.load(rust)
+    rust.colorspace_settings.name = "Non-Color"
+    for image in (tile, rust):
+        image.pack()
     out = []
     for name in MATS:
         m = bpy.data.materials.new(name)
         m.use_nodes = True
-        col, rough, metal = LOOK[name]
-        p = m.node_tree.nodes["Principled BSDF"]
-        p.inputs["Base Color"].default_value = (*col, 1)
+        nt = m.node_tree
+        col, rough, metal, scale, relief, burn = LOOK[name]
+        p = nt.nodes["Principled BSDF"]
         p.inputs["Roughness"].default_value = rough
         p.inputs["Metallic"].default_value = metal
-        if name == "ember":
-            p.inputs["Emission Color"].default_value = (1.0, 0.20, 0.025, 1)
-            p.inputs["Emission Strength"].default_value = 1.7
-        m.diffuse_color = (*col, 1)
+        p.inputs["Emission Color"].default_value = GLOW
+        m.diffuse_color = (*(col or (0.1, 0.1, 0.1)), 1)
         out.append(m)
+        if name == "ember":
+            p.inputs["Base Color"].default_value = (*col, 1)
+            p.inputs["Emission Strength"].default_value = 1.9
+            continue
+
+        def node(kind, **values):
+            n = nt.nodes.new(kind)
+            for k, v in values.items():
+                setattr(n, k, v)
+            return n
+
+        def math_(op, a, b):
+            n = node("ShaderNodeMath", operation=op)
+            for sock, v in zip(n.inputs, (a, b)):
+                if isinstance(v, (int, float)):
+                    sock.default_value = v
+                else:
+                    nt.links.new(v, sock)
+            return n.outputs[0]
+        uv = node("ShaderNodeMapping")
+        uv.inputs["Scale"].default_value = (scale, scale, scale)
+        nt.links.new(node("ShaderNodeUVMap", uv_map="UVMap").outputs[0], uv.inputs[0])
+        t = node("ShaderNodeTexImage", image=tile)
+        nt.links.new(uv.outputs[0], t.inputs[0])
+        rgb = node("ShaderNodeSeparateColor")
+        nt.links.new(t.outputs["Color"], rgb.inputs[0])
+        paint = node("ShaderNodeSeparateColor")
+        nt.links.new(node("ShaderNodeVertexColor", layer_name="Col").outputs[0], paint.inputs[0])
+        # Colour: worn by the tile, darkened where the shape shades itself.
+        worn = rgb.outputs[0]
+        if col is not None:  # cloth and leather: stains that run downwards, not the marks of iron
+            soil, long_ = node("ShaderNodeTexNoise"), node("ShaderNodeMapping")
+            soil.inputs["Scale"].default_value, soil.inputs["Detail"].default_value = 9.0, 6.0
+            long_.inputs["Scale"].default_value = (2.2, 0.5, 1.0)
+            nt.links.new(node("ShaderNodeUVMap", uv_map="UVMap").outputs[0], long_.inputs[0])
+            nt.links.new(long_.outputs[0], soil.inputs["Vector"])
+            worn = soil.outputs[0]
+        shade = math_("MULTIPLY", paint.outputs[0], math_("ADD", math_("MULTIPLY", worn, 0.95), 0.10))
+        mul = node("ShaderNodeVectorMath", operation="SCALE")
+        nt.links.new(shade, mul.inputs["Scale"])
+        if col is None:
+            c = node("ShaderNodeTexImage", image=rust)
+            nt.links.new(uv.outputs[0], c.inputs[0])
+            nt.links.new(c.outputs["Color"], mul.inputs[0])
+            nt.links.new(math_("SUBTRACT", 0.82, math_("MULTIPLY", rgb.outputs[0], 0.62)), p.inputs["Roughness"])
+        else:
+            mul.inputs[0].default_value = col
+        nt.links.new(mul.outputs[0], p.inputs["Base Color"])
+        slope = node("ShaderNodeCombineColor")
+        nt.links.new(rgb.outputs[2], slope.inputs[0])
+        nt.links.new(t.outputs["Alpha"], slope.inputs[1])
+        slope.inputs[2].default_value = 0.93
+        n = node("ShaderNodeNormalMap", uv_map="UVMap")
+        n.inputs["Strength"].default_value = relief
+        nt.links.new(slope.outputs[0], n.inputs["Color"])
+        nt.links.new(n.outputs[0], p.inputs["Normal"])
+        # As in the game: the more a place burns, the wider its cracks, and hollows have gone out.
+        amount = math_("MULTIPLY", paint.outputs[1], burn)
+        alive = node("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
+        alive.inputs["From Min"].default_value, alive.inputs["From Max"].default_value = 0.30, 0.62
+        nt.links.new(math_("ADD", rgb.outputs[0], math_("MULTIPLY", amount, 0.18)), alive.inputs[0])
+        amount = math_("MULTIPLY", amount, alive.outputs[0])
+        width = math_("ADD", math_("MULTIPLY", amount, 0.13), 0.045)
+        core = math_("MAXIMUM", math_("SUBTRACT", 1.0, math_("DIVIDE", rgb.outputs[1], width)), 0.0)
+        halo = math_("MAXIMUM", math_("SUBTRACT", 1.0, math_("DIVIDE", rgb.outputs[1], math_("MULTIPLY", width, 5.0))), 0.0)
+        glow = math_("ADD", math_("MULTIPLY", core, core), math_("MULTIPLY", halo, 0.07))
+        nt.links.new(math_("MULTIPLY", math_("MULTIPLY", glow, amount), 3.2), p.inputs["Emission Strength"])
     return out
 
 
-def to_mesh(name, b, mats, sharp=30):
-    """One Blender mesh: outward faces, crisp plate edges, UVs in metres."""
+def shaded(me, rays=28, reach=0.55):
+    """How much of the sky each vertex of the standing figure sees past its own armour and cloth, 0..1."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromPolygons([v.co for v in me.vertices], [p.vertices[:] for p in me.polygons])
+    gold = math.pi * (3 - math.sqrt(5))
+    dirs = []
+    for i in range(rays):
+        z = 1 - 2 * (i + 0.5) / rays
+        q = math.sqrt(1 - z * z)
+        dirs.append(Vector((math.cos(gold * i) * q, math.sin(gold * i) * q, z)))
+    out = []
+    for v in me.vertices:
+        o = v.co + v.normal * 0.006
+        seen = full = 0.0
+        for d in dirs:
+            w = d.dot(v.normal)
+            if w > 0.05:
+                w *= 1.0 + 0.5 * d.z
+                full += w
+                hit = tree.ray_cast(o, d, reach)
+                seen += w if hit[0] is None else w * 0.55 * (hit[3] / reach)
+        out.append(seen / full if full else 1.0)
+    return out
+
+
+def to_mesh(name, b, mats, sharp=40):
+    """One Blender mesh: outward faces, crisp plate edges, UVs in metres, and in the vertex colour the
+    shade of the shape, where cracks burn, the blade's edge and how freely cloth hangs."""
     import bmesh
     import bpy
     me = bpy.data.meshes.new(name)
@@ -785,6 +885,14 @@ def to_mesh(name, b, mats, sharp=30):
         for li in p.loop_indices:
             co = me.vertices[me.loops[li].vertex_index].co
             uv.data[li].uv = (co[i], co[j])
+    col = me.color_attributes.new(name="Col", type="BYTE_COLOR", domain="CORNER")
+    shade = shaded(me)
+    for p in me.polygons:
+        for li in p.loop_indices:
+            k = me.loops[li].vertex_index
+            burn, edge, hang = b.paint[k]
+            whole = mats[p.material_index].name == "ember"  # eyes and seams glow all over
+            col.data[li].color = (0.18 + 0.82 * shade[k], 1.0 if whole else burn, edge, hang)
     me.update()
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
@@ -793,16 +901,14 @@ def to_mesh(name, b, mats, sharp=30):
 
 def build_lists():
     b = Build()
-    plate = torso(b)
+    torso(b)
     head(b)
-    caps = {}
     for side in "LR":
-        caps[side] = pauldron(b, side)
+        pauldron(b, side)
         arm(b, side)
         leg(b, side)
     robe(b)
     cape(b)
-    embers(b, plate, caps)
     s = Build()
     sword(s)
     return b, s

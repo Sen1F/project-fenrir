@@ -261,8 +261,8 @@ class Solver:
         want = rz(yaw) @ rx(pitch)
         rel = rotvec(rc.T @ want)
         a = math.degrees(math.sqrt(float(rel @ rel)))
-        limit = 96.0
-        soft = limit * math.tanh(a / limit) / a if a > 1e-3 else 1.0
+        # Full turn as far as a neck and shoulders go easily, then stiffer and stiffer.
+        soft = 1.0 if a < 72 else (72 + 32 * math.tanh((a - 72) / 32)) / a
         rhead = lean_turn(c["n"]) @ slerp(rc, want, float(c["look"][0]) * soft)
         rneck = slerp(rc, rhead, 0.45)
         neck = on_chest(H["neck"])
@@ -282,11 +282,12 @@ class Solver:
         if lw > 0 and c["at"][3] < 0.5:  # a hilt held in both hands stays where both can reach it
             to = on_chest(H["upperarm.L"]) - (gr - d * SWORD_BACK)
             gr = gr + unit(to) * max(0.0, float(np.linalg.norm(to)) - BOTH) * lw
-        if c["pierce"][0] < 0.5:  # the blade rides on the ground rather than going through it
+        if c["pierce"][0] < 0.5:  # the blade rides on the ground, or that far into it, and no deeper
+            ground = 0.03 - c["pierce"][0]
             tip = gr + d * BLADE_TIP
-            if tip[2] < 0.03:
+            if tip[2] < ground:
                 flat = math.hypot(d[0], d[1])
-                s = max(-0.999, min(0.999, (0.03 - gr[2]) / BLADE_TIP))
+                s = max(-0.999, min(0.999, (ground - gr[2]) / BLADE_TIP))
                 k = math.sqrt(1 - s * s) / max(flat, 1e-6)
                 nd = v3(d[0] * k, d[1] * k, s)
                 edge = turn_to(d, nd) @ edge

@@ -16,6 +16,7 @@ namespace Fenrir.Stage
         private const float WindShare    = 0.50f;     // of the time before a cast leaves, spent winding up
         private const float WindJump     = 0.18f;     // a light cast answers at once: part of the wind-up is skipped
         private const float PastAfter    = 0.050f;
+        private const float FollowsAfter = 1f / 60f;  // the element leaves a frame after the hand has arrived
         private const float BendUp       = 0.05f, BendSide = 0.10f;
 
         private const float LagStiffness = 3.6f, LagDamping = 0.7f, LagPerMetre = 0.13f, LagPerDegree = 0.0035f;
@@ -39,6 +40,7 @@ namespace Fenrir.Stage
         private Spring3 _lag = new Spring3(LagStiffness, LagDamping);
         private Vector3 _walk;
         private float _breathTime, _hurt;
+        private const float ClashAside = 0.30f, ClashOver = 0.16f, ClashUp = 0.06f, ClashAhead = 1.15f, ClashNearness = 0.28f;   // where the stage lets the blades meet, and how far towards it the claws do
         private const float HeatRise = 9f, HeatFall = 4f;
 
         /// <summary>The element of this run decides everything about how the hands move and burn.</summary>
@@ -164,7 +166,7 @@ namespace Fenrir.Stage
                 arm.SinceCast = 0f;
                 // Two hands throw one great fire: the right one carries it.
                 if (hand == Hand.Both && i == 0) continue;
-                Launch(new Shot { On = true, Kind = kind, Arm = i, Way = way, Target = target, Leaves = out0, Lands = flight, Power = power, Body = -1 });
+                Launch(new Shot { On = true, Kind = kind, Look = take.Look, Tilt = take.Tilt, Arm = i, Way = way, Target = target, Leaves = Mathf.Min(out0 + FollowsAfter, flight * 0.65f), Lands = flight, Power = power, Body = -1 });
             }
         }
 
@@ -227,22 +229,29 @@ namespace Fenrir.Stage
 
         public void Deflect(Hand hand, Blow blow)
         {
-            Vector3 way = blow switch
+            // The way each blow travels across the view, as the stage shows it.
+            Vector2 travel = blow switch
             {
-                Blow.Left  => -_fx.Eye.right,
-                Blow.Right => _fx.Eye.right,
-                Blow.Low   => -_fx.Eye.up,
-                _          => _fx.Eye.up,
+                Blow.Left     => new Vector2(1f, 0f),
+                Blow.Right    => new Vector2(-1f, 0f),
+                Blow.Overhead => new Vector2(0f, -1f),
+                Blow.Heavy    => new Vector2(-0.49f, -0.87f),
+                Blow.Low      => new Vector2(-0.96f, 0.28f),
+                _             => Vector2.zero,
             };
-            Each(hand, arm =>
+            for (int i = 0; i < _arms.Length; i++)
             {
+                if (!Has(hand, i)) continue;
+                CasterHandsArm arm = _arms[i];
                 HandTake take = _style.Parry(arm, blow);
                 arm.Motion.Jump(Sided(arm, take.Through), 0.55f);
                 Play(arm, take, 0.03f, 0f);
                 Pose(arm);
-                _style.Split(arm, arm.Rig.OnForearm(0.9f) + _fx.Eye.forward * 0.25f, way);
+                Vector2 way  = travel == Vector2.zero ? new Vector2(-arm.Side, 0f) : travel;     // a thrust is swept aside
+                Vector3 clash = _fx.Eye.TransformPoint(-way.x * ClashAside, ClashUp - way.y * ClashOver, ClashAhead);
+                _style.Split(arm, Vector3.Lerp(arm.Rig.OnForearm(1.05f), clash, ClashNearness), _fx.Eye.TransformDirection(way));
                 arm.SinceCast = 0f;
-            });
+            }
         }
 
         // ── Heat ──────────────────────────────────────────────────────────────

@@ -15,6 +15,7 @@ namespace Fenrir.Stage
         public readonly SpellFxBodies Bodies;
         public readonly SpellFxShield Shield;
         public readonly SpellFxLight  Light = new();
+        public readonly SpellFxScorch Scorch = new();
         public readonly ContactSparks Sparks;
         public readonly SpellColours  Colours;
         public readonly Transform     Eye;
@@ -50,6 +51,7 @@ namespace Fenrir.Stage
             Shield.Advance(seconds, Hot);
             Sparks.Advance(seconds, Eye);
             Light.Advance(seconds, Clock);
+            Scorch.Advance(seconds, Victim);
             Swarm.Advance(seconds, Clock, Ground, Eye);
         }
 
@@ -57,6 +59,7 @@ namespace Fenrir.Stage
         {
             Swarm.Dispose();
             Light.Dark();
+            Scorch.Clear();
         }
 
         // Soft and without cracks, unlike the stage's surface: flames show every hard line in their noise.

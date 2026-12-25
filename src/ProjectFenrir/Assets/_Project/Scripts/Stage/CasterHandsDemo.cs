@@ -54,6 +54,7 @@ namespace Fenrir.Stage
             Show("hurt", 1.0f, h => h.Throw(1f));
             Show("parry_left", 0.7f, h => h.Deflect(Hand.Left, Blow.Left));
             Show("parry_overhead", 0.7f, h => h.Deflect(Hand.Right, Blow.Overhead));
+            Show("parry_right", 0.7f, h => h.Deflect(Hand.Left, Blow.Right));
             Show("fizzle", 0.9f, h => h.Fizzle(Hand.Right));
         }
 

@@ -146,6 +146,7 @@ namespace Fenrir.Stage
             for (int i = _count - 1; i >= 0; i--)
             {
                 ref Piece p = ref _pieces[i];
+                bool newborn = p.Age <= 0f;
                 p.Age += seconds;
                 if (p.Age >= p.What.Life) { _pieces[i] = _pieces[--_count]; continue; }
 
@@ -166,7 +167,8 @@ namespace Fenrir.Stage
                 }
                 if (w.On > 0)
                 {
-                    w.At += _handMoved[w.On - 1] * (GoesAlong * (1f - p.Age / w.Life));
+                    // One born this frame was born where the hand is now.
+                    if (!newborn) w.At += _handMoved[w.On - 1] * (GoesAlong * (1f - p.Age / w.Life));
                     if ((w.At - _hands[w.On - 1]).sqrMagnitude > Leash * Leash) p.Age += seconds * w.Life / LeftBehindSeconds;
                 }
                 w.At += w.Speed * seconds;

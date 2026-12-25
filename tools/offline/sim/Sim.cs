@@ -1,5 +1,6 @@
 // Plays duels and whole runs with scripted bots.
 //   run [miss]              whole runs per play style: run length, deaths, end-of-run traits, forms
+//   forms, traits           which style reaches which form: FormsSim.cs
 //   calibrate [fights] [miss]  one enemy at each rating 1-10, many times: win rate and health lost
 // Bots read the screen as a person would: a delayed strike can bait them, and they miss a share of
 // reactions. They still react on the exact frame, so real players will land short of these numbers.
@@ -98,6 +99,16 @@ public static class Sim
 
         TraitWeightsConfig weights = ConfigLoader.ParseTraitWeights(File.ReadAllText(Path.Combine(config, "TraitWeights.json")));
         EvolutionSignaturesConfig signatures = ConfigLoader.ParseEvolutionSignatures(File.ReadAllText(Path.Combine(config, "EvolutionSignatures.json")));
+        if (mode == "forms")
+        {
+            FormsSim.Forms(roster, spells, weights, signatures, int.Parse(Arg(0, "60"), Inv), double.Parse(Arg(1, "0.2"), Inv));
+            return 0;
+        }
+        if (mode == "traits")
+        {
+            FormsSim.Traits(roster, spells, weights, int.Parse(Arg(0, "60"), Inv), double.Parse(Arg(1, "0.2"), Inv));
+            return 0;
+        }
         if (mode == "reference")
         {
             ReferenceRuns(roster, spells, weights, signatures, int.Parse(Arg(0, "20"), Inv), double.Parse(Arg(1, "0.2"), Inv));
@@ -205,7 +216,7 @@ public static class Sim
             Console.WriteLine($"\n=== {element} ===");
             Console.WriteLine($"{"style",-10} {"min",5} {"deaths",6} {"lvl",3}  "
                             + string.Join(" ", Enum.GetNames(typeof(TraitKey)).Select(n => n.Substring(0, 4).PadLeft(5)))
-                            + "  ravine -> sanctum");
+                            + "  ashwood -> ravine");
             foreach (Style style in styles)
             {
                 style.Bot = style.Bot.With(miss);
@@ -272,7 +283,7 @@ public static class Sim
         var rng = new Random(99 + seed - 1234);   // 99 for the default seed, as before
         float seconds = 0f;
         int deaths = 0;
-        string ravine = "-", sanctum = "-";
+        string ashwood = "-", ravine = "-";
         bool gaveUp = false;
 
         while (!controller.IsComplete && !gaveUp)
@@ -287,22 +298,22 @@ public static class Sim
                 case NodeKind.Waystone: controller.Rest(); break;
                 case NodeKind.Creature:
                     if (style.SparesCreature) controller.SpareCreature();
-                    else gaveUp = !Fight(controller, node, style, accumulator.Process, rng, ref seconds, ref deaths);
+                    else gaveUp = !Fight(controller, node, style, controller.HoldDuelSignal, rng, ref seconds, ref deaths);
                     break;
                 case NodeKind.Shrine:
                     ShrineResult result = controller.ResolveShrine();
                     string text = result.Outcome == ShrineOutcome.Evolved ? result.EvolutionId
                                 : result.Outcome == ShrineOutcome.Silent  ? "silent" : "(done)";
-                    if (node.Id == "shrine_ravine") ravine = text; else sanctum = text;
+                    if (node.Id == "shrine_ashwood") ashwood = text; else ravine = text;
                     break;
                 default:
-                    gaveUp = !Fight(controller, node, style, accumulator.Process, rng, ref seconds, ref deaths);
+                    gaveUp = !Fight(controller, node, style, controller.HoldDuelSignal, rng, ref seconds, ref deaths);
                     break;
             }
         }
 
         if (print)
-            Console.WriteLine($"{style.Name,-10} {seconds / 60f,5:F1} {deaths,6} {controller.PlayerLevel,3}  {Traits(accumulator.Profile)}  {ravine} -> {sanctum}");
+            Console.WriteLine($"{style.Name,-10} {seconds / 60f,5:F1} {deaths,6} {controller.PlayerLevel,3}  {Traits(accumulator.Profile)}  {ashwood} -> {ravine}");
         string form = save.Current.Character.CurrentEvolution;
         return new RunOutcome
         {

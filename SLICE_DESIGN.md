@@ -28,7 +28,8 @@ Decisions made by the owner:
 ## Run structure
 
 A run is a fixed sequence of stages. A fork offers two nodes; the player takes one. In the
-table, row 1 is the awakening, rows 2 to 13 are the 12-stage path and row 14 closes the run.
+table, row 1 is the awakening, rows 2 to 13 are the 12-stage path and row 14 closes the run. The
+first shrine comes early enough that a committed style fights about half the run as its form.
 
 | # | Zone | Stage |
 | --- | --- | --- |
@@ -38,22 +39,23 @@ table, row 1 is the awakening, rows 2 to 13 are the 12-stage path and row 14 clo
 | 4 | The Ashwood | Fight: Flame Sprite |
 | 5 | The Ashwood | Fork: meet the Ember Stag, or read the abandoned camp |
 | 6 | The Ashwood | Waystone |
-| 7 | The Ember Fields | Fork: press on through the night (Inferno Wisp), or wait for dawn |
-| 8 | The Ember Fields | Fight: Ash Revenant |
-| 9 | The Ember Fields | Fork: take the hidden path (Doctrine Shrine), or the direct path (Ash Wolf pack of 3) |
-| 10 | Char Ravine | Ravine Shrine |
-| 11 | Char Ravine | Waystone |
-| 12 | The Sanctum | Boss: The Emberlord |
-| 13 | The Sanctum | Sanctum Shrine |
+| 7 | The Ashwood | Ashwood Shrine: the first chance to evolve |
+| 8 | The Ember Fields | Fork: press on through the night (Inferno Wisp), or wait for dawn |
+| 9 | The Ember Fields | Fight: Ash Revenant |
+| 10 | The Ember Fields | Fork: take the hidden path (Doctrine Shrine), or the direct path (Ash Wolf pack of 3) |
+| 11 | Char Ravine | Ravine Shrine: the last chance to evolve |
+| 12 | Char Ravine | Waystone |
+| 13 | The Sanctum | Boss: The Emberlord |
 | 14 | — | Run summary; form recorded in the codex |
 
 ### Node types and their trait signals
 
 | Node | Choices | Signal |
 | --- | --- | --- |
-| Fight | — | All combat signals |
-| Lore object | Read / walk on | `LoreObjectReadEvent` on read |
-| Creature (Ember Stag) | Watch and leave / hunt | `CreatureSparedEvent` on leave; hunting starts a fight |
+| Fight | — | All combat signals, sent when the fight ends |
+| Any fork with a way around a fight (rows 3, 8, 10) | Fight / go around | `FightSoughtEvent` on the fight; `FightAvoidedEvent` on the way around |
+| Lore object | Read / walk on | `LoreObjectReadEvent` on read; `CampReadEvent` as well at the camp; `PathLeftEvent` on approaching the tree |
+| Creature (Ember Stag) | Watch and leave / hunt | `CreatureSparedEvent` on leave; hunting starts a fight, with `CreatureHuntedEvent` once it is won |
 | Waystone | Rest | Full heal, checkpoint; `ExtendedSafeZoneEvent` |
 | Night fork | Press on / wait | `NightExplorationEvent` + `ExtendedDangerZoneEvent` on press on; `ExtendedSafeZoneEvent` on wait |
 | Hidden path | Take it / direct path | `SecretAreaDiscoveredEvent` + `LoreObjectReadEvent` on hidden path |
@@ -145,7 +147,9 @@ guarding. The list is in `COMBAT_MODEL.md`, "Spells".
 
 ### Level and difficulty
 
-Killing, discovering and reading give XP; a run starts at level 1 and level resets with it.
+Every stage gives the same XP however it is resolved, so level follows progress along the path and
+no choice is punished; every path meets the Emberlord at level 6. A run starts at level 1 and
+level resets with it.
 Each enemy gets a rating from 1 to 10 from the level difference, its rank (pack member, lone
 creature, boss) and how the player's element and form match it. The rating sets the enemy's
 health, damage, pace and chain length. The player is never told it.
@@ -154,8 +158,15 @@ health, damage, pace and chain length. The player is never told it.
 
 Death is classified exactly as before (ambush, pattern failure, sacrifice, reckless,
 overwhelmed) and emits the matching trait event. The screen fades to black with a quiet
-two-line message; the player wakes at the last waystone (or the run start) with full
-health and the fight reset. Death does not end the run.
+two-line message; the player then retries the same fight at the health they entered it with.
+Waystones are the only full heal. Death does not end the run.
+
+A retry never starts below 35% of maximum health, and that floor rises by 15% with each further
+death in the same fight (`RetryMinHealthShare`, `RetryMinHealthPerDeath`). Without it, a player who
+limps into a fight can be held there for good.
+
+A fight closed midway is fought again from the start at the same health, and the trait signals of
+the unfinished attempt are dropped.
 
 ### The Emberlord
 
@@ -171,8 +182,9 @@ window and Burn are not in the slice.
 
 Twelve Tier 1 forms, three per Common element, using the names already reserved in
 `EVOLUTION_SYSTEM.md`. A form is permanent for the run. Thresholds live in
-`EvolutionSignatures.json` and are sized for one run, not for hours of play.
-**The threshold numbers are a first draft awaiting the owner's approval.**
+`EvolutionSignatures.json`, sized from simulated runs (`tools/offline-sim.sh forms`).
+**The numbers are provisional until the owner has played them.** The Force forms also need low
+Mercy, so a player who fights hard but spares and goes around does not fall into one by default.
 
 | Element | Form | Trait family |
 | --- | --- | --- |
@@ -189,8 +201,26 @@ Twelve Tier 1 forms, three per Common element, using the names already reserved 
 | Air | Tempest | Aggression / Dominance / Sacrifice |
 | Air | Whisper | Patience / Wisdom / Mercy |
 
-A player who meets no signature at either shrine finishes the run unevolved. The codex
-records every form reached across runs.
+A player who meets no signature at either shrine finishes the run unevolved, and the codex counts
+it. The codex records every form reached across runs.
+
+How the play styles come out in simulation (12 scripted styles, 40 runs each, a bot that misses 20%
+of its reactions). *Early* means the Ashwood Shrine answers it.
+
+| Style | Fire | Water | Earth | Air |
+| --- | --- | --- | --- | --- |
+| Berserker: breaks guards, seldom defends, every fight | Inferno, early | Tidal Wrath, early | Seismic, early | Tempest, early |
+| Brawler: breaks guards, parries, every fight | Inferno, early | Tidal Wrath, early | Seismic, early | Tempest, mostly early |
+| Hunter: dodges and slashes, every fight | Inferno | Tidal Wrath | Seismic | Tempest |
+| Firebrand: parries, reads, camp, night, hidden path | Plasma, early | Abyssal Current | none | Galeform |
+| Scholar: parries, reads, camp, dawn, hidden path | Plasma, early | Abyssal Current | Verdant Growth | Whisper |
+| Patient: perfect blocks, spares, rests | Plasma | Abyssal Current, early | Verdant Growth, early | Whisper, early |
+| Guardian: blocks, packs, spares, rests | none | Mirror Surface | Bedrock | none |
+| Keeper: blocks, reads tree and camp, rests | Phoenix Flame, early | Mirror Surface, early | Bedrock | none |
+| Martyr: blocks, spares, night, hidden path | Phoenix Flame, early | none | Verdant Growth, early | Whisper or Galeform |
+| Explorer: dodges, reads, camp, night, hidden path | Phoenix Flame or none | Abyssal Current | none | Galeform |
+| Pilgrim: dodges, avoids every fight it can | none or Phoenix Flame | none | Verdant Growth, early | Galeform or none |
+| Drifter: mixed defence, a coin toss at each fork | any, or none | any, or none | any, or none | any, or none |
 
 ---
 
@@ -199,7 +229,9 @@ records every form reached across runs.
 - Traits reset to neutral and session event counts reset at the start of each run.
 - The element seed, the one-reroll rule and the Keychain rules are unchanged.
 - The save holds the active run (stage, health, level, XP, choices, deaths and kills per
-  enemy) and the codex. `SaveData.CurrentVersion` is bumped to `0.2.0`.
+  enemy) and the codex. `SaveData.CurrentVersion` is `0.3.0`. Loading an
+  older save drops the run in progress, because its stage numbers belong to the old path; the
+  character, journal and codex are kept.
 
 ---
 
@@ -254,9 +286,7 @@ directly. The whole game runs from the Bootstrap scene; every screen is built in
 
 ## Open questions for the owner
 
-- Approve or change the twelve signature thresholds.
-- Should a player who meets no signature at the Sanctum Shrine receive the closest form
-  instead of finishing unevolved?
+- Approve or change the twelve signature thresholds, after playing.
 - Currency has no designed source and is left out of the slice.
 - Open combat questions are in `COMBAT_MODEL.md`; the full list of decisions is in
   `DECISIONS.md`.

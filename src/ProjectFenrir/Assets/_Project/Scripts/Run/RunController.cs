@@ -37,6 +37,7 @@ namespace Fenrir.Run
         private readonly Action<BehaviorEvent> _emit;
         private readonly RunStage[] _stages;
         private readonly SpellBook _spells;
+        private readonly List<BehaviorEvent> _duelSignals = new();
 
         /// <summary>Raised with the new level each time the run gains one.</summary>
         public event Action<int> LeveledUp;
@@ -141,12 +142,7 @@ namespace Fenrir.Run
             Run.PendingNodeId = node.Id;
             Run.Choices.Add(node.Id);
             foreach (Func<BehaviorEvent> signal in node.OnChosen)
-            {
-                BehaviorEvent evt = signal();
-                _emit(evt);
-                if (evt is SecretAreaDiscoveredEvent) AwardXp(GameConfig.XpMultiplierSecretArea);
-                else if (evt is LoreObjectReadEvent) AwardXp(GameConfig.XpMultiplierLoreRead);
-            }
+                _emit(signal());
             _save.MarkDirty();
             return node;
         }
@@ -158,11 +154,9 @@ namespace Fenrir.Run
         {
             RunNode node = PendingNode;
             bool alreadyRead = node != null && node.ReadOnEntry;
-            if (read && !alreadyRead)
-            {
-                _emit(new LoreObjectReadEvent());
-                AwardXp(GameConfig.XpMultiplierLoreRead);
-            }
+            if (read && !alreadyRead) _emit(new LoreObjectReadEvent());
+            if (read && node != null)
+                foreach (Func<BehaviorEvent> signal in node.OnRead) _emit(signal());
             Advance();
         }
 
@@ -170,7 +164,6 @@ namespace Fenrir.Run
         public void SpareCreature()
         {
             _emit(new CreatureSparedEvent());
-            AwardXp(GameConfig.XpMultiplierRareCreature);
             Advance();
         }
 
@@ -183,8 +176,21 @@ namespace Fenrir.Run
 
         // ── Combat ────────────────────────────────────────────────────────────
 
+        /// <summary>
+        /// The sink for a duel's trait signals. They are held until the duel ends: a fight closed
+        /// midway is fought again from the start, so what happened in it must leave no trace.
+        /// </summary>
+        public void HoldDuelSignal(BehaviorEvent signal) => _duelSignals.Add(signal);
+
+        private void ReleaseDuelSignals()
+        {
+            foreach (BehaviorEvent signal in _duelSignals) _emit(signal);
+            _duelSignals.Clear();
+        }
+
         public DuelSetup BuildDuel(RunNode node)
         {
+            _duelSignals.Clear();
             Element element = Character.CurrentElement;
             var setup = new DuelSetup
             {
@@ -222,24 +228,24 @@ namespace Fenrir.Run
 
         /// <summary>
         /// Applies a finished duel. A win advances the path. A loss keeps the player on the
-        /// same stage with full health: they wake at the last waystone and the fight resets.
+        /// same stage, to retry the fight at the health it was entered with; only waystones heal.
         /// </summary>
         public void CompleteDuel(DuelResult result)
         {
+            if (result.Outcome == DuelOutcome.Ongoing) return;
+            ReleaseDuelSignals();
+
             if (result.Outcome == DuelOutcome.Won)
             {
-                // Set first: a level gained from these kills adds its health on top.
+                // Set first: a level gained from this stage adds its health on top.
                 Run.PlayerHp = result.PlayerHp;
                 // Only a won fight counts its kills: a lost one resets, and its enemies return.
                 foreach (string id in result.KilledEnemyIds)
                 {
                     int kills = Increment(Run.Kills, id);
                     if (kills == GameConfig.KillsForHuntedRepeat) _emit(new CreatureHuntedRepeatEvent());
-                    bool boss = _roster.TryGet(id, out EnemyDefinition definition) && definition.IsBoss;
-                    AwardXp(boss ? GameConfig.XpMultiplierBossKill : GameConfig.XpEnemyKill);
                 }
-                // A hunted rare creature is met as well as killed.
-                if (PendingNode?.Kind == NodeKind.Creature) AwardXp(GameConfig.XpMultiplierRareCreature);
+                if (PendingNode?.Kind == NodeKind.Creature) _emit(new CreatureHuntedEvent());
 
                 // Winning clears the pattern-failure count for everything beaten in this fight.
                 foreach (string id in result.KilledEnemyIds) Reset(Run.Deaths, id);
@@ -247,12 +253,11 @@ namespace Fenrir.Run
                 return;
             }
 
-            if (result.Outcome == DuelOutcome.Lost)
-            {
-                Increment(Run.Deaths, result.KilledById);
-                Run.PlayerHp = PlayerMaxHp;
-                _save.MarkDirty();
-            }
+            // Winning clears the count, so this is the number of deaths in this fight.
+            int deaths = Increment(Run.Deaths, result.KilledById);
+            float least = Math.Min(1f, GameConfig.RetryMinHealthShare + GameConfig.RetryMinHealthPerDeath * (deaths - 1));
+            Run.PlayerHp = Math.Max(Run.PlayerHp, least * PlayerMaxHp);
+            _save.MarkDirty();
         }
 
         // ── Shrine ────────────────────────────────────────────────────────────
@@ -317,6 +322,7 @@ namespace Fenrir.Run
 
         private void Advance()
         {
+            AwardXp(GameConfig.XpPerStage);
             Run.StageIndex++;
             Run.PendingNodeId = "";
             _save.MarkDirty();

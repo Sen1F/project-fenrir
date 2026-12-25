@@ -13,6 +13,10 @@ namespace Fenrir.Config
         public const float TraitDecayRatePerDay  = 0.02f;   // disabled in MVP
         public const int   FrequencyDampenAfter  = 5;       // dampening kicks in after N identical events/session
         public const float FrequencyDampenFactor = 0.5f;   // each extra step halves the delta
+        /// <summary>A fight counts as heavy or light when more than this share of the attacks landed were of that kind.</summary>
+        public const float AttackMixShare        = 0.70f;
+        /// <summary>Casting with no more than this share of energy held counts as a low-energy cast.</summary>
+        public const float AbilityLowEnergyFraction = 0.30f;
 
         // ── Awakening ────────────────────────────────────────────────────────
         public const int   MaxCharacterSlots     = 2;
@@ -88,7 +92,8 @@ namespace Fenrir.Config
         /// <summary>XP to the next level is XpToNextBase + XpToNextPerLevel × (level − 1).</summary>
         public const float XpToNextBase           = 1f;
         public const float XpToNextPerLevel       = 0.5f;
-        public const float XpEnemyKill            = 1f;
+        /// <summary>Every stage gives this much however it is resolved, so level follows the path and never the choices.</summary>
+        public const float XpPerStage             = 1f;
 
         // ── Difficulty scale (COMBAT_MODEL.md §7) ────────────────────────────
         public const int   RatingEven             = 4;
@@ -152,13 +157,6 @@ namespace Fenrir.Config
         public const float DayEndFraction   = 0.50f;
         public const float DuskEndFraction  = 0.70f;
 
-        // ── XP ───────────────────────────────────────────────────────────────
-        public const float XpMultiplierBossKill      = 5f;
-        public const float XpMultiplierSecretArea    = 2f;
-        public const float XpMultiplierQuestComplete = 3f;
-        public const float XpMultiplierLoreRead      = 0.5f;
-        public const float XpMultiplierRareCreature  = 1.5f;
-
         // ── Death classification ──────────────────────────────────────────────
         public const float DeathCurrencyLossMin      = 0.15f;
         public const float DeathCurrencyLossMax      = 0.25f;
@@ -178,6 +176,13 @@ namespace Fenrir.Config
 
         // ── Run ──────────────────────────────────────────────────────────────
         public const int   KillsForHuntedRepeat  = 3;
+        /// <summary>
+        /// A retried fight starts at the health it was entered with, but never below this share of
+        /// maximum, which rises with each further death in the same fight. Nothing heals between
+        /// attempts, so without it a player who limped into a fight could be held there for good.
+        /// </summary>
+        public const float RetryMinHealthShare      = 0.35f;
+        public const float RetryMinHealthPerDeath   = 0.15f;
         public const int   MaxNameLength         = 24;
 
         // ── Elemental Resistance ─────────────────────────────────────────────

@@ -357,6 +357,61 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void AStringForksAfterItsFirstBlow()
+        {
+            var string1 = new AttackPattern("only", new Strike(StrikeSide.Left, 0.6f, 1f), new Strike(StrikeSide.Right, 0.6f, 1f));
+            string1.Forked = new AttackPattern("only", new Strike(StrikeSide.Left, 0.6f, 1f), new Strike(StrikeSide.Low, 0.6f, 1f)) { Base = string1 };
+            EnemyDefinition enemy = Swordsman();
+            enemy.Strings = new[] { string1 };
+            DuelEngine engine = Fight(enemy);
+            var seconds = new HashSet<StrikeSide>();
+            engine.OnEvent += e => { if (e.Type == DuelEventType.TelegraphStarted && e.Detail == 1) seconds.Add(e.Side); };
+            Advance(engine, 40f);
+            Assert.IsTrue(seconds.Contains(StrikeSide.Right) && seconds.Contains(StrikeSide.Low));
+        }
+
+        [Test]
+        public void TheThirdEqualPunishOfABrokenGuardIsAnswered()
+        {
+            DuelEngine engine = Fight(Swordsman(tell: 1f));
+            for (int round = 0; round < 3; round++)
+            {
+                // Parry every blow, and lash during each warning, until the guard breaks.
+                bool lashed = false;
+                for (int step = 0; step < 3600 && !(engine.Front.IsOpen && engine.Front.Broken); step++)
+                {
+                    DuelEnemy foe = engine.Front;
+                    if (foe.State != EnemyState.Telegraph) lashed = false;
+                    else if (!lashed && foe.SecondsToImpact > 0.6f) { engine.Sweep(CastWay.Right, Hand.Right); lashed = true; }
+                    else if (foe.SecondsToImpact <= 0.1f && engine.Hands.IsFree(Hand.Left)) engine.Sweep(CastWay.Left, Hand.Left);
+                    engine.Tick(Step);
+                }
+                Assert.IsTrue(engine.Front.IsOpen && engine.Front.Broken, "round " + round);
+                Advance(engine, 0.4f);
+                engine.HandPress(Hand.Right);
+                Advance(engine, GameConfig.StreamAfterSeconds + 0.1f);
+                engine.HandRelease(Hand.Right);
+                if (round < 2)
+                {
+                    Assert.AreEqual(0, Count(DuelEventType.PunishAnswered));
+                    while (engine.Front.IsOpen) engine.Tick(Step);
+                }
+            }
+            Assert.AreEqual(1, Count(DuelEventType.PunishAnswered));
+            Assert.IsFalse(engine.Front.IsOpen);
+        }
+
+        [Test]
+        public void TheShippedRevenantChangesOnceAtHalfHealth()
+        {
+            EnemyDefinition revenant = EnemyRoster.Parse(File.ReadAllText(Shipped("EnemyDefinitions.json"))).Get("ash_revenant");
+            Assert.AreEqual(0.5f, revenant.ChangeAtHealth);
+            Assert.IsTrue(System.Array.Exists(revenant.Strings, s => s.Use == StringUse.Thrown && s.Strikes.Length == 1));
+            Assert.IsTrue(System.Array.FindAll(revenant.Strings, s => s.Use == StringUse.Rush).Length >= 2);
+            Assert.AreEqual(2, System.Array.FindAll(revenant.Strings, s => s.AfterChange).Length);
+        }
+
+        [Test]
         public void WithoutAKitTheOldSwordStays()
         {
             var setup = new DuelSetup { PlayerElement = Element.Fire, Seed = 7 };

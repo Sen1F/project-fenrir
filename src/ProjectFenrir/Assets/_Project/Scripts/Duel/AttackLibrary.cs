@@ -49,6 +49,12 @@ namespace Fenrir.Duel
         /// <summary>The habit this string answers: chosen when the player keeps meeting blows this way.</summary>
         public AnswerKind Counters = AnswerKind.None;
         public StringUse Use = StringUse.Ordinary;
+        /// <summary>Known only once the enemy has changed (EnemyDefinition.ChangeAtHealth).</summary>
+        public bool AfterChange;
+        /// <summary>The same string with its other ending after the first blow, or null if it has only one.</summary>
+        public AttackPattern Forked;
+        /// <summary>For a forked string, the one it is the other ending of.</summary>
+        public AttackPattern Base;
 
         public AttackPattern(string name, params Strike[] strikes)
         {

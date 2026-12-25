@@ -548,7 +548,15 @@ namespace Fenrir.Duel
 
             if (enemy.UsesStrings)
             {
-                enemy.Pattern     = PickString(enemy);
+                // From a distance it may throw instead of closing in, but never twice running.
+                if (IsCaster && enemy.Provoked == StringUse.Ordinary && enemy.Exchanges > 0 && enemy.Distance >= 1f
+                    && enemy.Pattern?.Use != StringUse.Thrown && Known(enemy, StringUse.Thrown).Count > 0
+                    && _rng.NextDouble() < GameConfig.ThrownChance)
+                    enemy.Provoked = StringUse.Thrown;
+
+                enemy.Pattern = PickString(enemy);
+                // After the first blow a string may take its other ending.
+                if (enemy.Pattern.Forked != null && _rng.NextDouble() < GameConfig.StringForkChance) enemy.Pattern = enemy.Pattern.Forked;
                 enemy.ChainLength = enemy.Pattern.Strikes.Length;
             }
             else
@@ -561,7 +569,7 @@ namespace Fenrir.Duel
                     : natural;
             }
             enemy.Exchanges++;
-            Raise(new DuelEvent(DuelEventType.StringStarted, index, detail: (int)enemy.Pattern.Use, count: enemy.ChainLength));
+            Raise(new DuelEvent(DuelEventType.StringStarted, index, flag: enemy.Pattern.Base != null, detail: (int)enemy.Pattern.Use, count: enemy.ChainLength));
             BeginTelegraph(index);
         }
 
@@ -591,7 +599,7 @@ namespace Fenrir.Duel
                 if (answers.Count > 0) return answers[_rng.Next(answers.Count)];
             }
 
-            if (known.Count > 1 && enemy.Pattern != null) known.Remove(enemy.Pattern);
+            if (known.Count > 1 && enemy.Pattern != null) known.Remove(enemy.Pattern.Base ?? enemy.Pattern);
             return known[_rng.Next(known.Count)];
         }
 
@@ -600,7 +608,8 @@ namespace Fenrir.Duel
         {
             var known = new List<AttackPattern>();
             foreach (AttackPattern candidate in enemy.Definition.Strings)
-                if (candidate.Use == use && candidate.MinRating <= enemy.Rating && candidate.MinExchange <= enemy.Exchanges) known.Add(candidate);
+                if (candidate.Use == use && candidate.MinRating <= enemy.Rating && candidate.MinExchange <= enemy.Exchanges
+                    && (!candidate.AfterChange || enemy.Changed)) known.Add(candidate);
             return known;
         }
 
@@ -1248,7 +1257,15 @@ namespace Fenrir.Duel
             enemy.DamageTaken += damage;
 
             if (enemy.Hp <= 0f) Kill(index);
-            else                UpdatePhase(index);
+            else
+            {
+                UpdatePhase(index);
+                if (!enemy.Changed && enemy.Definition.ChangeAtHealth > 0f && enemy.HpFraction <= enemy.Definition.ChangeAtHealth)
+                {
+                    enemy.Changed = true;
+                    Raise(new DuelEvent(DuelEventType.EnemyChanged, index));
+                }
+            }
             return damage;
         }
 
@@ -1374,6 +1391,7 @@ namespace Fenrir.Duel
             enemy.Combo      = 0;
             if (enemy.Broken)
             {
+                RememberPunish();
                 // It has its guard back in full when it stands again.
                 enemy.Broken = false;
                 enemy.Guard  = GameConfig.EnemyGuardMax;
@@ -1416,7 +1434,8 @@ namespace Fenrir.Duel
                 ? pause * enemy.WindupScale / phaseSpeed
                 : pause * (GameConfig.EnemyReferenceMoveSpeed / (enemy.Definition.MoveSpeed * phaseSpeed));
 
-            if (enemy.CanEnrage && enemy.HpFraction <= GameConfig.EnrageHpFraction)
+            // An enemy that changes stalks less from then on; the others still hurry when nearly beaten.
+            if (enemy.Definition.ChangeAtHealth > 0f ? enemy.Changed : enemy.CanEnrage && enemy.HpFraction <= GameConfig.EnrageHpFraction)
                 gap *= GameConfig.EnrageGapMultiplier;
             // A caster's enemy never stalks for long.
             return IsCaster ? Math.Min(gap, GameConfig.StalkMaxSeconds) : gap;

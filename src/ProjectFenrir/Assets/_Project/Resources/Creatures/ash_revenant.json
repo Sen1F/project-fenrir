@@ -1,0 +1,157 @@
+{
+  "model": "ash_revenant",
+  "fps": 30,
+  "clips": {
+    "idle": {
+      "length": 3.0,
+      "loop": true,
+      "from": "ready",
+      "to": "ready"
+    },
+    "guard": {
+      "length": 2.0,
+      "loop": true,
+      "from": "guard",
+      "to": "guard"
+    },
+    "open": {
+      "length": 2.0,
+      "loop": true,
+      "from": "open",
+      "to": "open"
+    },
+    "blow_left": {
+      "length": 1.8,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "contact": 0.8333,
+      "chain": 1.1
+    },
+    "blow_right": {
+      "length": 1.8,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "contact": 0.8333,
+      "chain": 1.1
+    },
+    "blow_overhead": {
+      "length": 2.0,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "contact": 0.9333,
+      "chain": 1.2
+    },
+    "blow_low": {
+      "length": 1.8667,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "contact": 0.8333,
+      "chain": 1.1
+    },
+    "blow_thrust": {
+      "length": 1.8,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "contact": 0.8333,
+      "chain": 1.1667
+    },
+    "blow_heavy": {
+      "length": 2.9333,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "contact": 1.7333,
+      "chain": 2.1333
+    },
+    "aside_left": {
+      "length": 1.0667,
+      "loop": false,
+      "from": "met_left",
+      "to": "open"
+    },
+    "aside_right": {
+      "length": 1.0667,
+      "loop": false,
+      "from": "met_right",
+      "to": "open"
+    },
+    "aside_up": {
+      "length": 1.1333,
+      "loop": false,
+      "from": "met_up",
+      "to": "open"
+    },
+    "guard_hit": {
+      "length": 0.6667,
+      "loop": false,
+      "from": "guard",
+      "to": "guard"
+    },
+    "guard_break": {
+      "length": 1.0,
+      "loop": false,
+      "from": "guard",
+      "to": "open"
+    },
+    "reel_left": {
+      "length": 0.8,
+      "loop": false,
+      "from": "open",
+      "to": "open"
+    },
+    "reel_right": {
+      "length": 0.8,
+      "loop": false,
+      "from": "open",
+      "to": "open"
+    },
+    "reel_up": {
+      "length": 0.8,
+      "loop": false,
+      "from": "open",
+      "to": "open"
+    },
+    "reel_down": {
+      "length": 0.8667,
+      "loop": false,
+      "from": "open",
+      "to": "open"
+    },
+    "finisher_hit": {
+      "length": 1.9333,
+      "loop": false,
+      "from": "open",
+      "to": "open"
+    },
+    "recover": {
+      "length": 0.9333,
+      "loop": false,
+      "from": "open",
+      "to": "ready"
+    },
+    "approach": {
+      "length": 2.8,
+      "loop": false,
+      "from": "ready",
+      "to": "ready",
+      "travel": 2.4
+    },
+    "taunt": {
+      "length": 2.8,
+      "loop": false,
+      "from": "ready",
+      "to": "ready"
+    },
+    "death": {
+      "length": 3.6,
+      "loop": false,
+      "from": "open",
+      "to": "down"
+    }
+  }
+}

@@ -556,7 +556,7 @@ namespace Fenrir.Presentation
                 else               _engine.Tick(Mathf.Min(frame, MaxTickSeconds));
             }
 
-            _feedback.Frame(_hitStop > 0f);
+            _feedback.Frame(_hitStop > 0f ? 0f : 1f);
             if (_engine.Outcome != DuelOutcome.Ongoing && !_deciding) Decide();
 
             float animDt = _frozen || _hitStop > 0f ? 0f : frame;

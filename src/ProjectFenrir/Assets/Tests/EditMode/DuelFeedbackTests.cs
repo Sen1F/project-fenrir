@@ -22,7 +22,7 @@ namespace Fenrir.Tests.EditMode
             public readonly List<SoundCue> Cancelled = new();
             public readonly List<HapticCue> Felt = new();
             public float Crackle;
-            public bool  Paused;
+            public float HeldRate;
             public int   Silences;
 
             public void BeginFight() { }
@@ -36,7 +36,7 @@ namespace Fenrir.Tests.EditMode
             }
             public void Release(int voice) => Sounding.Remove(voice);
             public void ReleaseAll() => Sounding.Clear();
-            public void PauseHeld(bool paused) => Paused = paused;
+            public void SetHeldRate(float rate) => HeldRate = rate;
             public void SetCrackle(float level) => Crackle = level;
             public void Silence() { Silences++; Played.Clear(); Sounding.Clear(); }
             public void Feel(HapticCue cue) => Felt.Add(cue);
@@ -82,7 +82,7 @@ namespace Fenrir.Tests.EditMode
         private void Tick()
         {
             _engine.Tick(Step);
-            _feedback.Frame(false);
+            _feedback.Frame(1f);
         }
 
         private void Until(Func<bool> condition, string what)
@@ -96,7 +96,7 @@ namespace Fenrir.Tests.EditMode
         {
             Start();
             _feedback.Handle(e);
-            _feedback.Frame(false);
+            _feedback.Frame(1f);
             return _out.Felt;
         }
 
@@ -225,13 +225,14 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void HeldSoundsWaitThroughAHitStop()
+        public void HeldSoundsFollowTheSpeedOfTheFight()
         {
             Start();
-            _feedback.Frame(true);
-            Assert.IsTrue(_out.Paused);
-            _feedback.Frame(false);
-            Assert.IsFalse(_out.Paused);
+            foreach (float speed in new[] { 0f, 0.5f, 1f })
+            {
+                _feedback.Frame(speed);
+                Assert.AreEqual(speed, _out.HeldRate);
+            }
         }
 
         // ── Attacks ───────────────────────────────────────────────────────────
@@ -260,7 +261,7 @@ namespace Fenrir.Tests.EditMode
             Same(new[] { HapticCue.Light }, _out.Felt);
 
             _engine.AttackCancel();
-            _feedback.Frame(false);
+            _feedback.Frame(1f);
             Assert.IsFalse(_out.Sounding.Contains(DuelFeedback.ChargeVoice));
         }
 
@@ -345,7 +346,7 @@ namespace Fenrir.Tests.EditMode
             Assert.Greater(_out.Crackle, 0f);
             Until(() => _engine.CanAct, "recovered from the hit");
             _engine.Slash(SlashDirection.Left);
-            _feedback.Frame(false);
+            _feedback.Frame(1f);
             Assert.AreEqual(0f, _out.Crackle);
         }
 
@@ -356,7 +357,7 @@ namespace Fenrir.Tests.EditMode
             _engine.AttackPress();
             Frames(GameConfig.HeavyAttackChargeSeconds + Step);
             _engine.AttackRelease();
-            _feedback.Frame(false);
+            _feedback.Frame(1f);
 
             Assert.AreEqual(DuelOutcome.Won, _engine.Outcome);
             Assert.IsTrue(_out.Has(SoundCue.Heavy));

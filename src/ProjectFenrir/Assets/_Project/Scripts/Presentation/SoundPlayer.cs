@@ -33,6 +33,7 @@ namespace Fenrir.Presentation
             public AudioSource Source;
             public float Target;
             public float Seconds;
+            public float Pitch = 1f;
             public bool  Paused;
 
             public void FadeTo(float target, float seconds)
@@ -61,6 +62,7 @@ namespace Fenrir.Presentation
         private int      _bed;
         private SoundCue _bedCue = SoundCue.None;
         private bool     _soundOn = true;
+        private float    _heldRate = 1f;
 
         // ── Set-up ────────────────────────────────────────────────────────────
 
@@ -195,7 +197,8 @@ namespace Fenrir.Presentation
             source.clip      = clip;
             source.loop      = seconds <= 0f;
             source.panStereo = pan;
-            source.pitch     = fitted;
+            source.pitch     = fitted * _heldRate;
+            held.Pitch       = fitted;
             source.volume    = 0f;
             source.timeSamples = Mathf.Clamp(Mathf.RoundToInt(startAt * clip.frequency), 0, clip.samples - 1);
             source.Play();
@@ -218,11 +221,16 @@ namespace Fenrir.Presentation
             held.FadeTo(0f, HeldFadeOut);
         }
 
-        public void PauseHeld(bool paused)
+        public void SetHeldRate(float rate)
         {
+            _heldRate = rate > 0f ? rate : 1f;     // the speed a frozen voice wakes at
             foreach (Fader held in _held)
             {
-                if (!paused) Resume(held);
+                if (rate > 0f)
+                {
+                    Resume(held);
+                    held.Source.pitch = held.Pitch * rate;
+                }
                 // A voice already fading out belongs to a wind-up that is over; let it finish.
                 else if (!held.Paused && held.Target > 0f && held.Source.isPlaying)
                 {

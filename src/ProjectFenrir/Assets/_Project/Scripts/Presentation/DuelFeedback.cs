@@ -270,12 +270,12 @@ namespace Fenrir.Presentation
 
         // ── Per frame ─────────────────────────────────────────────────────────
 
-        /// <param name="hitStop">The fight is frozen for an impact, so held sounds wait with it.</param>
-        public void Frame(bool hitStop)
+        /// <param name="timeScale">How fast the fight is running: 0 in a hit-stop or a pause, 1 normally.</param>
+        public void Frame(float timeScale)
         {
             if (_engine != null && !_over)
             {
-                _out.PauseHeld(hitStop);
+                _out.SetHeldRate(timeScale);
                 if (_engine.Outcome == DuelOutcome.Ongoing)
                 {
                     WatchDelayedStrikes();

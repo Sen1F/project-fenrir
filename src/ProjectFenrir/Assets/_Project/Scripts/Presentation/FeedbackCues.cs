@@ -106,8 +106,8 @@ namespace Fenrir.Presentation
         void Hold(int voice, SoundCue cue, float pan, float pitch, float seconds);
         void Release(int voice);
         void ReleaseAll();
-        /// <summary>Freezes held sounds through a hit-stop, so a wind-up still ends on its blow.</summary>
-        void PauseHeld(bool paused);
+        /// <summary>Plays held sounds at the fight's own speed, 0 being frozen, so a wind-up still ends on its blow.</summary>
+        void SetHeldRate(float rate);
         /// <summary>The enemy's ember crackle, 0 to 1.</summary>
         void SetCrackle(float level);
         /// <summary>Cuts everything, the ambience included.</summary>

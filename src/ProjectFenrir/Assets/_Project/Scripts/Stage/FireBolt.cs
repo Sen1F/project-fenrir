@@ -17,6 +17,8 @@ namespace Fenrir.Stage
         private float _age, _flight;
 
         public bool Flying { get; private set; }
+        /// <summary>Seconds until it is there.</summary>
+        public float Left => Flying ? _flight - _age : 0f;
 
         public static FireBolt Create(Transform host, StageMaterials materials, Mesh disc, Color accent)
         {

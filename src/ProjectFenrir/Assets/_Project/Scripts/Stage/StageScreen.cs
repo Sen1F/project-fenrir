@@ -20,7 +20,6 @@ namespace Fenrir.Stage
         private const string PlaceId      = "char_ravine";
         private const string LeaveCaption = "Leave";
         private const string BackCaption  = "Turn back";
-        private const string PauseHint    = "Esc";
         private const string PausedTitle  = "Paused";
         private const string PausedLine   = "Leave, and the ravine begins again at its mouth.";
         private const string ResumeCaption = "Go on";
@@ -34,9 +33,9 @@ namespace Fenrir.Stage
         private const float BackHalfWidth  = 0.09f, BackBottom = 0.03f;
         private const float LabelWidth     = 520f, LabelHeight = 60f, LabelRise = 0.085f;
         private const float LabelFar       = 0.55f;    // how strong a mark's name is when nobody points at it
-        private static readonly Vector2 PauseSize   = new Vector2(128f, 128f);
-        private static readonly Vector2 PauseOffset = new Vector2(-36f, -4f);
-        private const float BarWidth = 10f, BarHeight = 40f, BarApart = 13f, BarAlpha = 0.7f, HintTop = 0.28f;
+        private static readonly Vector2 PauseOffset = new Vector2(-24f, -20f);
+        private const float PauseTouched = 128f, PauseClicked = 56f;     // a finger needs room, a pointer or the Escape key none
+        private const float BarWidth = 5f, BarHeight = 20f, BarApart = 7f, BarAlpha = 0.32f;
 
         // ── Veils ─────────────────────────────────────────────────────────────
         private const float VeilOverhang   = 0.2f;     // past the safe area, to the edges of the glass
@@ -123,12 +122,14 @@ namespace Fenrir.Stage
         {
             Button button = Ui.TextButton(Root, "Pause", "", () => _flow.Pause());
             var rect = (RectTransform)button.transform;
-            Ui.Pin(rect, Vector2.one, PauseSize, PauseOffset);
+            Ui.Pin(rect, Vector2.one, Vector2.one * (Application.isMobilePlatform ? PauseTouched : PauseClicked), PauseOffset);
+            // Only the two bars are seen; the square around them answers but has no colour until it is pointed at.
+            ColorBlock colours = button.colors;
+            colours.normalColor = colours.selectedColor = colours.disabledColor = Ui.Clear;
+            button.colors = colours;
             foreach (float x in new[] { -BarApart, BarApart })
                 Ui.Pin(Ui.Solid(rect, "Bar", Ui.WithAlpha(Ui.Bone, BarAlpha)).rectTransform,
                        new Vector2(0.5f, 0.5f), new Vector2(BarWidth, BarHeight), new Vector2(x, 0f));
-            if (!Application.isMobilePlatform)
-                Ui.Anchor(Ui.Label(rect, "Hint", PauseHint, Ui.SmallSize, Ui.Faint).rectTransform, 0f, 0f, 1f, HintTop);
             return button;
         }
 

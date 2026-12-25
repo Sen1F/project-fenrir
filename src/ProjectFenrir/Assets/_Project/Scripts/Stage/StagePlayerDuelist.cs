@@ -123,6 +123,7 @@ namespace Fenrir.Stage
             };
             if (hands != null)
             {
+                see.NoWeapon   = hands.Kit.Weapon == null;
                 see.InLeft     = hands.ChoiceOf(CastingHand.Left);
                 see.SameSpells = see.InLeft == hands.ChoiceOf(CastingHand.Right);
             }

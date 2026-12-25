@@ -499,7 +499,7 @@ namespace Fenrir.Stage
             if (_duelist != null)
             {
                 DuelActor actor = _view != null && _view.Duel != null ? _view.Duel.Enemy : null;
-                if (actor != null) _report.Contacts.Watch(actor.Clip, actor.ClipTime, actor.Body.Timing(actor.Clip).Contact, _duelist.Engine.Time);
+                if (actor != null) _report.Contacts.Watch(actor.Clip, actor.ClipTime, actor.Body.Timing(actor.Clip).Contact, _duelist.Engine.Time, _view.Duel.ThrownArrivesIn);
                 if (_skip > 0) _report.Inputs.Disturbed();
                 if (Now > _handsAt) LookAtHands();
                 _duelist.Frame(Time.unscaledDeltaTime);

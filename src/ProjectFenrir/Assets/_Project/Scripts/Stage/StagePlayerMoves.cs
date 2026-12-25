@@ -176,7 +176,7 @@ namespace Fenrir.Stage
                 PlayMove.Great   => hands.BothFree && !hands.Armed && hands.ChoiceOf(CastingHand.Left) == hands.ChoiceOf(CastingHand.Right),
                 PlayMove.Guard   => !hands.Casting && !engine.IsReeling && !engine.IsDodging,
                 PlayMove.Draw    => hands.BothFree && !engine.IsBlocking && !engine.IsReeling && !engine.IsDodging,
-                PlayMove.Conjure => !engine.IsReeling && hands.IsFree(CastingHand.Right) && (hands.Armed || engine.Energy >= hands.Kit.Weapon.Cost),
+                PlayMove.Conjure => !engine.IsReeling && hands.Kit.Weapon != null && hands.IsFree(CastingHand.Right) && (hands.Armed || engine.Energy >= hands.Kit.Weapon.Cost),
                 PlayMove.Change  => hands.IsFree(hand) && !hands.IsArmed(hand) && KnownSpells(engine) > 1,
                 PlayMove.Pause   => true,
                 _                => anyHand ? hands.AnyFree : hands.IsFree(hand),

@@ -343,8 +343,9 @@ namespace Fenrir.Presentation
         /// it shows itself, and is taken away by <see cref="LeaveStage"/>. Pausing belongs to that screen too.
         /// </summary>
         /// <param name="entrance">Seconds the enemy takes to come up; nothing can be done until then.</param>
+        /// <param name="first">The player has not fought here before.</param>
         /// <param name="onDecided">Told at the deciding blow whether it was won.</param>
-        internal void BeginOnStage(DuelSetup setup, DuelLesson lesson, IDuelView seen, Color accent, float entrance, Action<bool> onDecided)
+        internal void BeginOnStage(DuelSetup setup, DuelLesson lesson, IDuelView seen, Color accent, float entrance, bool first, Action<bool> onDecided)
         {
             Unsubscribe();
             _engine      = new DuelEngine(setup, _ => { });
@@ -361,6 +362,7 @@ namespace Fenrir.Presentation
             _pad.gameObject.SetActive(false);
             _level.gameObject.SetActive(false);
             _casterHud ??= new CasterHud(Root);
+            _casterHud.Begin(first);
             ResetFight();
             foreach (Image mark in _costMarks) mark.gameObject.SetActive(false);
             _coach.Begin(_engine, lesson, false);

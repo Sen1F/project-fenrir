@@ -22,6 +22,7 @@ namespace Fenrir.Stage
         private const float BreathSeconds = 4.4f, DrawBreathSeconds = 3.0f;
         private const float GutterSeconds = 0.55f, FlareSeconds = 0.32f, JoltSeconds = 0.28f, HurtSeconds = 0.5f;
         private const float GlowEasing = 9f;
+        private const float WayHz = 3.6f;             // how briskly a hand makes way
         private const float CounterSeconds = 0.30f;
         private const float DrawBreaks = 0.25f;       // energy held above which letting go of it is seen to snap
         private static readonly Vector3 Shoulder = new Vector3(0.215f, -0.335f, -0.020f);
@@ -69,6 +70,13 @@ namespace Fenrir.Stage
 
         /// <summary>Up for a fight, or low and quiet for a walk.</summary>
         public void Ready(bool ready) => _stance.Ready = ready;
+
+        /// <summary>
+        /// A blow of the enemy's is on its way and must be seen: a hand whose cast is out goes back to its side
+        /// at once instead of lingering in the middle of the view.
+        /// </summary>
+        public void MakeWay(bool on) => _makesWay = on;
+        private bool _makesWay;
 
         /// <summary>The rise and fall of a walk, passed on to the hands.</summary>
         public void Walk(Vector3 offset) => _walk = offset;
@@ -319,7 +327,8 @@ namespace Fenrir.Stage
             foreach (CasterHandsArm arm in _arms)
             {
                 HandPose rest = _style.Rest(arm, _stance, out float hz);
-                arm.Motion.Advance(seconds, rest, hz);
+                if (_makesWay && arm.Motion.Lingers) arm.Motion.Return();
+                arm.Motion.Advance(seconds, rest, _makesWay ? Mathf.Max(hz, WayHz) : hz);
                 Pose(arm);
                 arm.Track(seconds);
                 arm.Flare    = Mathf.Max(0f, arm.Flare - seconds / FlareSeconds);

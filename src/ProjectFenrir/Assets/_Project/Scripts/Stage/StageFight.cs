@@ -65,7 +65,7 @@ namespace Fenrir.Stage
             OnboardingProgress.Paused = true;
             float entrance = _view.Duel.Begin(StageDuel.StalkMetres);
             _screen.BeginOnStage(Setup(element, _view.Duel.Creature), null, new Seen(_view),
-                                 ElementPalette.ColourOf(element), entrance, won => End(won));
+                                 ElementPalette.ColourOf(element), entrance, _record.Tries <= 1, won => End(won));
             Engine = _screen.Engine;
             _tally = new DuelTally(Engine);
             Engine.OnEvent += Remember;
@@ -134,6 +134,8 @@ namespace Fenrir.Stage
             // Without it the rules fall back to the sword, which must never pass unnoticed.
             ElementKit kit = CastingBook.Parse(File.ReadAllText(Path.Combine(Application.streamingAssetsPath, CastingFile))).KitFor(element);
             if (kit == null) throw new InvalidOperationException($"{CastingFile} has nothing for {element}.");
+            // A weapon nobody can see would only look broken: none can be conjured until there is a model of it.
+            kit.Weapon = null;
             Debug.Log($"[StageFight] The player casts {element}.");
             return kit;
         }

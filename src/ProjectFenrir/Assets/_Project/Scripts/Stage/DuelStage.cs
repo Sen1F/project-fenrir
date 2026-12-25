@@ -120,6 +120,7 @@ namespace Fenrir.Stage
             _hands.Stream(Hand.Both, false, Vector3.zero);
             _hands.Gather(Hand.Both, 0f);
             _hands.Channel(false, 0f);
+            _hands.MakeWay(false);
             _pours[0] = _pours[1] = _draws = false;
             _deadFor  = -1f;
             StandUpright();
@@ -173,6 +174,9 @@ namespace Fenrir.Stage
             return played;
         }
 
+        /// <summary>Seconds until what the enemy throws reaches the player; none if it throws nothing.</summary>
+        public float? ThrownArrivesIn => _shardIn >= 0f ? _shardIn + ShardFlight : _shard.Flying ? _shard.Left : null;
+
         private void AdvanceShard(float seconds)
         {
             if (_shardIn >= 0f && (_shardIn -= seconds) < 0f)
@@ -193,11 +197,13 @@ namespace Fenrir.Stage
         public void BlowStarted(Blow blow, float untilContact, bool canBeGuarded)
         {
             _blow = blow;
+            _hands.MakeWay(true);
             _enemy.Strike(blow, untilContact, canBeGuarded);
         }
 
         public void BlowEnded(BlowEnd end)
         {
+            _hands.MakeWay(false);
             Vector3 way = WayOf(_blow);
             switch (end)
             {
@@ -245,15 +251,21 @@ namespace Fenrir.Stage
         public void EnemyThrows(float untilContact)
         {
             _blow = Blow.Thrust;
+            _hands.MakeWay(true);
             float leaves = Mathf.Max(0f, untilContact - ShardFlight);
             if (_enemy.Throw(leaves)) _shardIn = leaves;
             else _enemy.Strike(Blow.Thrust, untilContact, canBeGuarded: true);
         }
 
-        public void BlowPulled() => _enemy.Pull();
+        public void BlowPulled()
+        {
+            _hands.MakeWay(false);
+            _enemy.Pull();
+        }
 
         public void KnockedAside(Blow blow)
         {
+            _hands.MakeWay(false);
             Vector3 way = WayOf(blow);
             // A blow from the left is met by the left hand; one from above or below takes both.
             _hands.Deflect(blow == Blow.Left ? Hand.Left : blow == Blow.Right || blow == Blow.Thrust ? Hand.Right : Hand.Both, blow);

@@ -18,7 +18,7 @@ namespace Fenrir.Stage
         private const int   TextSize = 22;
         private const float RowBottom = 0.050f, RowTop = 0.085f, NameWidth = 0.15f, Gap = 0.012f;
         private const float HintBottom = 0.012f, HintTop = 0.042f, HintSide = 0.05f;
-        private const float HintSeconds = 10f, HintFades = 1.5f, HintAlpha = 0.65f;
+        private const float HintSeconds = 6f, HintFades = 1.5f, HintAlpha = 0.65f;
         private const float ReadyAlpha = 0.85f, SpentAlpha = 0.35f;
 
         /// <summary>Where the energy lies: low between the hands, where it is seen without looking.</summary>
@@ -43,6 +43,9 @@ namespace Fenrir.Stage
             _hint = Ui.Label(parent, "Keys", Application.isMobilePlatform ? "" : Keys, TextSize, Ui.Faint);
             Ui.Anchor(_hint.rectTransform, HintSide, HintBottom, 1f - HintSide, HintTop);
         }
+
+        /// <summary>A fight begins. What the keys do is written only in somebody's first.</summary>
+        public void Begin(bool first) => _age = first ? 0f : HintSeconds;
 
         public void Draw(DuelEngine engine, float seconds)
         {

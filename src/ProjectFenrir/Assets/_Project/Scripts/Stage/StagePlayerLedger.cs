@@ -266,6 +266,7 @@ namespace Fenrir.Stage
     {
         private string _clip = "";
         private float  _time, _contact, _fight, _rate;
+        private float? _thrown;
 
         /// <summary>Milliseconds between the two, early or late.</summary>
         public readonly PlaySpread Gaps = new();
@@ -274,8 +275,10 @@ namespace Fenrir.Stage
 
         /// <param name="contact">Where in the clip the blade arrives; 0 if this clip is not a blow.</param>
         /// <param name="fight">The rules' clock.</param>
-        public void Watch(string clip, float time, float contact, float fight)
+        /// <param name="thrown">Seconds until something thrown arrives, if it is that which lands and not the blade.</param>
+        public void Watch(string clip, float time, float contact, float fight, float? thrown = null)
         {
+            _thrown = thrown;
             float passed = fight - _fight;
             if (clip == _clip && passed > 0f && time > _time) _rate = (time - _time) / passed;
             else if (clip != _clip) _rate = 0f;
@@ -289,6 +292,11 @@ namespace Fenrir.Stage
         /// because the picture may already be showing what came of it.</summary>
         public void Landed(float fight)
         {
+            if (_thrown is float left)
+            {
+                Gaps.Add(Math.Abs(left - (fight - _fight)) * 1000.0);
+                return;
+            }
             if (_contact <= 0f) { Unseen++; return; }
             if (_rate <= 0f) return;         // seen for less than two frames
             float shown = _time + _rate * (fight - _fight);

@@ -100,6 +100,7 @@ namespace Fenrir.Stage
         private const float FingerDamping = 0.72f;
         private const float ShoulderPace  = 0.62f;     // the shoulder leads slowly, the hand whips after it
         private const float SettleHz = 2.0f, SettleDamping = 0.95f;
+        private const float LingerAfter = 0.07f;   // the follow-through of a cast is seen, then it is over
         private const float WakeSeconds = 0.35f;    // the rest pose takes hold again over this long after a move
         private static readonly Vector4 Pace = new Vector4(1.00f, 0.90f, 0.79f, 0.70f);
 
@@ -119,6 +120,9 @@ namespace Fenrir.Stage
         /// <summary>A move is still being played.</summary>
         public bool Busy => _time < _until;
 
+        /// <summary>The move has done what it was for and only lingers.</summary>
+        public bool Lingers => Busy && _next >= _count && _count > 0 && _time >= _keys[_count - 1].At + LingerAfter;
+
         public void Stand(in HandPose pose) => _shown = pose;
 
         /// <summary>Starts a move that lets the hand go back to rest after this long.</summary>
@@ -137,6 +141,13 @@ namespace Fenrir.Stage
         }
 
         public void Stop() => _until = _time = 0f;
+
+        /// <summary>Goes back to rest at once, without drifting first.</summary>
+        public void Return()
+        {
+            Stop();
+            _sinceEnd = WakeSeconds;
+        }
 
         /// <summary>For what must answer at once: the hand is already part of the way there.</summary>
         public void Jump(in HandPose pose, float share) => _shown = HandPose.Lerp(_shown, pose, share);

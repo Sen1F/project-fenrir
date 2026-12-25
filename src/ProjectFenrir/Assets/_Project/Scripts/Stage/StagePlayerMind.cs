@@ -142,7 +142,7 @@ namespace Fenrir.Stage
         public bool  LeftFree, RightFree, CanStep;
         public bool  SameSpells;     // in both hands
         public int   InLeft;         // the spell in the left hand, 0 for the paid one every element begins with
-        public bool  Armed;
+        public bool  Armed, NoWeapon;   // NoWeapon: this fight has none to conjure
         public bool  Pouring, Drawing;
         public float Energy;         // 0..1
     }
@@ -399,7 +399,7 @@ namespace Fenrir.Stage
             }
             if (!_style.Spends) return PlayOrder.None;
 
-            if (both && !see.Armed && !_conjured && see.Energy >= ConjureEnergy && dice.Chance(ConjureShare))
+            if (both && !see.Armed && !see.NoWeapon && !_conjured && see.Energy >= ConjureEnergy && dice.Chance(ConjureShare))
             {
                 // Once a fight: afterwards energy is for pouring.
                 _conjured = true;

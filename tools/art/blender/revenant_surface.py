@@ -1,7 +1,8 @@
 """The Ash Revenant's worn plate, drawn with numbers: one tile, one metre square, that repeats.
 
 Two images. ash_revenant_plate.png holds, in linear channels, r how bright and bare the metal is,
-g the glowing cracks, b and a the slope of the relief (0.5 is flat). ash_revenant_rust.png holds the
+g how far the nearest crack is (0 in it, 1 well away), b and a the slope of the relief (0.5 is flat):
+the order in which the game's own surface is packed. ash_revenant_rust.png holds the
 colour. The cracks only burn where the model's vertex colour lets them.
 """
 import math
@@ -100,10 +101,9 @@ def draw():
     far, lit = seams(rnd, 9, warp, 0.60)
     far2, lit2 = seams(rnd, 21, [1.3 * w for w in warp], 0.40)
     wide = 2.2 + 3.4 * layers(rnd, 14, 4)
-    crack = np.clip(1.4 - far / np.maximum(0.9, wide), 0, 1) * lit
+    away = np.clip(far / np.maximum(0.9, wide) * 0.066, 0, 1)
     fork = np.clip(1.3 - far2 / 1.5, 0, 1) * lit2 * np.clip(1.6 - far / 46, 0, 1)
-    open_ = np.maximum(crack, 0.75 * fork)
-    halo = 0.16 * np.exp(-far / 9) * lit
+    near = np.maximum((1 - away) * np.minimum(1, lit * 1.4), 0.93 * fork)
 
     height = 0.55 * broad + 0.35 * fine - 1.1 * dents
     marks = np.zeros((SIZE, SIZE))
@@ -119,8 +119,9 @@ def draw():
     sy = (np.roll(height, 1, 0) - np.roll(height, -1, 0)) / 2
 
     bare = 0.50 + 0.22 * broad + 0.16 * fine + 0.42 * marks - 0.30 * rust - 0.35 * pits
-    bare = bare * (1 - 0.75 * np.clip(1.6 - far / 7, 0, 1) * lit)
-    plate = np.stack([np.clip(bare, 0.04, 1), np.clip(open_ + halo, 0, 1), 0.5 - 0.42 * np.tanh(sx * 0.8), 0.5 - 0.42 * np.tanh(sy * 0.8)], -1)
+    beside = np.maximum(np.clip(1.5 - far / 9, 0, 1) * np.clip(lit * 2, 0, 1), 0.8 * np.clip(1.5 - far2 / 4, 0, 1) * lit2)
+    bare = bare + (np.maximum(bare, 0.60 + 0.12 * fine) - bare) * beside  # hollows go out: keep the cracks out of them
+    plate = np.stack([np.clip(bare, 0.04, 1), 1 - near, 0.5 - 0.42 * np.tanh(sx * 0.8), 0.5 - 0.42 * np.tanh(sy * 0.8)], -1)
     iron = np.array((0.36, 0.35, 0.36)) * (0.75 + 0.35 * broad + 0.2 * fine)[..., None] + np.array((0.34, 0.33, 0.31)) * np.clip(marks, 0, 1)[..., None]
     ochre = np.array((0.34, 0.155, 0.075)) * (0.85 + 0.6 * fine - 0.4 * pits)[..., None]
     colour = iron * (1 - rust * 0.72)[..., None] + ochre * (rust * 0.72)[..., None]

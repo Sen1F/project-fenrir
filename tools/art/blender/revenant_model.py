@@ -91,7 +91,7 @@ class Build:
     def vert(self, p, w):
         self.v.append(np.array(p, float))
         self.w.append(w if isinstance(w, dict) else {w: 1.0})
-        self.paint.append((min(1.0, max(0.0, self.hot(self.v[-1]))), self.edge, self.hang))
+        self.paint.append((min(1.0, max(0.0, self.hot(self.v[-1]))) ** 0.6, self.edge, self.hang))
         return len(self.v) - 1
 
     def face(self, idx, mat):
@@ -819,7 +819,17 @@ def materials(plate, rust):
         n.inputs["Strength"].default_value = relief
         nt.links.new(slope.outputs[0], n.inputs["Color"])
         nt.links.new(n.outputs[0], p.inputs["Normal"])
-        nt.links.new(math_("MULTIPLY", math_("MULTIPLY", rgb.outputs[1], paint.outputs[1]), 2.6 * burn), p.inputs["Emission Strength"])
+        # As in the game: the more a place burns, the wider its cracks, and hollows have gone out.
+        amount = math_("MULTIPLY", paint.outputs[1], burn)
+        alive = node("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
+        alive.inputs["From Min"].default_value, alive.inputs["From Max"].default_value = 0.30, 0.62
+        nt.links.new(math_("ADD", rgb.outputs[0], math_("MULTIPLY", amount, 0.18)), alive.inputs[0])
+        amount = math_("MULTIPLY", amount, alive.outputs[0])
+        width = math_("ADD", math_("MULTIPLY", amount, 0.13), 0.045)
+        core = math_("MAXIMUM", math_("SUBTRACT", 1.0, math_("DIVIDE", rgb.outputs[1], width)), 0.0)
+        halo = math_("MAXIMUM", math_("SUBTRACT", 1.0, math_("DIVIDE", rgb.outputs[1], math_("MULTIPLY", width, 5.0))), 0.0)
+        glow = math_("ADD", math_("MULTIPLY", core, core), math_("MULTIPLY", halo, 0.07))
+        nt.links.new(math_("MULTIPLY", math_("MULTIPLY", glow, amount), 3.2), p.inputs["Emission Strength"])
     return out
 
 

@@ -10,6 +10,7 @@ namespace Fenrir.Stage
         private const float FlareSeconds = 0.13f;
         private const float FlareSize    = 0.75f;
         private const float Bounds       = 100f;
+        private const float WarmSeconds  = 0.10f;     // all are drawn once, burnt out, so the first real burst does not wait for the graphics card
 
         private struct Burst { public MeshRenderer View; public Material Material; public float Age, Life; }
 
@@ -31,8 +32,8 @@ namespace Fenrir.Stage
                 material.SetFloat(StageMaterials.Id.Ground, ground);
                 MeshRenderer view = StageParts.Renderer(root.transform, "Burst", mesh, material);
                 view.localBounds = new Bounds(Vector3.zero, Vector3.one * Bounds);
-                view.enabled = false;
-                sparks._bursts[i] = new Burst { View = view, Material = material, Age = Forever };
+                material.SetFloat(StageMaterials.Id.Age, Forever);
+                sparks._bursts[i] = new Burst { View = view, Material = material, Age = Forever, Life = Forever + WarmSeconds };
             }
 
             var maker = new MeshMaker();

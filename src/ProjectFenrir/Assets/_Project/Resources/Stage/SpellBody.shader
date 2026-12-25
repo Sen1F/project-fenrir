@@ -1,5 +1,6 @@
 // The large single shapes of a cast. Shape picks which: 0 an orb with a crust that drifts over its hot
-// heart, 1 a crescent thrown by a sweep of the hand, 2 a ward, 3 a stream, 4 a ring running over the ground.
+// heart, 1 a crescent thrown by a sweep of the hand, 2 a ward, 3 a stream, 4 a ring running over the ground,
+// 5 three claws that rake past.
 Shader "Fenrir/Stage/SpellBody"
 {
     Properties
@@ -84,6 +85,14 @@ Shader "Fenrir/Stage/SpellBody"
                     float3 up = normalize(cross(side, along));
                     p += (side * sway.x + up * sway.y) * 0.34 * x * (1.0 - x * 0.5);
                     p += side * v.uv.y * lerp(_From.w, _To.w, pow(saturate(x), 0.75));
+                }
+                else if (_Shape > 4.5)
+                {
+                    // Bent like talons, the middle one ahead, closing towards their points.
+                    float x = v.uv.x, k = p.y;
+                    float thick = 0.062 * sqrt(saturate(x * 2.2)) * pow(saturate(1.0 - x), 0.55) * (1.0 - 0.18 * abs(k));
+                    p = float3((x - 0.5) * (1.0 - 0.14 * abs(k)) - 0.07 * abs(k), k * 0.20 * (1.0 - 0.42 * x * x) + 0.20 * sin(x * 2.6) - 0.12 + v.uv.y * thick, 0.16 * sin(x * 3.14159));
+                    p = TransformObjectToWorld(p);
                 }
                 else p = TransformObjectToWorld(p);
                 o.positionWS = p;
@@ -188,13 +197,28 @@ Shader "Fenrir/Stage/SpellBody"
                 return half4(colour * _Power, saturate(v) * 0.4);
             }
 
+            half4 Claws(Varyings i)
+            {
+                half x = i.uv.x, y = i.uv.y;
+                half2 a = Noise(float2(x * 0.55 - _StageTime * 1.3 + _Seed, y * 0.12 + i.positionWS.y * 0.8));
+                half2 b = Noise(float2(x * 1.5 - _StageTime * 2.2, y * 0.26 - _Seed) + a * 0.12);
+                half n = a.r * 0.5 + b.g * 0.5 - 0.5;
+                half head = _Grow * 1.5, behind = head - x;
+                half v = (1.0 - y * y) * 0.95 + n * 1.5 - 0.20 - saturate(behind - 0.45) * 1.6 - _Fade * 1.4;
+                half cut = smoothstep(0.0, 0.18, v) * smoothstep(0.0, 0.05, behind);
+                half heat = saturate(v * 0.75) + saturate(1.0 - behind * 2.6) * 0.40;
+                half3 colour = SpellRamp(_EdgeColour.rgb, _BodyColour.rgb, _CoreColour.rgb, heat * _Power);
+                return half4(colour * cut, cut * 0.55);
+            }
+
             half4 Frag(Varyings i) : SV_Target
             {
                 if (_Shape < 0.5) return Orb(i);
                 if (_Shape < 1.5) return Crescent(i);
                 if (_Shape < 2.5) return Ward(i);
                 if (_Shape < 3.5) return Jet(i);
-                return GroundRing(i);
+                if (_Shape < 4.5) return GroundRing(i);
+                return Claws(i);
             }
             ENDHLSL
         }

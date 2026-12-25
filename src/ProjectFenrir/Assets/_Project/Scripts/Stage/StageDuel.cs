@@ -116,8 +116,7 @@ namespace Fenrir.Stage
             }
 
             Temper temper = _engine.Temper;
-            float hot = temper == null || temper.Definition.Top <= 0 ? 0f : (float)temper.Stage / temper.Definition.Top;
-            _stage.CasterIs(_engine.Energy / GameConfig.EnergyMax, hot, _engine.WeaponLeft);
+            _stage.CasterIs(_engine.Energy / GameConfig.EnergyMax, temper?.Stage ?? 0, temper?.NextChangeIn ?? float.PositiveInfinity);
             if (_marks == _engine.Marks) return;
             _marks = _engine.Marks;
             _stage.EnemyMarked(_marks);

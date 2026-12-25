@@ -19,6 +19,7 @@ namespace Fenrir.Stage
         }
 
         private const float Flight = 0.20f, LashFlight = 0.18f, GreatFlight = 0.32f;
+        private const float Lasting = 100f;
         private const float InTurn = 0.30f;      // between casts of a flowing string
 
         private readonly List<Beat> _beats = new();
@@ -46,10 +47,16 @@ namespace Fenrir.Stage
             Show("guard", 0.7f, h => h.Ward(Hand.Both, true));
             Show("guard_struck", 0.6f, h => h.WardStruck(1f, false));
             Show("guard_perfect", 0.6f, h => h.WardStruck(1f, true));
-            Show("guard_down", 0.6f, h => h.Ward(Hand.Both, false));
+            Show("guard_beaten", 0.8f, h => h.Throw(1f));
+            Show("guard_cold", 0.7f, h => { h.Heat(0, Lasting); h.Ward(Hand.Both, true); });
+            Show("guard_white", 0.7f, h => { h.Heat(2, Lasting); h.WardStruck(1f, false); });
+            Show("guard_blows", 1.2f, h => h.WardStruck(1f, false));
+            _beats.Add(new Beat(_end - 0.7f, 0f, null, h => h.WardStruck(0.7f, false)));
+            Show("guard_down", 0.6f, h => { h.Heat(1, Lasting); h.Ward(Hand.Both, false); });
             Show("hurt", 1.0f, h => h.Throw(1f));
             Show("parry_left", 0.7f, h => h.Deflect(Hand.Left, Blow.Left));
             Show("parry_overhead", 0.7f, h => h.Deflect(Hand.Right, Blow.Overhead));
+            Show("parry_right", 0.7f, h => h.Deflect(Hand.Left, Blow.Right));
             Show("fizzle", 0.9f, h => h.Fizzle(Hand.Right));
         }
 

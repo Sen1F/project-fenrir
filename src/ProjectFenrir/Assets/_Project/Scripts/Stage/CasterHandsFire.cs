@@ -20,8 +20,9 @@ namespace Fenrir.Stage
 
         // ── On the hands: pieces a second ─────────────────────────────────────
         private const float FingerFlames = 105f, FlamesPerSpeed = 42f, FastestCounted = 4f, PalmFlames = 30f;
-        private const float WalkShare = 0.40f, GuardShare = 0.35f;   // a guard must leave the enemy in plain sight
-        private const float Dragged = 0.66f;          // of the hand's own speed, kept by the flame it leaves
+        private const float WalkShare = 0.40f, GuardShare = 0.30f;   // the fire of a guarding hand is in its shield
+        private const float ColdSmaller = 0.40f, ColdDuller = 0.62f, ColdFewer = 0.60f, WhiteTighter = 0.12f, WhiteHotter = 0.60f, WhiteMore = 0.25f;
+        private const float Dragged = 0.25f;          // of the hand's own speed, thrown on by the flame it carries
         private const float HandLight = 0.55f, HandLightRange = 2.6f, FlareLight = 1.1f;
         private const float RestGlow = 0.34f, FlareGlow = 0.75f, ChargeGlow = 0.9f;
         private const float WanderSize = 0.011f, WanderRate = 0.31f, WanderTurn = 5f, WanderFingers = 0.10f;
@@ -30,7 +31,7 @@ namespace Fenrir.Stage
 
         // ── In the air ────────────────────────────────────────────────────────
         private const float BoltSize = 0.070f, BoltStretch = 2.4f, BoltFlameEvery = 0.026f;
-        private const float LashFrom = 0.20f, LashTo = 0.46f, LashFlameEvery = 0.055f;
+        private const float LashFrom = 0.20f, LashTo = 0.46f, WingTo = 0.56f, HookTo = 0.34f, LashFlameEvery = 0.055f;
         private const float GreatSize = 0.24f, GreatFlameEvery = 0.030f;
 
         // ── What goes on burning ──────────────────────────────────────────────
@@ -51,8 +52,7 @@ namespace Fenrir.Stage
             float live = 1f;
             if (stance.Fallen)      { pose = left ? CasterHandsFireMoves.LeftFallen : CasterHandsFireMoves.RightFallen; hz = 0.9f; live = 0f; }
             else if (arm.Pours)     { pose = left ? CasterHandsFireMoves.LeftPour : CasterHandsFireMoves.RightPour; hz = 5.5f; live = 0.35f; }
-            else if (stance.Guarding) { pose = left ? CasterHandsFireMoves.LeftGuard : CasterHandsFireMoves.RightGuard; hz = 6.5f; live = 0.30f; }
-            else if (arm.Wards)     { pose = CasterHandsFireMoves.OneWard; hz = 5.5f; live = 0.35f; }
+            else if (arm.Wards)     { pose = left ? CasterHandsFireMoves.LeftShield : CasterHandsFireMoves.RightShield; hz = 6.0f; live = 0.35f; }
             else if (arm.Charge > 0f)
             {
                 bool both = Arms[1 - arm.Index].Charge > 0f;
@@ -62,6 +62,7 @@ namespace Fenrir.Stage
                 hz = 4f;
                 live = 0.4f;
             }
+            else if (stance.Guarding) { pose = left ? CasterHandsFireMoves.LeftBehind : CasterHandsFireMoves.RightBehind; hz = 4.0f; live = 0.5f; }
             else if (stance.Drawing)
             {
                 HandPose open = left ? CasterHandsFireMoves.LeftDraw : CasterHandsFireMoves.RightDraw;
@@ -74,7 +75,7 @@ namespace Fenrir.Stage
 
             if (arm.Side < 0f) pose = pose.Mirror();
             Breathe(ref pose, arm, stance, live);
-            if (stance.Guarding) pose.At += new Vector3(0f, -0.030f, -0.075f) * stance.GuardJolt;
+            if (arm.Wards) pose.At += new Vector3(0f, -0.030f, -0.075f) * stance.GuardJolt;
             return pose;
         }
 
@@ -106,8 +107,14 @@ namespace Fenrir.Stage
 
         // ── Living fire ───────────────────────────────────────────────────────
 
-        private void Flame(Vector3 at, Vector3 speed, float life, float from, float to, float heat, float slim = 1.9f, float lift = 1.5f, float curl = 0.30f, float drag = 2.6f)
-            => Fx.Swarm.Throw(new Puff { Kind = PuffKind.Tongue, At = at, Speed = speed, Life = life, From = from, To = to, Heat = heat, Long = slim, Lift = lift, Drag = drag, Curl = curl });
+        private void Flame(Vector3 at, Vector3 speed, float life, float from, float to, float heat, float slim = 1.9f, float lift = 1.5f, float curl = 0.30f, float drag = 2.6f, int on = 0)
+        {
+            // What burns on the hands shows how hot the element runs; what is thrown was given its heat with the cast.
+            float cold = on > 0 ? Mathf.Clamp01(1f - Fx.Hot) : 0f, white = on > 0 ? Mathf.Clamp01(Fx.Hot - 1f) : 0f;
+            float size = 1f - ColdSmaller * cold - WhiteTighter * white;
+            Fx.Swarm.Throw(new Puff { Kind = PuffKind.Tongue, On = on, At = at, Speed = speed, Life = life, From = from * size, To = to * size, Heat = heat * (1f - ColdDuller * cold + WhiteHotter * white),
+                                      Long = slim * (1f + 0.35f * white), Lift = lift * (1f + white), Drag = drag, Curl = curl });
+        }
 
         private void Ember(Vector3 at, Vector3 speed, float life, float size, float heat = 1.2f, float lift = 0.5f, float curl = 0.5f)
             => Fx.Swarm.Throw(new Puff { Kind = PuffKind.Speck, At = at, Speed = speed, Life = life, From = size, To = size * 0.5f, Heat = heat, Long = 1.6f, Lift = lift, Drag = 1.2f, Curl = curl });
@@ -119,12 +126,12 @@ namespace Fenrir.Stage
         {
             SpellFxSwarm swarm = Fx.Swarm;
             CasterHandsRig rig = arm.Rig;
-            float there = stance.Fallen ? 0f : (stance.Ready ? 1f : WalkShare) * (1f - arm.Guttered);
+            float there = stance.Fallen ? 0f : (stance.Ready ? 1f : WalkShare) * (1f - arm.Guttered) * (1f - ColdFewer * Mathf.Clamp01(1f - Fx.Hot) + WhiteMore * Mathf.Clamp01(Fx.Hot - 1f));
             float fast  = Mathf.Min(FastestCounted, arm.Speed.magnitude);
             bool  spent = arm.Pours || arm.Charge > 0f;
 
             // Round the fingers. A hand that moves leaves more behind, so its path can be seen.
-            float rate = (FingerFlames * (spent ? 0.45f : 1f) * (stance.Guarding ? GuardShare : 1f) * (arm.Carries == Carried.Kindled ? 0.35f : 1f) + fast * FlamesPerSpeed + arm.Flare * 50f) * there;
+            float rate = (FingerFlames * (spent ? 0.45f : 1f) * (arm.Wards ? GuardShare : 1f) * (arm.Carries == Carried.Kindled ? 0.35f : 1f) + fast * FlamesPerSpeed + arm.Flare * 50f) * there;
             for (int n = swarm.Due(ref arm.FlameCarry, rate, seconds); n > 0; n--)
             {
                 int finger = (int)(swarm.Random01() * CasterHandsRig.Fingers);
@@ -133,15 +140,13 @@ namespace Fenrir.Stage
                 // Born anywhere along this frame's movement, or a fast hand would leave rows of flames.
                 at -= arm.Speed * (seconds * swarm.Random01());
                 Flame(at, arm.Speed * Dragged + Vector3.up * 0.10f + swarm.Within() * 0.07f, swarm.Range(0.20f, 0.42f),
-                      swarm.Range(0.0090f, 0.0130f), swarm.Range(0.0120f, 0.0210f) * (1f + arm.Flare * 0.5f), swarm.Range(0.70f, 1.10f), swarm.Range(1.8f, 2.8f));
+                      swarm.Range(0.0090f, 0.0130f), swarm.Range(0.0120f, 0.0210f) * (1f + arm.Flare * 0.5f), swarm.Range(0.70f, 1.10f), swarm.Range(1.8f, 2.8f), on: arm.Index + 1);
             }
-            Hold(arm, there * (spent ? 0f : stance.Guarding ? GuardShare : 1f), seconds);
-            if (stance.Guarding) Sleeves(arm, stance, seconds);
+            Hold(arm, there * (spent ? 0f : arm.Wards ? GuardShare : 1f), seconds);
             if (arm.Charge > 0f || arm.Orb >= 0) Gathered(arm, seconds);
             if (arm.Pours || arm.Jet >= 0) Pour(arm, seconds);
-            if (arm.Wards || arm.Shield >= 0) Shield(arm, seconds);
             if (stance.Drawing) Draw(arm, stance, seconds);
-            if (arm.Index == 0) KeepBurning(seconds);
+            if (arm.Index == 0) { Guard(stance, seconds); Rake(seconds); ComeLate(seconds); KeepBurning(seconds); }
 
             arm.GlowWanted = RestGlow * there + arm.Flare * FlareGlow + arm.Charge * ChargeGlow + (arm.Pours ? 0.8f : 0f)
                            + (arm.Carries == Carried.Kindled ? 0.65f : 0f) + (stance.Drawing ? 0.35f + 0.6f * stance.Drawn : 0f);
@@ -164,7 +169,7 @@ namespace Fenrir.Stage
                     {
                         Vector3 way = (rig.PalmWay * 0.45f + rig.FingerWay).normalized;
                         Flame(palm + swarm.Within() * 0.006f, arm.Speed * 0.8f + way * swarm.Range(0.45f, 0.75f), swarm.Range(0.14f, 0.24f),
-                              0.0085f, 0.0125f, swarm.Range(1.0f, 1.35f), 3.4f, 0.25f, 0.05f, 1.2f);
+                              0.0085f, 0.0125f, swarm.Range(1.0f, 1.35f), 3.4f, 0.25f, 0.05f, 1.2f, arm.Index + 1);
                         break;
                     }
                     case Carried.Kindled:      // hardly a flame: the hand itself burns, and sheds embers
@@ -180,8 +185,8 @@ namespace Fenrir.Stage
                         break;
                     }
                     default:
-                        Flame(palm + rig.PalmWay * 0.006f + swarm.Within() * 0.011f, arm.Speed * 0.55f + Vector3.up * 0.16f, swarm.Range(0.26f, 0.46f),
-                              swarm.Range(0.013f, 0.017f), swarm.Range(0.020f, 0.027f), swarm.Range(0.85f, 1.15f), 2.1f, 1.3f);
+                        Flame(palm + rig.PalmWay * 0.006f + swarm.Within() * 0.011f, arm.Speed * Dragged + Vector3.up * 0.16f, swarm.Range(0.26f, 0.46f),
+                              swarm.Range(0.013f, 0.017f), swarm.Range(0.020f, 0.027f), swarm.Range(0.85f, 1.15f), 2.1f, 1.3f, on: arm.Index + 1);
                         break;
                 }
             }
@@ -189,17 +194,6 @@ namespace Fenrir.Stage
             {
                 if (swarm.Random01() < 0.55f) Ember(palm + swarm.Within() * 0.03f, arm.Speed * 0.4f + Vector3.up * 0.2f + swarm.Within() * 0.15f, swarm.Range(0.5f, 1.1f), swarm.Range(0.0010f, 0.0018f));
                 else Smoke(palm + Vector3.up * 0.09f + swarm.Within() * 0.02f, arm.Speed * 0.3f + Vector3.up * 0.18f, 0.9f, 0.018f, 0.050f, 0.30f);
-            }
-        }
-
-        // In the guard the fire climbs down over the forearms and licks away from the player.
-        private void Sleeves(CasterHandsArm arm, in CasterStance stance, float seconds)
-        {
-            SpellFxSwarm swarm = Fx.Swarm;
-            for (int n = swarm.Due(ref arm.PourCarry, 26f + 60f * stance.GuardJolt, seconds); n > 0; n--)
-            {
-                Vector3 at = arm.Rig.OnForearm(swarm.Range(0.62f, 1.05f)) + swarm.Within() * 0.022f;
-                Flame(at, Fx.Eye.forward * swarm.Range(0.10f, 0.35f) + Vector3.up * 0.14f + arm.Speed * 0.4f, swarm.Range(0.20f, 0.36f), 0.0105f, 0.0185f, swarm.Range(0.65f, 0.95f), 2.1f);
             }
         }
 
@@ -263,20 +257,56 @@ namespace Fenrir.Stage
         }
         private const float PourStep = 0.4f;
 
-        private void Shield(CasterHandsArm arm, float seconds)
+        // The shield hangs before the forearm that bears it and leans with it. Embers fall from its rim.
+        private void Guard(in CasterStance stance, float seconds)
         {
-            if (!arm.Wards)
+            SpellFxShield shield = Fx.Shield;
+            CasterHandsArm bearer = Arms[0].Shielded ? Arms[0] : Arms[1].Shielded ? Arms[1] : null;
+            if (bearer == null)
             {
-                Fx.Bodies.LetGo(arm.Shield, 0.20f);
-                arm.Shield = -1;
+                if (shield.Up) DrawnBack(shield);
+                shield.LetGo();
                 return;
             }
-            if (arm.Shield < 0) { arm.Shield = Fx.Bodies.Take(BodyShape.Ward); arm.PourTime = 0f; }
-            arm.PourTime += seconds;
-            float grown = 1f - Mathf.Exp(-arm.PourTime * 14f);
-            Fx.Bodies.Place(arm.Shield, arm.Rig.Palm + Fx.Eye.forward * 0.11f, Quaternion.LookRotation(Vector3.Lerp(Fx.Eye.forward, arm.Rig.PalmWay, 0.3f), Fx.Eye.up), Vector3.one * 0.25f);
-            Fx.Bodies.Grow(arm.Shield, grown);
+            Vector3 ahead = Fx.Eye.forward;
+            Vector3 out0  = (ahead - bearer.Rig.PalmWay * ShieldLean).normalized;
+            Vector3 fist  = bearer.Rig.Joint(2, 0);
+            shield.Place(bearer.Rig.OnForearm(ShieldAlong) + ahead * ShieldAhead + Fx.Eye.TransformVector(ShieldOff.x * bearer.Side, ShieldOff.y, 0f), Quaternion.LookRotation(out0, Fx.Eye.up), ShieldRadius, fist);
+            shield.Raise();
+            _bearer = bearer;
+            SpellFxSwarm swarm = Fx.Swarm;
+            for (int n = swarm.Due(ref _guardCarry, (10f + 12f * Mathf.Min(1.5f, Fx.Hot)) * shield.Grown, seconds); n > 0; n--)
+            {
+                Vector3 off = OnRim(swarm.Random01());
+                Vector3 at = shield.At + off * (shield.Radius * RimShare);
+                if (swarm.Random01() < 0.55f * Fx.Hot) Flame(at, (off * 0.35f + Fx.Eye.up * 0.5f) * swarm.Range(0.2f, 0.7f), swarm.Range(0.16f, 0.32f), 0.010f, swarm.Range(0.013f, 0.022f), swarm.Range(0.7f, 1.0f), 2.6f, 1.2f);
+                else Ember(at, off * 0.25f + swarm.Within() * 0.2f, swarm.Range(0.4f, 0.9f), swarm.Range(0.0012f, 0.0024f), 1.2f, -0.5f);
+            }
+            Fx.Light.Shine(bearer.Index, shield.At, Palette.Light, 0.30f + 0.45f * Fx.Hot + 0.5f * stance.GuardJolt, HandLightRange);
         }
+
+        private Vector3 OnRim(float share)
+        {
+            float turn = share * 2f * Mathf.PI;
+            return Fx.Eye.right * Mathf.Cos(turn) + Fx.Eye.up * Mathf.Sin(turn);
+        }
+        private const float ShieldAlong = 1.02f, ShieldAhead = 0.095f, ShieldRadius = 0.150f, ShieldLean = 0.45f, RimShare = 0.92f;
+        private static readonly Vector2 ShieldOff = new Vector2(0.050f, 0.050f);
+        private CasterHandsArm _bearer;
+
+        // Let go, it runs back into the fist as sparks.
+        private void DrawnBack(SpellFxShield shield)
+        {
+            SpellFxSwarm swarm = Fx.Swarm;
+            for (int n = swarm.Some(34); n > 0; n--)
+            {
+                Vector3 off = OnRim(swarm.Random01()) * (shield.Radius * swarm.Range(0.35f, 1f));
+                swarm.Throw(new Puff { Kind = PuffKind.Speck, At = shield.At + off, Speed = Vector3.Cross(Fx.Eye.forward, off) * swarm.Range(2f, 6f) + swarm.Within() * 0.2f, Life = swarm.Range(0.18f, 0.36f),
+                                       From = swarm.Range(0.0020f, 0.0042f), To = 0.0014f, Heat = 1.4f, Long = 2.6f, Drag = 1.5f, Pull = _bearer.Rig.PalmPoint, PullStrength = swarm.Range(9f, 16f) });
+            }
+            _bearer.Flare = Mathf.Max(_bearer.Flare, 0.7f);
+        }
+        private float _guardCarry;
 
         private void Draw(CasterHandsArm arm, in CasterStance stance, float seconds)
         {
@@ -303,23 +333,72 @@ namespace Fenrir.Stage
             Vector3 way = (shot.Target - shot.From).normalized;
             arm.Flare = Mathf.Max(arm.Flare, shot.Kind == CastKind.Great ? 1.6f : 1f);
             shot.Lamp = Fx.Light.Borrow();
-            switch (shot.Kind)
+            Vector3 path = shot.Target - shot.From;
+            float   time = Mathf.Max(0.03f, shot.Lands - shot.Leaves);
+            bool    fan  = shot.Kind == CastKind.Lash && shot.Look != ThrownLook.Coals;
+            shot.Body = Fx.Bodies.Take(fan ? BodyShape.Crescent : BodyShape.Orb);
+            Fx.Bodies.Power(shot.Body, fan ? 0.72f + 0.2f * shot.Power : 1.9f);
+            switch (shot.Look)
             {
-                case CastKind.Lash:
-                    shot.Body = Fx.Bodies.Take(BodyShape.Crescent);
-                    Fx.Bodies.Power(shot.Body, 0.72f + 0.2f * shot.Power);
+                case ThrownLook.Cinder:      // a snap of the knuckles: hardly a flame, and the sparks come after it
+                    Breath(shot.From, way, 5, 0.25f, 0.8f, 3.0f, 0.026f);
+                    for (int n = swarm.Some(12); n > 0; n--)
+                    {
+                        float late = time + swarm.Range(0.03f, 0.14f);
+                        swarm.Throw(new Puff { Kind = PuffKind.Speck, At = shot.From + swarm.Within() * 0.012f, Speed = (path + swarm.Within() * 0.16f) / late, Life = late * 1.1f,
+                                               From = swarm.Range(0.0024f, 0.0044f), To = 0.0030f, Heat = 1.6f, Long = 1.8f });
+                    }
+                    break;
+                case ThrownLook.Straight:    // the flame is drawn out between the fist and what it threw
+                    for (int n = swarm.Some(20); n > 0; n--)
+                    {
+                        float pace = swarm.Random01();
+                        Flame(shot.From + swarm.Within() * 0.010f, path / time * (0.08f + 0.80f * pace) + swarm.Within() * 0.15f, swarm.Range(0.10f, 0.20f), 0.016f, swarm.Range(0.022f, 0.036f), 1.25f, 2.8f, 0.6f, 0.3f, 1.5f);
+                    }
+                    break;
+                case ThrownLook.Bloom:       // opens all at once in front of the palm
+                    for (int n = swarm.Some(24); n > 0; n--)
+                    {
+                        Vector3 off = Vector3.ProjectOnPlane(swarm.Within(), way).normalized;
+                        Flame(shot.From + way * 0.05f + off * 0.02f, off * swarm.Range(0.6f, 2.0f) + way * swarm.Range(1.4f, 3.4f), swarm.Range(0.09f, 0.20f), 0.018f, swarm.Range(0.026f, 0.042f), 1.2f, 1.7f, 0.8f, 0.6f, 6f);
+                    }
+                    Glow(shot.From + way * 0.12f, 0.12f, 0.11f, 0.7f);
+                    break;
+                case ThrownLook.Hook:        // comes round the outside of a guard
+                    shot.Bend = Fx.Eye.right * (arm.Side * HookRound) + Fx.Eye.up * 0.02f;
+                    Breath(shot.From, (way + Fx.Eye.right * (arm.Side * 0.5f)).normalized, 10, 0.25f, 0.8f, 3.2f, 0.040f);
+                    break;
+                case ThrownLook.Coals:       // out of the opened fingers in a fan
+                    for (int k = -CoalsEachSide; k <= CoalsEachSide; k++)
+                    {
+                        Vector3 to = path + Fx.Eye.right * (k * CoalSpread + swarm.Range(-0.03f, 0.03f)) + Fx.Eye.up * swarm.Range(-0.16f, 0.06f);
+                        float   late = time * swarm.Range(1.0f, 1.25f), size = swarm.Range(0.018f, 0.028f);
+                        swarm.Throw(new Puff { Kind = PuffKind.Speck, At = shot.From, Speed = to / late, Life = late * 1.8f, From = size, To = size * 0.8f, Heat = 2.2f, Long = 1.2f });
+                        for (int n = 0; n < 2; n++)
+                            swarm.Throw(new Puff { Kind = PuffKind.Tongue, At = shot.From, Speed = to / late * (0.96f - 0.10f * n), Life = late, From = size * 1.1f, To = size * 1.5f, Heat = 1.1f, Long = 2.4f, Curl = 0.1f });
+                    }
+                    Breath(shot.From, way, 6, 0.5f, 0.5f, 2.0f, 0.028f);
                     break;
                 default:
-                    shot.Body = Fx.Bodies.Take(BodyShape.Orb);
-                    Fx.Bodies.Power(shot.Body, 1.9f);
+                    Breath(shot.From, way, shot.Kind == CastKind.Great ? 26 : 11, 0.30f, 0.8f, 3.6f, 0.050f);
                     break;
             }
-            // The breath out: a short tongue of fire from the fist itself.
-            for (int n = swarm.Some(shot.Kind == CastKind.Great ? 26 : 11); n > 0; n--)
-                Flame(shot.From + swarm.Within() * 0.012f, (way + swarm.Within() * 0.30f) * swarm.Range(0.8f, 3.6f), swarm.Range(0.10f, 0.24f), 0.014f, swarm.Range(0.028f, 0.050f), 1.1f, 2.0f, 0.8f, 0.4f, 5f);
             for (int n = swarm.Some(5); n > 0; n--)
                 Ember(shot.From, (way + swarm.Within() * 0.5f) * swarm.Range(1f, 4f), swarm.Range(0.25f, 0.6f), swarm.Range(0.0018f, 0.0034f), 1.4f, -1.2f);
         }
+
+        // A short tongue of fire from the hand itself.
+        private void Breath(Vector3 from, Vector3 way, int pieces, float wide, float slowest, float fastest, float size)
+        {
+            for (int n = Fx.Swarm.Some(pieces); n > 0; n--)
+                Flame(from + Fx.Swarm.Within() * 0.012f, (way + Fx.Swarm.Within() * wide) * Fx.Swarm.Range(slowest, fastest), Fx.Swarm.Range(0.10f, 0.24f), 0.014f, Fx.Swarm.Range(size * 0.55f, size), 1.1f, 2.0f, 0.8f, 0.4f, 5f);
+        }
+
+        private void Glow(Vector3 at, float size, float life, float power)
+            => Fx.Swarm.Throw(new Puff { Kind = PuffKind.Glow, At = at, Life = life, From = size * 0.6f, To = size, Heat = power, Long = 1f });
+
+        private const float HookRound = 0.42f, CoalSpread = 0.14f;
+        private const int   CoalsEachSide = 3;
 
         public override void Fly(ref Shot shot, Vector3 at, float share, float seconds)
         {
@@ -329,10 +408,10 @@ namespace Fenrir.Stage
             Vector3 way = far > 1e-5f ? step / far : (shot.Target - shot.From).normalized;
             bool great = shot.Kind == CastKind.Great || shot.Kind == CastKind.Burst;
             float every;
-            if (shot.Kind == CastKind.Lash)
+            if (shot.Kind == CastKind.Lash && shot.Look != ThrownLook.Coals)
             {
                 (Vector3 sweep, Vector3 lick) = Fan(shot);
-                float size = Mathf.Lerp(LashFrom, LashTo, share) * (0.9f + 0.1f * shot.Power);
+                float size = Mathf.Lerp(LashFrom, shot.Look == ThrownLook.Hook ? HookTo : shot.Look == ThrownLook.Wing ? WingTo : LashTo, share) * (0.9f + 0.1f * shot.Power);
                 Fx.Bodies.Place(shot.Body, at, Quaternion.LookRotation(Vector3.Cross(sweep, lick), lick), Vector3.one * size);
                 Fx.Bodies.Grow(shot.Body, share * 2.6f + 0.12f);
                 every = LashFlameEvery;
@@ -344,8 +423,12 @@ namespace Fenrir.Stage
             }
             else
             {
-                float size = (great ? GreatSize : BoltSize) * Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(share * 4f)) * (0.85f + 0.15f * shot.Power);
-                Fx.Bodies.Place(shot.Body, at, Quaternion.LookRotation(way) * Quaternion.Euler(0f, 0f, Fx.Clock * 500f), new Vector3(size, size, size * (great ? 1.35f : BoltStretch)));
+                (float wide, float stretch) = shot.Look switch
+                {
+                    ThrownLook.Cinder => (0.72f, 2.0f), ThrownLook.Straight => (1.0f, 3.8f), ThrownLook.Bloom => (1.35f, 1.2f), ThrownLook.Coals => (0.45f, 1.4f), _ => (1f, BoltStretch),
+                };
+                float size = (great ? GreatSize : BoltSize) * Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(share * 4f)) * (0.85f + 0.15f * shot.Power) * wide;
+                Fx.Bodies.Place(shot.Body, at, Quaternion.LookRotation(way) * Quaternion.Euler(0f, 0f, Fx.Clock * 500f), new Vector3(size, size, size * (great ? 1.35f : stretch)));
                 every = great ? GreatFlameEvery : BoltFlameEvery;
                 for (shot.Carry += far; shot.Carry > every; shot.Carry -= every)
                     Flame(at - way * (shot.Carry + size * 0.4f) + swarm.Within() * (size * 0.30f), way * swarm.Range(0.6f, 2.2f) + swarm.Within() * 0.35f, swarm.Range(0.14f, great ? 0.46f : 0.32f),
@@ -361,8 +444,8 @@ namespace Fenrir.Stage
             float side = Arms[shot.Arm].Side;
             return shot.Way switch
             {
-                Slash.Left  => ((-right + up * 0.10f).normalized, (up * 0.90f + back * 0.45f).normalized),
-                Slash.Right => ((right + up * 0.10f).normalized, (up * 0.90f + back * 0.45f).normalized),
+                Slash.Left  => ((-right + up * (0.10f + shot.Tilt)).normalized, (up * 0.90f + back * 0.45f).normalized),
+                Slash.Right => ((right + up * (0.10f + shot.Tilt)).normalized, (up * 0.90f + back * 0.45f).normalized),
                 Slash.Up    => ((up - right * (side * 0.15f)).normalized, (right * (side * 0.85f) + back * 0.50f).normalized),
                 _           => ((-up - right * (side * 0.15f)).normalized, (right * (side * 0.85f) + back * 0.50f).normalized),
             };
@@ -376,16 +459,37 @@ namespace Fenrir.Stage
             Vector3 way = (shot.Target - shot.From).normalized, back = -way;
             bool great = shot.Kind == CastKind.Great || shot.Kind == CastKind.Burst;
             float p = shot.Power;
-            if (shot.Kind == CastKind.Lash)
+            if (!great) Glow(at + back * 0.12f, 0.22f, 0.10f, 1.1f);
+            if (shot.Look == ThrownLook.Coals)
+            {
+                Fx.Bodies.LetGo(shot.Body, 0.05f);
+                for (int k = -CoalsEachSide; k <= CoalsEachSide; k++)
+                {
+                    Vector3 on = at + Fx.Eye.right * (k * CoalSpread) + Fx.Eye.up * swarm.Range(-0.16f, 0.06f) + back * 0.05f;
+                    for (int n = swarm.Some(4); n > 0; n--) Ember(on, back * swarm.Range(0.3f, 1.4f) + swarm.Within() * 1.4f, swarm.Range(0.25f, 0.6f), swarm.Range(0.002f, 0.004f), 1.5f, -3.5f);
+                    for (int n = swarm.Some(3); n > 0; n--) Flame(on, swarm.Within() * 0.8f + back * 0.3f, swarm.Range(0.12f, 0.26f), 0.018f, 0.034f, 1.1f);
+                    if (k % 2 == 0) Catch(on, 1.2f, 0.55f);
+                }
+                Fx.Scorch.Burn(Fx.Victim, at + Fx.Eye.right * CoalSpread, way, 0.050f);
+                Fx.Scorch.Burn(Fx.Victim, at - Fx.Eye.right * CoalSpread, way, 0.045f);
+                Fx.Sparks.Fly(at + back * 0.08f, back * 0.5f + Vector3.down * 0.2f, Spark, 0.7f * p, 0.30f);
+            }
+            else if (shot.Kind == CastKind.Lash)
             {
                 (Vector3 sweep, Vector3 lick) = Fan(shot);
-                Fx.Bodies.LetGo(shot.Body, 0.20f, sweep * 0.7f + way * 0.3f);
+                Fx.Scorch.Burn(Fx.Victim, at + sweep * 0.09f, way, 0.075f);
+                Fx.Scorch.Burn(Fx.Victim, at - sweep * 0.06f, way, 0.060f);
+                if (shot.Look == ThrownLook.Wick)
+                    // It climbs what it has hit.
+                    for (int n = swarm.Some(16); n > 0; n--)
+                        Flame(at + back * 0.06f + swarm.Within() * 0.06f + Vector3.down * 0.18f, Vector3.up * swarm.Range(1.0f, 3.4f), swarm.Range(0.18f, 0.36f), 0.022f, swarm.Range(0.026f, 0.044f), 1.2f, 3.0f, 1.2f, 0.2f, 3f);
+                Fx.Bodies.LetGo(shot.Body, 0.26f, sweep * 0.7f + way * 0.3f);
                 for (int n = swarm.Some(18 * p); n > 0; n--)
                 {
                     float along = swarm.Range(-0.36f, 0.36f);
                     Flame(at + sweep * along + back * 0.05f, sweep * swarm.Range(0.4f, 2.0f) + lick * swarm.Range(0.1f, 0.7f) + back * 0.25f, swarm.Range(0.18f, 0.40f), 0.024f, swarm.Range(0.035f, 0.058f), 1.0f);
                 }
-                Fx.Sparks.Fly(at + back * 0.08f, sweep * 1.1f + back * 0.35f + Vector3.up * 0.2f, Spark, 0.55f * p, 0.35f);
+                Fx.Sparks.Fly(at + back * 0.08f, sweep * 1.1f + back * 0.35f + Vector3.up * 0.2f, Spark, 0.85f * p, 0.40f);
                 Catch(at + sweep * 0.14f + lick * 0.02f, 1.3f, 0.85f);
                 Catch(at - sweep * 0.12f, 0.9f, 0.7f);
             }
@@ -393,13 +497,15 @@ namespace Fenrir.Stage
             {
                 Fx.Bodies.LetGo(shot.Body, great ? 0.14f : 0.07f);
                 float reach = great ? 2.2f : 1f;
-                for (int n = swarm.Some(great ? 46 : 15); n > 0; n--)
+                Fx.Scorch.Burn(Fx.Victim, at, way, great ? 0.20f : 0.085f);
+                for (int n = swarm.Some(great ? 46 : 24); n > 0; n--)
                 {
                     Vector3 off = Vector3.ProjectOnPlane(swarm.Within(), way).normalized;
-                    Flame(at + back * 0.05f + off * 0.03f, off * (swarm.Range(0.5f, 1.9f) * reach) + back * swarm.Range(0f, 0.7f), swarm.Range(0.16f, great ? 0.55f : 0.36f),
-                          0.026f * Mathf.Sqrt(reach), swarm.Range(0.038f, 0.062f) * Mathf.Sqrt(reach), swarm.Range(0.85f, 1.25f), 1.8f, 1.4f, 0.4f, 3.4f);
+                    Flame(at + back * 0.05f + off * 0.03f, off * (swarm.Range(0.6f, 2.6f) * reach) + back * swarm.Range(0f, 0.9f), swarm.Range(0.10f, great ? 0.55f : 0.24f),
+                          0.026f * Mathf.Sqrt(reach), swarm.Range(0.038f, 0.062f) * Mathf.Sqrt(reach), swarm.Range(1.0f, 1.5f), 1.8f, 1.4f, 0.4f, 4.2f);
                 }
-                Fx.Sparks.Fly(at + back * 0.10f, back * 0.6f + Vector3.up * 0.35f, Spark, great ? 1.8f : 0.6f, great ? 0.9f : 0.4f);
+                if (shot.Look == ThrownLook.Cinder) _late = new Late { At = at + back * 0.10f, Way = back * 0.6f + Vector3.up * 0.35f, In = LateSeconds };
+                else Fx.Sparks.Fly(at + back * 0.10f, back * 0.6f + Vector3.up * 0.35f, Spark, great ? 1.8f : 1.0f, great ? 0.9f : 0.45f);
                 Catch(at, great ? 2.6f : 1.1f, great ? 1.4f : 0.85f);
                 if (great)
                 {
@@ -413,7 +519,18 @@ namespace Fenrir.Stage
             }
             for (int n = swarm.Some(great ? 8 : 3); n > 0; n--)
                 Smoke(at + Vector3.up * 0.10f + swarm.Within() * 0.08f, Vector3.up * swarm.Range(0.2f, 0.5f) + swarm.Within() * 0.2f, swarm.Range(0.6f, 1.1f), 0.05f, great ? 0.17f : 0.10f, 0.45f);
-            Fx.Light.Burst(at + back * 0.30f, Palette.Light, great ? 4.2f : 1.7f, great ? 5f : 3f, 0.07f);
+            Fx.Light.Burst(at + back * 0.30f, Palette.Light, great ? 4.2f : 2.7f, great ? 5f : 3f, great ? 0.07f : 0.05f);
+        }
+
+        // The sparks of the quickest blow, which come in after it.
+        private struct Late { public Vector3 At, Way; public float In; }
+        private const float LateSeconds = 0.075f;
+        private Late _late;
+
+        private void ComeLate(float seconds)
+        {
+            if (_late.In <= 0f || (_late.In -= seconds) > 0f) return;
+            Fx.Sparks.Fly(_late.At, _late.Way, Spark, 1.0f, 0.40f);
         }
 
         /// <summary>Something goes on burning here, and moves with whoever it is on.</summary>
@@ -441,41 +558,95 @@ namespace Fenrir.Stage
 
         // ── Defence and failure ───────────────────────────────────────────────
 
-        public override void Split(CasterHandsArm arm, Vector3 at, Vector3 way)
+        public override void Split(CasterHandsArm arm, Vector3 at, Vector3 travel)
         {
             SpellFxSwarm swarm = Fx.Swarm;
-            arm.Flare = 1.4f;
-            Vector3 along = (arm.Rig.OnForearm(1f) - arm.Rig.OnForearm(0f)).normalized;
-            // It bursts out of the whole forearm, and parts to either side of the blade.
-            for (int n = swarm.Some(30); n > 0; n--)
-            {
-                Vector3 from = arm.Rig.OnForearm(swarm.Range(0.45f, 1.15f));
-                Vector3 side = along * (swarm.Random01() < 0.5f ? -1f : 1f);
-                Flame(from + swarm.Within() * 0.02f, (way + side * 0.55f + swarm.Within() * 0.3f) * swarm.Range(0.8f, 3.2f) + Fx.Eye.forward * 0.8f, swarm.Range(0.14f, 0.34f), 0.018f, swarm.Range(0.036f, 0.060f), 1.15f, 2.2f, 0.8f, 0.4f, 4f);
-            }
-            Fx.Sparks.Fly(at, way * 0.9f + Fx.Eye.up * 0.5f, Spark, 1.3f, 0.7f);
-            Fx.Light.Burst(at, Palette.Light, 2.0f, 3.2f, 0.08f);
+            arm.Flare = 0.8f;
+            if (_claws >= 0) Fx.Bodies.LetGo(_claws, 0.06f);
+            // Against the blade and a little downwards along it, as a paw strikes.
+            Vector3 rake = (-travel + (Fx.Eye.right * (arm.Side * -0.35f) - Fx.Eye.up) * ClawsFall).normalized;
+            _claws    = Fx.Bodies.Take(BodyShape.Claws);
+            _clawAge  = 0f;
+            _clawsWay = rake;
+            Fx.Bodies.Grow(_claws, 0f);
+            Fx.Bodies.Power(_claws, 1.15f);
+            Fx.Bodies.Place(_claws, at + rake * (ClawsLong * ClawsAhead), Quaternion.LookRotation(Fx.Eye.forward, Vector3.Cross(Fx.Eye.forward, rake)), Vector3.one * ClawsLong);
+            for (int n = swarm.Some(9); n > 0; n--)
+                Flame(at + rake * swarm.Range(-0.10f, 0.06f) + swarm.Within() * 0.025f, rake * swarm.Range(0.5f, 2.2f) + swarm.Within() * 0.25f, swarm.Range(0.10f, 0.22f), 0.010f, swarm.Range(0.014f, 0.024f), 1.1f, 2.8f, 0.6f, 0.5f, 4f);
+            // The sparks go on the way the blade was going.
+            Fx.Sparks.Fly(at, travel * 1.2f + Fx.Eye.up * 0.15f + Fx.Eye.forward * 0.3f, Spark, 0.7f, 0.22f);
+            Fx.Light.Burst(at, Palette.Light, 1.1f, 2.0f, 0.04f);
         }
 
-        public override void GuardStruck(Vector3 at, float weight, bool perfect)
+        private void Rake(float seconds)
+        {
+            if (_claws < 0) return;
+            _clawAge += seconds;
+            Fx.Bodies.Grow(_claws, _clawAge / RakeSeconds);
+            if (_clawAge < RakeSeconds) return;
+            Fx.Bodies.LetGo(_claws, 0.12f, _clawsWay * 0.5f);
+            _claws = -1;
+        }
+        private const float RakeSeconds = 0.11f, ClawsLong = 0.34f, ClawsFall = 0.30f, ClawsAhead = 0.22f;
+        private int _claws = -1;
+        private float _clawAge;
+        private Vector3 _clawsWay;
+
+        public override void GuardStruck(float weight, bool perfect)
         {
             SpellFxSwarm swarm = Fx.Swarm;
-            Vector3 ahead = Fx.Eye.forward;
-            float w = Mathf.Clamp(weight, 0.3f, 1.5f);
-            for (int n = swarm.Some(perfect ? 24 : 10 * w); n > 0; n--)
+            SpellFxShield shield = Fx.Shield;
+            float w = Mathf.Clamp(weight, 0.3f, 1.4f);
+            // Somewhere in the upper half: that is where blades come from.
+            float share = swarm.Range(0.12f, 0.40f);
+            Vector3 off = OnRim(share);
+            float turn = share * 2f * Mathf.PI;
+            shield.Strike(new Vector2(Mathf.Cos(turn), Mathf.Sin(turn)) * 0.55f, w, perfect);
+            Vector3 at = shield.At + off * (shield.Radius * 0.55f);
+            if (perfect)
             {
-                Vector3 off = Vector3.ProjectOnPlane(swarm.Within(), ahead).normalized;
-                Flame(at + off * 0.05f, off * swarm.Range(0.5f, perfect ? 2.8f : 1.5f) + ahead * swarm.Range(0.2f, 1.2f), swarm.Range(0.12f, 0.30f), 0.014f, swarm.Range(0.026f, 0.042f), perfect ? 1.25f : 0.85f, 2.1f, 0.8f, 0.4f, 4f);
+                // The wolf goes for the enemy's hands, and what it was made of streams after it.
+                Vector3 towards = Fx.Eye.TransformVector(-_shieldSide * JawsReach.x, JawsReach.y, JawsReach.z);
+                Fx.Jaws.Leap(shield.At, shield.At + towards, Fx.Hot, Fx.Eye);
+                for (int n = swarm.Some(26); n > 0; n--)
+                {
+                    Vector3 way = OnRim(swarm.Random01());
+                    Flame(shield.At + way * (shield.Radius * 0.7f), way * swarm.Range(0.1f, 0.9f) + towards * swarm.Range(1.0f, 4.2f), swarm.Range(0.12f, 0.28f), 0.012f, swarm.Range(0.012f, 0.022f), 1.3f, swarm.Range(2.4f, 4.2f), 0.5f, 0.6f, 3.5f);
+                }
+                Fx.Sparks.Fly(at, off * 0.8f + Fx.Eye.forward * 0.7f, Spark, 1.0f, 0.5f);
+                foreach (CasterHandsArm arm in Arms) arm.Flare = 1.2f;
+                Fx.Light.Burst(shield.At + towards * 0.7f, Palette.Light, 2.2f, 3.2f, 0.06f);
+                return;
             }
-            Fx.Sparks.Fly(at + ahead * 0.05f, Fx.Eye.up * 0.6f + ahead * 0.5f, Spark, perfect ? 1.3f : 0.7f * w, perfect ? 0.7f : 0.35f);
-            foreach (CasterHandsArm arm in Arms)
+            Shed(at, off, w);
+            Fx.Sparks.Fly(at, off * 0.9f + Fx.Eye.up * 0.3f, Spark, 0.8f * w, 0.35f);
+            Fx.Light.Burst(at, Palette.Light, 0.9f, 2.4f, 0.05f);
+        }
+        private static readonly Vector3 JawsReach = new Vector3(0.36f, 0.00f, 0.50f);
+        private float _shieldSide => _bearer != null ? _bearer.Side : -1f;
+
+        // Glowing splinters off the plates that were struck.
+        private void Shed(Vector3 at, Vector3 off, float weight)
+        {
+            SpellFxSwarm swarm = Fx.Swarm;
+            for (int n = swarm.Some(22f * weight); n > 0; n--)
             {
-                if (perfect) arm.Flare = 1.2f;
-                else arm.Guttered = Mathf.Max(arm.Guttered, 0.45f * w);
+                Vector3 from = at + swarm.Within() * (ShieldRadius * 0.35f);
+                Vector3 speed = off * swarm.Range(0.2f, 1.8f) + swarm.Within() * 0.9f - Fx.Eye.forward * swarm.Range(-0.3f, 0.4f);
+                if (swarm.Random01() < 0.3f) Flame(from, speed, swarm.Range(0.14f, 0.32f), 0.012f, swarm.Range(0.010f, 0.018f), 1.1f, swarm.Range(1.6f, 3.0f), 0.4f, 0.8f, 3f);
+                else Ember(from, speed * 1.2f, swarm.Range(0.35f, 0.8f), swarm.Range(0.0022f, 0.0060f), 1.45f, -4f);
             }
-            Fx.Light.Burst(at, Palette.Light, perfect ? 1.8f : 0.8f, 2.6f, 0.06f);
+        }
+        public override void GuardBeaten()
+        {
+            // The pieces do most of it: only a little fire and dust go with them.
+            for (int n = Fx.Swarm.Some(16); n > 0; n--) Shed(Fx.Shield.At + OnRim(Fx.Swarm.Random01()) * (ShieldRadius * 0.7f), OnRim(Fx.Swarm.Random01()), 0.06f);
+            for (int n = Fx.Swarm.Some(7); n > 0; n--) Smoke(Fx.Shield.At + Fx.Swarm.Within() * ShieldRadius, Fx.Swarm.Within() * 0.4f + Fx.Eye.up * 0.2f, Fx.Swarm.Range(0.7f, 1.3f), 0.03f, 0.08f, 0.5f);
+            Fx.Shield.Shatter();
+            Fx.Sparks.Fly(Fx.Shield.At, -Fx.Eye.forward * 0.3f + Fx.Eye.up * 0.1f, Spark, 0.9f, 0.4f);
         }
 
+        // Rags of fire torn off the rim round this place, thrown outwards and past the player.
         public override void Fail(CasterHandsArm arm)
         {
             SpellFxSwarm swarm = Fx.Swarm;

@@ -27,7 +27,7 @@ namespace Fenrir.Stage
         public float   Flare;                  // a moment of more fire after a cast
         public float   PourTime, SinceCast = 100f;
         public int     Chain = -1;
-        public int     Jet = -1, Shield = -1, Orb = -1;
+        public int     Jet = -1, Orb = -1;
         public float   FlameCarry, PalmCarry, PourCarry, OtherCarry;
 
         /// <summary>Of the palm, in the world, metres a second: what the flames are dragged along by.</summary>
@@ -42,6 +42,8 @@ namespace Fenrir.Stage
             Rig   = new CasterHandsRig(root, materials, model, index == 0);
         }
 
+        /// <summary>The shield is on this arm now. A cast from it lowers the shield for as long as it lasts.</summary>
+        public bool Shielded => Wards && !Motion.Busy;
         public bool Free => !Motion.Busy && !Pours && !Wards && Charge <= 0f;
 
         public void Track(float seconds)

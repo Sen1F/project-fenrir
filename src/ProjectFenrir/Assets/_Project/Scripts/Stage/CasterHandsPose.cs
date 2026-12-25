@@ -118,6 +118,8 @@ namespace Fenrir.Stage
 
         public ref readonly HandPose Shown => ref _shown;
         /// <summary>A move is still being played.</summary>
+        /// <summary>What part of a blow the hand is in, for whoever measures it.</summary>
+        public string Part => Busy ? "move" : "rest";
         public bool Busy => _time < _until;
 
         /// <summary>The move has done what it was for and only lingers.</summary>

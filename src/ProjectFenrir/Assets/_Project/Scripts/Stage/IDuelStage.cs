@@ -132,8 +132,10 @@ namespace Fenrir.Stage
         /// <summary>The weapon bursts on the enemy.</summary>
         void Shatters(Hand hand) { }
 
-        /// <summary>What can be seen of the caster at any moment, each 0..1: energy, the element's temper, what is left of the weapon.</summary>
-        void CasterIs(float energy, float temper, float weapon) { }
+        /// <summary>What can be seen of the caster at any moment. Energy is 0..1.</summary>
+        /// <param name="heat">The stage the element runs at, from 0.</param>
+        /// <param name="heatLeft">Seconds until that stage ends by itself.</param>
+        void CasterIs(float energy, int heat, float heatLeft) { }
 
         /// <summary>How many of the player's marks burn on the enemy.</summary>
         void EnemyMarked(int marks) { }

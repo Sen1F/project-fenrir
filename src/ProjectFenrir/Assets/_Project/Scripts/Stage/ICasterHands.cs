@@ -21,6 +21,8 @@ namespace Fenrir.Stage
         void Conjure(Hand hand, bool held);
         void Shatter(Hand hand, Vector3 target);
         void Cut(Hand hand, Slash way, bool heavy);
+        /// <summary>How hot the element runs, 0 embers, 1 fire, 2 white, and the seconds until that ends by itself. Call it every frame.</summary>
+        void Heat(int stage, float left);
         void Fizzle(Hand hand);
         void Throw(float weight);
         void Drop();

@@ -17,11 +17,12 @@ namespace Fenrir.Tests.PlayMode
     /// Plays every move of the caster's hands before the waiting enemy and lays each one out on a sheet of
     /// pictures, frame after frame, because a single pose says nothing about a motion. Also times the
     /// frames and checks that nothing is allocated. Output goes to caster/ in the verify folder.
-    /// FENRIR_CASTER_ONLY, a comma-separated list of beats, draws only those.
+    /// FENRIR_CASTER_ONLY, a comma-separated list of beats, draws only those. FENRIR_CASTER_FULL, a list
+    /// of beat:seconds, names the moments to draw full size.
     /// </summary>
     public sealed class CasterHandsTests
     {
-        private const string OutputVariable = "FENRIR_VERIFY_OUT", OnlyVariable = "FENRIR_CASTER_ONLY";
+        private const string OutputVariable = "FENRIR_VERIFY_OUT", OnlyVariable = "FENRIR_CASTER_ONLY", FullVariable = "FENRIR_CASTER_FULL";
         private const string PlaceId   = "char_ravine";
         private const float  Frame     = 1f / 60f;
         private const int    TimeoutMs = 15 * 60 * 1000;
@@ -130,18 +131,48 @@ namespace Fenrir.Tests.PlayMode
         }
 
         [UnityTest, Timeout(TimeoutMs)]
+        public IEnumerator Moments_are_drawn_full_size()
+        {
+            string asked = Environment.GetEnvironmentVariable(FullVariable);
+            if (string.IsNullOrEmpty(asked)) Assert.Ignore("No moment was asked for.");
+            Build(StageQuality.Mac, FullWidth, FullHeight);
+            _sheet = new Texture2D(FullWidth, FullHeight, TextureFormat.RGB24, false);
+            var due = new List<(float At, string Name)>();
+            foreach (string moment in asked.Split(','))
+            {
+                string[] parts = moment.Split(':');
+                foreach (CasterHandsDemo.Beat beat in _demo.Beats)
+                    if (beat.Label == parts[0]) due.Add((beat.At + float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), $"full_{parts[0]}_{parts[1]}"));
+            }
+            due.Sort((a, b) => a.At.CompareTo(b.At));
+            yield return null;
+            for (int i = 0; i < 60; i++) Step(false);
+            foreach ((float at, string name) in due)
+            {
+                while (_demo.Clock < at) Step(true);
+                yield return null;
+                _view.Eyes.Camera.Render();
+                Save(name);
+            }
+            CollectionAssert.IsEmpty(_errors);
+        }
+
+        [UnityTest, Timeout(TimeoutMs)]
         public IEnumerator Frames_are_timed_and_allocate_nothing([Values("phone", "mac")] string level)
         {
             bool phone = level == "phone";
             Build(phone ? StageQuality.Phone : StageQuality.Mac, phone ? PhoneWidth : FullWidth, phone ? PhoneHeight : FullHeight);
             _sheet = new Texture2D(_target.width, _target.height, TextureFormat.RGB24, false);
             yield return null;
-            // Once through the busiest part first, so that nothing is built for the first time while counting.
             for (int i = 0; i < 30; i++) Step(false);
+            Renderer[] swarm = Named("Swarm"), skin = Named("Skin"), rest = Others();
             var code = new List<double>();
-            var with = new List<double>();
-            var without = new List<double>();
+            var parts = new[] { "all", "no flames", "no skin", "no shapes or sparks", "none" };
+            var times = new List<double>[parts.Length];
+            for (int i = 0; i < parts.Length; i++) times[i] = new List<double>();
+            var table = new System.Text.StringBuilder("clock,code," + string.Join(",", parts) + "\n");
             var clock = new Stopwatch();
+            var now = new double[parts.Length];
             long allocated = 0;
             for (int i = 0; i < TimedFrames; i++)
             {
@@ -152,19 +183,49 @@ namespace Fenrir.Tests.PlayMode
                 _hands.Advance(Frame);
                 code.Add(clock.Elapsed.TotalMilliseconds);
                 allocated += GC.GetAllocatedBytesForCurrentThread() - before;
-                with.Add(Draw(clock));
-                if (i % 4 == 0) { _hands.Hide(true); without.Add(Draw(clock)); _hands.Hide(false); }
-                if (i == 90) { yield return null; Draw(clock); Save($"{level}_full"); }
-                if (i % 5 == 0) yield return null;
+                yield return null;
+                // Every part left out in turn, on the same picture, starting with another one each time:
+                // whatever else this machine is doing then falls on all of them alike.
+                for (int j = 0; j < parts.Length; j++)
+                {
+                    int part = (i + j) % parts.Length;
+                    Dim(swarm, part == 1 || part == 4);
+                    Dim(skin, part == 2 || part == 4);
+                    Dim(rest, part == 3 || part == 4);
+                    now[part] = Draw(clock);
+                    times[part].Add(now[part]);
+                }
+                Dim(swarm, false); Dim(skin, false); Dim(rest, false);
+                table.Append($"{_demo.Clock:F2},{code[i]:F2}");
+                foreach (double t in now) table.Append($",{t:F2}");
+                table.Append('\n');
+                if (i == 90) { Draw(clock); Save($"{level}_full"); }
             }
-            string line = $"{level}: {_target.width}x{_target.height}, hands and effects: code {At(code, 0.5):F2} ms median, {At(code, 0.95):F2} at 95%; "
-                        + $"a frame {At(with, 0.5):F2} ms with them, {At(without, 0.5):F2} without; 95%: {At(with, 0.95):F2} and {At(without, 0.95):F2}; {allocated / TimedFrames} bytes a frame (in the Editor)";
+            File.WriteAllText(Path.Combine(_folder, level + "_frames.csv"), table.ToString());
+            string line = $"{level}: {_target.width}x{_target.height}, code {At(code, 0.5):F2} ms median, {At(code, 0.95):F2} at 95%, {allocated / TimedFrames} bytes a frame (in the Editor)";
+            for (int i = 0; i < parts.Length; i++) line += $"\n  {parts[i],-20} {At(times[i], 0.5):F2} ms median, {At(times[i], 0.95):F2} at 95%";
             Debug.Log("[Caster] " + line);
             File.AppendAllText(Path.Combine(_folder, "report.txt"), line + "\n");
             CollectionAssert.IsEmpty(_errors);
         }
 
         // ── Tools ─────────────────────────────────────────────────────────────
+
+        private Renderer[] Named(string name) => Array.FindAll(AllOfHands(), r => r.name == name);
+        private Renderer[] Others() => Array.FindAll(AllOfHands(), r => r.name != "Swarm" && r.name != "Skin");
+
+        private Renderer[] AllOfHands()
+        {
+            var all = new List<Renderer>(_hands.GetComponentsInChildren<Renderer>(true));
+            all.AddRange(_view.Eyes.Head.Find("Arms").GetComponentsInChildren<Renderer>(true));
+            return all.ToArray();
+        }
+
+        // Left out of the picture without being switched off, which would cost time of its own.
+        private static void Dim(Renderer[] parts, bool dim)
+        {
+            foreach (Renderer part in parts) part.forceRenderingOff = dim;
+        }
 
         private double Draw(Stopwatch clock)
         {

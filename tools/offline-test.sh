@@ -10,7 +10,7 @@ OUT="${OUT:-$(mktemp -d)}"; mkdir -p "$OUT"
 DOTNET="$UA/NetCoreRuntime/dotnet"; CSC="$UA/DotNetSdkRoslyn/csc.dll"
 FW="$(ls -d "$UA/NetCoreRuntime/shared/Microsoft.NETCore.App"/*/ | tail -1)"
 VER="$(basename "$FW")"
-refs=(); for d in "$FW"*.dll; do "$DOTNET" --version >/dev/null 2>&1; refs+=(-r:"$d"); done
+refs=(); for d in "$FW"*.dll; do refs+=(-r:"$d"); done
 
 src=("${(@f)$(find "$S/Config" "$S/Traits" "$S/Duel" "$S/Run" -name '*.cs' ! -name 'ElementPalette.cs' 2>/dev/null)}")
 src+=("$S/Evolution/EvolutionCandidate.cs" "$S/Evolution/EvolutionChecker.cs"

@@ -15,6 +15,7 @@ using Fenrir.Stage;
 using Fenrir.Traits;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
@@ -23,7 +24,7 @@ namespace Fenrir.Tests.PlayMode
 {
     /// <summary>
     /// The ravine as a player meets it: the walk, the real duel lost, tried again and won.
-    /// The rules are asked directly for what a player would do; the controls have tests of their own.
+    /// The rules are asked directly for what a player would do; of the controls only the first press is tried, before the fight is there: the rest have tests of their own.
     /// Pictures, a report and the path of the enemy's sword go to stage-fight/ in the verify folder.
     /// </summary>
     public sealed class StageFightTests
@@ -38,6 +39,8 @@ namespace Fenrir.Tests.PlayMode
         private const int    Width = 1470, Height = 923;
         private const float  CanvasBeyondLens = 0.004f;
         private const int    MostPictures   = 240;
+        private const int    PressedFor     = 3;         // frames
+        private const float  AtOnce         = 0.1f;
 
         private const int    PlayerSeed     = 3, MostTries = 3;
         private static readonly string[] Followed = { "hips", "chest", "head", "hand.R", "hand.L", "foot.L", "foot.R" };
@@ -102,30 +105,7 @@ namespace Fenrir.Tests.PlayMode
         [UnityTest, Timeout(TimeoutMs)]
         public IEnumerator A_real_duel_is_lost_tried_again_and_won()
         {
-            ServiceLocator.Clear();
-            BehaviorEventBus.Clear();
-            Time.captureDeltaTime = Frame;
-            SceneManager.LoadScene(SceneRouter.SceneBootstrap);
-            SliceApp app = null;
-            yield return Until(() => (app = Object.FindAnyObjectByType<SliceApp>()) != null && app.GetComponentInChildren<TitleScreen>() != null, "the app should start");
-            _root = app.gameObject;
-            _screen = app.GetComponentInChildren<StageScreen>(true);
-            // The lesson slows the fight down until each thing is done; it has tests of its own.
-            PlayerPrefs.SetInt(KeyPrefix + "fenrir_ravine_lesson", 1);
-            _screen.Show(() => { });
-            yield return Until(() => _screen.Flow.Phase == StageDuelPhase.Walking, "entering should lead straight to the walk");
-            _view = Object.FindAnyObjectByType<PlaceView>();
-            LookThrough(_view.Eyes.Camera, app.GetComponentInChildren<Canvas>());
-            Assert.IsTrue(_view.Duel.Enemy.UsesModel, "the enemy should be the model, not the stand-in");
-            Shoot("the way in");
-
-            while (_screen.Flow.Phase != StageDuelPhase.Facing)
-            {
-                _screen.GoOn();
-                yield return Until(() => !_screen.Walker.Walking, "the walk should end");
-                yield return null;
-            }
-
+            yield return Meet();
             yield return Play("lost", loses: true);
             Assert.AreEqual(StageDuelPhase.Lost, _screen.Flow.Phase, "a slow and greedy player should lose");
             yield return Until(() => _screen.Flow.AnswersOpen, "a defeat should be followed by a question");
@@ -149,6 +129,57 @@ namespace Fenrir.Tests.PlayMode
             }
 
             Assert.IsFalse(OnboardingProgress.Paused);
+            Assert.AreEqual(0, _errors.Count, string.Join("\n", _errors));
+        }
+
+        /// <summary>From the start of the app to where the two come face to face.</summary>
+        private IEnumerator Meet()
+        {
+            ServiceLocator.Clear();
+            BehaviorEventBus.Clear();
+            Time.captureDeltaTime = Frame;
+            SceneManager.LoadScene(SceneRouter.SceneBootstrap);
+            SliceApp app = null;
+            yield return Until(() => (app = Object.FindAnyObjectByType<SliceApp>()) != null && app.GetComponentInChildren<TitleScreen>() != null, "the app should start");
+            _root = app.gameObject;
+            _screen = app.GetComponentInChildren<StageScreen>(true);
+            // The lesson slows the fight down until each thing is done; it has tests of its own.
+            PlayerPrefs.SetInt(KeyPrefix + "fenrir_ravine_lesson", 1);
+            _screen.Show(() => { });
+            yield return Until(() => _screen.Flow.Phase == StageDuelPhase.Walking, "entering should lead straight to the walk");
+            _view = Object.FindAnyObjectByType<PlaceView>();
+            LookThrough(_view.Eyes.Camera, app.GetComponentInChildren<Canvas>());
+            Assert.IsTrue(_view.Duel.Enemy.UsesModel, "the enemy should be the model, not the stand-in");
+            Shoot("the way in");
+
+            while (_screen.Flow.Phase != StageDuelPhase.Facing)
+            {
+                _screen.GoOn();
+                yield return Until(() => !_screen.Walker.Walking, "the walk should end");
+                yield return null;
+            }
+        }
+
+        [UnityTest, Timeout(TimeoutMs)]
+        public IEnumerator What_is_pressed_as_the_two_meet_is_done_first()
+        {
+            yield return Meet();
+            using var desk = new Desk();
+            yield return null;
+            Assert.AreEqual(StageDuelPhase.Facing, _screen.Flow.Phase, "there should still be time before the fight");
+            desk.Keys.Add(Key.D);
+            for (int i = 0; i < PressedFor; i++) { desk.Send(); yield return null; }
+            desk.Keys.Clear();
+            desk.Send();
+            Assert.AreEqual(StageDuelPhase.Facing, _screen.Flow.Phase, "the key should be up again before the fight is there");
+
+            yield return Until(() => _screen.Fight != null && _screen.Fight.Engine != null, "a fight should begin");
+            DuelEngine engine = _screen.Fight.Engine;
+            float dodged = -1f;
+            engine.OnEvent += e => { if (e.Type == DuelEventType.PlayerDodged && dodged < 0f) dodged = engine.Time; };
+            yield return Until(() => engine.Time > AtOnce, "the rules should start");
+            Assert.AreEqual(0f, dodged, Frame, "the sidestep should be the first thing that happens");
+            Assert.AreEqual(Evasion.Right, engine.LastEvasion);
             Assert.AreEqual(0, _errors.Count, string.Join("\n", _errors));
         }
 

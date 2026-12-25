@@ -95,13 +95,14 @@ namespace Fenrir.Stage
         private static readonly Vector3 DrawnIn = new Vector3(0f, -0.004f, -0.020f), OutOfSight = new Vector3(0.080f, -0.045f, 0f);
 
         /// <summary>
-        /// A strike of this arm has met the enemy. The fist stays where it is; the elbow behind it gives and
-        /// settles, also while the picture stands still.
+        /// A strike of this arm has met the enemy. The fist stays where it is; the elbow and the body behind it
+        /// give and settle, also while the picture stands still.
         /// </summary>
         public void Meets(int arm, float weight)
         {
             _met = arm;
             _give.Meet(ElbowGives * weight);
+            _body.Meets();
         }
         private int _met = -1;
         private Spring3 _give = new Spring3(GiveHz, GiveDamping);

@@ -4,7 +4,7 @@ namespace Fenrir.Stage
 {
     /// <summary>
     /// The turn of the hips behind a blow, as the eyes feel it: a little back while the fist is loaded,
-    /// into the blow just ahead of the arm, dead still while it is held, and back.
+    /// into the blow just ahead of the arm, dead still until it has met something, and back.
     /// </summary>
     internal sealed class BodyTurn
     {
@@ -24,6 +24,13 @@ namespace Fenrir.Stage
             (_degrees, _metres) = (degrees, metres);
             (_wind, _drive, _set, _back) = (Mathf.Max(1e-3f, wind), Mathf.Max(1e-3f, drive * Leads), set + drive * (1f - Leads), Mathf.Max(1e-3f, back));
             _time = 0f;
+        }
+
+        /// <summary>The blow has met something: the body gives way at once, while the fist still stands.</summary>
+        public void Meets()
+        {
+            float over = _wind + _drive + _set;
+            if (_time >= _wind + _drive && _time < over) _time = over;
         }
 
         public void Advance(float seconds)

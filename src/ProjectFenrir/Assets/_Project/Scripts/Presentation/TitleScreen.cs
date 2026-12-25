@@ -22,6 +22,7 @@ namespace Fenrir.Presentation
         private const string FormsCaption     = "Forms";
         private const string JournalCaption   = "Journal";
         private const string SettingsCaption  = "Settings";
+        private const string StageCaption     = "3D stage";
 
         private const int   TitleFontSize     = 150;
         private const float BackdropDim       = 0.35f;
@@ -54,6 +55,9 @@ namespace Fenrir.Presentation
         private const float SmallRowXMax      = 0.78f;
         private const float SmallGap          = 0.015f;
 
+        // Only in development builds: out of the way, in the top corner.
+        private const float StageXMin         = 0.86f, StageXMax = 0.98f, StageTop = 0.965f;
+
         private const float FirstDelay        = 0.25f;
         private const float Stagger           = 0.18f;
         private const float FadeSeconds       = 0.9f;
@@ -63,13 +67,13 @@ namespace Fenrir.Presentation
         private RectTransform _titleBlock, _subtitleBlock, _ruleBlock;
         private Image _halo, _rule;
         private Text _subtitle;
-        private Button _continue, _newRun, _forms, _journal, _settings;
+        private Button _continue, _newRun, _forms, _journal, _settings, _stage;
         private RectTransform _menu;
         private CanvasGroup _confirm;
         private CanvasGroup[] _staggered;
 
         private bool _canContinue;
-        private Action _onContinue, _onNewRun, _onCodex, _onJournal, _onSettings;
+        private Action _onContinue, _onNewRun, _onCodex, _onJournal, _onSettings, _onStage;
         private bool _done;
 
         protected override void Build()
@@ -97,13 +101,15 @@ namespace Fenrir.Presentation
             _forms    = Ui.TextButton(_menu, "Forms", FormsCaption, () => Fire(_onCodex));
             _journal  = Ui.TextButton(_menu, "Journal", JournalCaption, () => Fire(_onJournal));
             _settings = Ui.TextButton(_menu, "Settings", SettingsCaption, () => Fire(_onSettings));
+            _stage    = Ui.TextButton(_menu, "Stage", StageCaption, () => Fire(_onStage));
+            Ui.Anchor((RectTransform)_stage.transform, StageXMin, StageTop - Ui.TouchHeight, StageXMax, StageTop);
             BuildConfirm();
 
             _staggered = new[]
             {
                 Ui.Group(_titleBlock.gameObject), Ui.Group(_subtitleBlock.gameObject), Ui.Group(_ruleBlock.gameObject),
                 Ui.Group(_continue.gameObject), Ui.Group(_newRun.gameObject),
-                Ui.Group(_forms.gameObject), Ui.Group(_journal.gameObject), Ui.Group(_settings.gameObject),
+                Ui.Group(_forms.gameObject), Ui.Group(_journal.gameObject), Ui.Group(_settings.gameObject), Ui.Group(_stage.gameObject),
             };
         }
 
@@ -118,9 +124,10 @@ namespace Fenrir.Presentation
             PlaceRow(Ui.TextButton(panel, "Abandon", AbandonCaption, () => Fire(_onNewRun)), 2);
         }
 
+        /// <param name="onStage">The way to the 3D stage, or null to leave its button out.</param>
         /// <param name="notice">Something the player must be told once, in place of the subtitle; null for none.</param>
         public void Show(bool canContinue, int runNumber, string notice, Action onContinue, Action onNewRun,
-                         Action onCodex, Action onJournal, Action onSettings)
+                         Action onCodex, Action onJournal, Action onSettings, Action onStage = null)
         {
             _canContinue = canContinue;
             _onContinue  = onContinue;
@@ -128,6 +135,7 @@ namespace Fenrir.Presentation
             _onCodex     = onCodex;
             _onJournal   = onJournal;
             _onSettings  = onSettings;
+            _onStage     = onStage;
             _done        = false;
 
             Color accent = App.Accent;
@@ -138,6 +146,7 @@ namespace Fenrir.Presentation
             _subtitle.text  = notice ?? SubtitleText;
             _subtitle.color = notice != null ? Ui.Bone : Ui.Faint;
 
+            _stage.gameObject.SetActive(onStage != null);
             _continue.gameObject.SetActive(canContinue);
             int row = 0;
             if (canContinue) PlaceRow(_continue, row++);

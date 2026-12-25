@@ -6,6 +6,7 @@ using Fenrir.Core;
 using Fenrir.Duel;
 using Fenrir.Run;
 using Fenrir.Save;
+using Fenrir.Stage;
 using Fenrir.Traits;
 using UnityEngine;
 
@@ -48,6 +49,7 @@ namespace Fenrir.Presentation
         private DuelScreen      _duel;
         private ShrineScreen    _shrine;
         private DeathScreen     _death;
+        private StageScreen     _stage;
         private SummaryScreen   _summary;
 
         public Backdrop Backdrop { get; private set; }
@@ -127,6 +129,7 @@ namespace Fenrir.Presentation
             _shrine    = AddScreen<ShrineScreen>();
             _death     = AddScreen<DeathScreen>();
             _summary   = AddScreen<SummaryScreen>();
+            if (Debug.isDebugBuild) _stage = AddScreen<StageScreen>();
         }
 
         private T AddScreen<T>() where T : SliceScreen
@@ -208,7 +211,8 @@ namespace Fenrir.Presentation
                         onNewRun:   BeginNewRun,
                         onCodex:    () => _codex.Show(_save.Current.Codex, known, ShowTitle),
                         onJournal:  () => _journal.Show(Character.JournalEntries, ShowTitle),
-                        onSettings: () => _settings.Show(ShowTitle));
+                        onSettings: () => _settings.Show(ShowTitle),
+                        onStage:    _stage != null ? () => _stage.Show(ShowTitle) : (Action)null);
             _notice = null;
         }
 

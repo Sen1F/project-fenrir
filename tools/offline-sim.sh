@@ -13,6 +13,6 @@ src+=("$S/Evolution/EvolutionCandidate.cs" "$S/Evolution/EvolutionChecker.cs"
       "$S/Combat/DeathClassifier.cs" "$S/Entities/Player/PlayerDeathType.cs"
       "$S/Save/ISaveManager.cs" "$S/Save/SaveData.cs")
 "$DOTNET" "$CSC" -nologo -target:exe -langversion:9.0 -nowarn:CS1701,CS1702,CS8632,CS0649 \
-  -out:"$OUT/fenrir-sim.dll" $refs "$ROOT/tools/offline/UnityShim.cs" "$ROOT/tools/offline/sim/Sim.cs" $src || exit 2
+  -out:"$OUT/fenrir-sim.dll" $refs "$ROOT/tools/offline/UnityShim.cs" "$ROOT"/tools/offline/sim/*.cs $src || exit 2
 print '{ "runtimeOptions": { "tfm": "net8.0", "framework": { "name": "Microsoft.NETCore.App", "version": "'"$(basename "$FW")"'" } } }' > "$OUT/fenrir-sim.runtimeconfig.json"
 "$DOTNET" "$OUT/fenrir-sim.dll" "$P/Assets/StreamingAssets/Config" "$@"

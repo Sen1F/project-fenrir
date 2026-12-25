@@ -255,7 +255,7 @@ class Solver:
         want = rz(yaw) @ rx(pitch)
         rel = rotvec(rc.T @ want)
         a = math.degrees(math.sqrt(float(rel @ rel)))
-        limit = 78.0
+        limit = 96.0
         soft = limit * math.tanh(a / limit) / a if a > 1e-3 else 1.0
         rhead = lean_turn(c["n"]) @ slerp(rc, want, float(c["look"][0]) * soft)
         rneck = slerp(rc, rhead, 0.45)

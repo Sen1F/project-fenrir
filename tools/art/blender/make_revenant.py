@@ -51,11 +51,13 @@ import revenant_motion as motion  # noqa: E402
 FPS = M.FPS
 
 
-def build():
+def build(only=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     groups = model.cloth_groups()
     bones = R.skeleton(model.chains(groups))
     clips = motion.clips()
+    if only:  # a quick look needs just these, the loops, and the blows that links lean on
+        clips = [c for c in clips if c.loop or c.name in only or c.chain and "follows" not in c.info]
     solver = R.Solver(bones)
     frames, report = M.animate(clips, solver, M.Cloth(groups, bones))
     rig = D.armature("ash_revenant", bones)
@@ -79,7 +81,7 @@ def build():
         if bad:
             print("  out of reach:", name, bad)
     for c in clips:
-        if c.contact:
+        if c.contact and "follows" not in c.info:
             tips = [frames[c.name][f]["sword_tip"][1] for f in range(c.contact - 2, c.contact + 3)]
             print("  tip", c.name, " ".join("(%.2f %.2f %.2f)" % tuple(t) for t in tips))
     return dict(rig=rig, body=body, sword=sword, rest=rest, clips=clips, actions=actions, frames=frames)
@@ -129,9 +131,18 @@ def numbers(s):
         e = {"length": round(c.length / FPS, 4), "loop": c.loop, "from": c.start, "to": c.end}
         if c.contact:
             e["contact"] = round(c.contact / FPS, 4)
+        if c.chain:
             e["chain"] = round(c.chain / FPS, 4)
+        if "follows" in c.info:
+            e["follows"], e["becomes"] = c.info["follows"], c.info["becomes"]
         if "travel" in c.info:
             e["travel"] = c.info["travel"]
+        if "moves" in c.info:
+            e["moves"] = [round(f / FPS, 4) for f in c.info["moves"]]
+        if "speed" in c.info:
+            e["speed"] = c.info["speed"]
+        if "ranged" in c.info:
+            e["ranged"] = True
         out[c.name] = e
     return {"model": "ash_revenant", "fps": FPS, "clips": out}
 
@@ -212,6 +223,7 @@ def check():
     print(f"      head joint in the ready pose {eyes.y:.2f} m up")
     worst = {}
     seams = {}
+    links = []
     ready = None
     for n in want:
         end = round(want[n]["length"] * FPS)
@@ -225,6 +237,10 @@ def check():
             w[0], w[1], w[2] = min(w[0], np.percentile(k, 0.5)), max(w[1], np.percentile(k, 99.5)), min(w[2], p[:, 1].min())
             if f in (0, end) and not (f == 0 and "travel" in want[n]):
                 seams.setdefault(want[n]["from"] if f == 0 else want[n]["to"], []).append((n, f, p.copy()))
+        if "follows" in want[n]:  # a link takes over exactly where the blow before it lets go
+            pose(want[n]["follows"], round(want[want[n]["follows"]]["chain"] * FPS))
+            links.append((np.abs(points("revenant_body") - seams[want[n]["from"]][0][2]).max(), n))
+            seams[want[n]["from"]].clear()
         if n == "idle":
             ready = 1
     for n, (lo, hi, low) in worst.items():
@@ -234,9 +250,10 @@ def check():
         if name in ("ready", "guard", "open") and ready:
             gap = max(np.abs(p - group[0][2]).max() for _, _, p in group)
             need(gap < 0.01, f"pose '{name}' identical at {len(group)} clip ends: worst {gap * 1000:.1f} mm")
+    need(max(links)[0] < 0.01, f"{len(links)} links begin where the blow before them lets go: worst {max(links)[0] * 1000:.1f} mm ({max(links)[1]})")
     # The blade in the hand, and pointing at the player at each contact.
     for n, c in want.items():
-        if "contact" in c:
+        if "contact" in c and "ranged" not in c and "follows" not in c:
             pose(n, round(c["contact"] * FPS))
             tip = rig.matrix_world @ rig.pose.bones["sword_tip"].head
             s = points("greatsword")
@@ -254,6 +271,7 @@ SHEETS = {
     "blows_2.jpg": ["blow_low", "blow_thrust", "blow_heavy"],
     "parried.jpg": ["aside_left", "aside_right", "aside_up", "guard_hit", "guard_break"],
     "hurt.jpg": ["reel_left", "reel_right", "reel_up", "reel_down", "finisher_hit", "recover"],
+    "moves.jpg": ["blow_thrown", "rush", "stalk_left", "stalk_right", "stalk_forward", "stalk_back"],
     "held.jpg": ["idle", "guard", "open", "approach", "taunt", "death"],
 }
 
@@ -261,7 +279,7 @@ SHEETS = {
 def main(args):
     if "--check" in args:
         return check()
-    s = build()
+    s = build(None if "--look" not in args else set(args) | (set(STRING) if {"string", "film"} & set(args) else set()))
     if "--look" in args:
         k = args.index("--look")
         where, names = args[k + 1], [a for a in args[k + 2:] if not a.startswith("--")]
@@ -270,6 +288,12 @@ def main(args):
             e = [float(v) for v in args[args.index("--eye") + 1].split(",")]
             names.remove(args[args.index("--eye") + 1])
             D.look(s["stage"][0], e[:3], e[3:])
+        if "string" in names:
+            names.remove("string")
+            strip(s, string_frames(s, STRING, 0), os.path.join(where, "string.png"), 14)
+        if "film" in names:
+            names.remove("film")
+            film(s, os.path.join(where, "string.mp4"), string_frames(s, STRING))
         if "model" in names:
             turntable(s, os.path.join(where, "model.png"))
         for n in names:
@@ -278,14 +302,17 @@ def main(args):
         return None
     if "--sheets" in args or "--video" in args:
         os.makedirs(PREVIEW, exist_ok=True)
-        dress(s, (240, 240))
+        dress(s, (200, 200))
         if "--sheets" in args:
             for f, names in SHEETS.items():
                 sheet(s, names, os.path.join(PREVIEW, f))
+            strip(s, string_frames(s, STRING, 0), os.path.join(PREVIEW, "string.jpg"), 14, 2)
             telegraphs(s, os.path.join(PREVIEW, "first_third.jpg"))
             turntable(s, os.path.join(PREVIEW, "model.jpg"))
         if "--video" in args:
-            film(s, os.path.join(PREVIEW, "blows.mp4"))
+            film(s, os.path.join(PREVIEW, "string.mp4"), string_frames(s, STRING))
+            film(s, os.path.join(PREVIEW, "blows.mp4"),
+                 [(c.name, f) for c in s["clips"] if c.name.startswith("blow_") and "ranged" not in c.info for f in range(c.length)])
         for o in [s["stage"][0], *s["stage"][1], s["text"]]:
             bpy.data.objects.remove(o)
     addon_utils.enable("io_scene_fbx")
@@ -304,7 +331,7 @@ def telegraphs(s, path):
         for part in (1 / 6, 1 / 3, 2 / 3):
             row = []
             for c in s["clips"]:
-                if c.contact:
+                if c.contact and "follows" not in c.info:
                     D.use(s["rig"], s["actions"][c.name])
                     bpy.context.scene.frame_set(round(c.contact * part))
                     s["text"].data.body = f"{c.name} {part:.2f}"
@@ -335,31 +362,44 @@ def turntable(s, path):
     print("sheet", path)
 
 
-def film(s, path):
-    """Every blow in a row at game speed, played the way a chain would run into the next."""
+STRING = ["blow_left", "left_to_right", "right_to_overhead", "overhead_to_low", "low_to_thrust"]
+
+
+def string_frames(s, names, lead_in=24):
+    """(clip, frame) for every film frame: idle, then each blow cut at the point where the next takes over."""
+    by = {c.name: c for c in s["clips"]}
+    out = [("idle", by["idle"].length - lead_in + f) for f in range(lead_in)]
+    for i, n in enumerate(names):
+        out += [(n, f) for f in range(by[n].chain if i < len(names) - 1 else by[n].length)]
+    return out + [("idle", f) for f in range(20)]
+
+
+def film(s, path, order):
+    """Plays clip frames back to back, exactly as the game would, at full speed."""
     sc = bpy.context.scene
     sc.render.resolution_x, sc.render.resolution_y = 640, 360
     s["text"].location.x = -math.tan(s["stage"][0].data.angle_y / 2) * 640 / 360 * 0.97
-    order = ["idle", "blow_left", "blow_right", "blow_overhead", "blow_low", "blow_thrust", "blow_heavy"]
-    by = {c.name: c for c in s["clips"]}
     rig = s["rig"]
-    use, start, names = [], 0, []
     D.use(rig, None)
     rig.animation_data.action = None
-    for n in order:
-        ln = 20 if n == "idle" else by[n].length
+    use, i = [], 0
+    while i < len(order):  # each unbroken run of a clip's frames becomes a strip
+        n, f0 = order[i]
+        k = i
+        while k + 1 < len(order) and order[k + 1] == (n, order[k][1] + 1):
+            k += 1
         tr = rig.animation_data.nla_tracks.new()
-        st = tr.strips.new(n, start, s["actions"][n])
-        st.action_frame_end = ln
+        st = tr.strips.new(n, i, s["actions"][n])
+        st.action_frame_start, st.action_frame_end = f0, order[k][1] + 0.999
+        st.frame_start = i
         if not st.action_slot:
             st.action_slot = s["actions"][n].slots[0]
-        names.append((start, n))
-        start += ln + 1
         use.append(tr)
-    sc.frame_start, sc.frame_end = 0, start - 1
+        i = k + 1
+    sc.frame_start, sc.frame_end = 0, len(order) - 1
 
     def caption(scene, *_):
-        s["text"].data.body = [n for f, n in names if f <= scene.frame_current][-1]
+        s["text"].data.body = order[min(scene.frame_current, len(order) - 1)][0]
     bpy.app.handlers.frame_change_pre.append(caption)
     im = sc.render.image_settings
     im.file_format = "FFMPEG"
@@ -372,6 +412,24 @@ def film(s, path):
     for tr in use:
         rig.animation_data.nla_tracks.remove(tr)
     print("film", path)
+
+
+def strip(s, order, path, wrap=12, step=1):
+    """The same frames laid out side by side."""
+    rows, row = [], []
+    with tempfile.TemporaryDirectory() as tmp:
+        now = None
+        by = {c.name: c for c in s["clips"]}
+        for n, f in order[::step]:
+            if n != now:
+                D.use(s["rig"], s["actions"][n])
+                now = n
+            bpy.context.scene.frame_set(f)
+            s["text"].data.body = f"{n} {f}" + ("  CONTACT" if f == by[n].contact else "")
+            row.append(D.shoot(os.path.join(tmp, "s.png")))
+    rows = [row[i:i + wrap] for i in range(0, len(row), wrap)]
+    D.save_sheet(rows, path)
+    print("sheet", path)
 
 
 main(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])

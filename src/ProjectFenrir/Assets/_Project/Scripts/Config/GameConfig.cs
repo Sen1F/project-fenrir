@@ -114,6 +114,8 @@ namespace Fenrir.Config
         public const int   WeaponWarnUses         = 2;
         /// <summary>Seconds an enemy takes to close the distance when it comes in with a string.</summary>
         public const float CloseInSeconds         = 0.4f;
+        /// <summary>A pointer that moves this share of the screen's height while pressed has flicked.</summary>
+        public const float FlickScreenFraction    = 0.035f;
         /// <summary>
         /// Drawing energy in (channelling): a step every half second, each larger than the last up
         /// to the largest. What was drawn is kept.

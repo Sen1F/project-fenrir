@@ -11,6 +11,12 @@ rebuilt fight has only been compiled, unit-tested and simulated: it has not been
 
 ---
 
+> **The player as a caster.** In the 3D duel the player casts with two hands instead of swinging a
+> sword: free bolts and sweeps, paid spells that pour or gather, marks, drawing energy, a conjured
+> weapon with a limit. The enemy's side of this model (strings, guard, answers, difficulty) is
+> unchanged. The caster's rules and the surface for other code are in `SPELLCASTING.md`, which wins
+> where this document speaks of the player's attacks and energy.
+
 ## 1. The loop
 
 Wear its guard down, break it, punish. Sections 1 to 4 were rewritten for this model; the Ash

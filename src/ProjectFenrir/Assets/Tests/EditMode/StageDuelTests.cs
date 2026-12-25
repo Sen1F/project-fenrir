@@ -133,5 +133,46 @@ namespace Fenrir.Tests.EditMode
             Assert.GreaterOrEqual(seen.Closings, seen.Openings - 1);
             Assert.LessOrEqual(seen.Worst, 1f / 60f + 0.001f);
         }
+
+        // What the watched duel promises: a defeat that takes a while, then a win with everything in it.
+        [Test]
+        public void TheWatchedPlayer_LosesWhenItShould_AndWinsWithEveryDefence()
+        {
+            const float frame = 1f / 60f;
+            const int tries = 40;
+            int won = 0, broken = 0;
+            var seen = new HashSet<string>();
+            for (int seed = 0; seed < tries; seed++)
+            {
+                foreach (bool loses in new[] { true, false })
+                {
+                    WatchedPlayer player = null;
+                    (Watcher watched, DuelEngine engine) = Fight(seed, frame, (rules, _) =>
+                    {
+                        if (player == null)
+                        {
+                            player = new WatchedPlayer(rules, loses, seed);
+                            rules.OnEvent += e =>
+                            {
+                                if (loses) return;
+                                if (e.Type == DuelEventType.StrikeDodged) seen.Add(((Evasion)e.Detail).ToString());
+                                else if (e.Type == DuelEventType.StrikeBlocked || e.Type == DuelEventType.StrikePerfectBlocked || e.Type == DuelEventType.StrikeParried) seen.Add(e.Type.ToString());
+                                else if (e.Type == DuelEventType.GuardBroken) broken++;
+                            };
+                        }
+                        player.Advance(frame);
+                    });
+                    if (loses)
+                    {
+                        Assert.AreEqual(DuelOutcome.Lost, engine.Outcome, $"seed {seed}");
+                        Assert.Greater(watched.Clock, 7f, "too quick to be believed");
+                    }
+                    else if (engine.Outcome == DuelOutcome.Won) won++;
+                }
+            }
+            Assert.GreaterOrEqual(won, tries - 2);
+            Assert.GreaterOrEqual(broken, tries * 2);
+            Assert.AreEqual(7, seen.Count, string.Join(", ", seen));
+        }
     }
 }

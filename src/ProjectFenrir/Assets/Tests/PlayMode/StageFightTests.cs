@@ -36,11 +36,9 @@ namespace Fenrir.Tests.PlayMode
         private const float  AgainWithin    = 2.5f;      // real seconds from the answer to the first instant of the rules
         private const int    Width = 1470, Height = 923;
         private const float  CanvasBeyondLens = 0.004f;
-        private const int    MostPictures   = 110;
+        private const int    MostPictures   = 140;
 
-        // How the scripted player answers.
-        private const float DodgeAt = 0.15f, ParryAt = 0.12f, GuardAt = 0.30f, PerfectAt = 0.08f;
-        private const int   HeavyEvery = 7;
+        private const int    PlayerSeed     = 3;
 
         private string _folder, _saves;
         private readonly List<string> _errors = new();
@@ -54,8 +52,7 @@ namespace Fenrir.Tests.PlayMode
         private RenderTexture _target;
         private Texture2D _copy;
         private float _clock;
-        private int _taken, _answers, _attacks;
-        private bool _answered;
+        private int _taken;
 
         [SetUp]
         public void SetUp()
@@ -126,15 +123,15 @@ namespace Fenrir.Tests.PlayMode
                 yield return null;
             }
 
-            yield return Play("lost", _ => { });
-            Assert.AreEqual(StageDuelPhase.Lost, _screen.Flow.Phase, "a player who does nothing should lose");
+            yield return Play("lost", loses: true);
+            Assert.AreEqual(StageDuelPhase.Lost, _screen.Flow.Phase, "a slow and greedy player should lose");
             yield return Until(() => _screen.Flow.AnswersOpen, "a defeat should be followed by a question");
             for (int i = 0; i < 30; i++) yield return null;
             Shoot("lost question");
 
             float asked = Time.realtimeSinceStartup;
             Assert.IsTrue(_screen.Flow.Again());
-            yield return Play("won", Answer, asked);
+            yield return Play("won", loses: false, asked);
             Assert.AreEqual(StageDuelPhase.Won, _screen.Flow.Phase, "a player who answers every blow should win");
             float won = Time.realtimeSinceStartup;
             foreach (float at in new[] { 0.1f, 0.6f, 1.2f, 2.0f, 3.5f })
@@ -157,7 +154,7 @@ namespace Fenrir.Tests.PlayMode
             }
         }
 
-        private IEnumerator Play(string name, Action<DuelEngine> answer, float asked = -1f)
+        private IEnumerator Play(string name, bool loses, float asked = -1f)
         {
             yield return Until(() => _screen.Fight != null && _screen.Fight.Engine != null, "a fight should begin");
             DuelEngine engine = _screen.Fight.Engine;
@@ -166,24 +163,26 @@ namespace Fenrir.Tests.PlayMode
             _wanted.Clear();
             _pictured.Clear();
             _path.Clear();
-            _path.AppendLine("time,clip,clip time,x,y,z,distance,state");
+            _path.AppendLine("time,clip,clip time,x,y,z,distance,state,rules");
             engine.OnEvent += Hear;
             foreach (float at in new[] { 0.1f, 0.6f }) _wanted.Add((at, $"entrance {at:F1}"));
 
             Transform tip = _view.Duel.Enemy.Body.BladeTip;
-            float began = -1f;
+            float began = -1f, played = 0f;
+            using var player = new WatchedPlayer(engine, loses, PlayerSeed);
             while (_screen.Flow.Phase == StageDuelPhase.Fighting && _clock < FightLimit)
             {
                 if (engine.Outcome == DuelOutcome.Ongoing && engine.Time > 0f)
                 {
                     if (began < 0f) began = Time.realtimeSinceStartup;
-                    answer(engine);
+                    player.Advance(engine.Time - played);
+                    played = engine.Time;
                 }
                 yield return null;
                 _clock += Frame;
                 Vector3 p = tip.position;
-                _path.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0:F3},{1},{2:F3},{3:F3},{4:F3},{5:F3},{6:F3},{7}",
-                    _clock, _view.Duel.Enemy.Clip, _view.Duel.Enemy.ClipTime, p.x, p.y, p.z, _view.Duel.Enemy.Distance, engine.Front?.State));
+                _path.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0:F3},{1},{2:F3},{3:F3},{4:F3},{5:F3},{6:F3},{7},{8:F4}",
+                    _clock, _view.Duel.Enemy.Clip, _view.Duel.Enemy.ClipTime, p.x, p.y, p.z, _view.Duel.Enemy.Distance, engine.Front?.State, engine.Time));
                 for (int i = _wanted.Count - 1; i >= 0; i--)
                 {
                     if (_clock < _wanted[i].at) continue;
@@ -208,8 +207,6 @@ namespace Fenrir.Tests.PlayMode
             switch (e.Type)
             {
                 case DuelEventType.TelegraphStarted:
-                    _answered = false;
-                    _answers++;
                     string blow = $"{e.Side}{(e.Flag ? " heavy" : "")}";
                     if (!_pictured.Add(blow)) break;
                     foreach (float before in new[] { 0.30f, 0.12f, 0.02f }) Want(e.Amount - before, $"{blow} {before * 100f:00} before");
@@ -232,38 +229,6 @@ namespace Fenrir.Tests.PlayMode
         }
 
         private void Want(float after, string name) => _wanted.Add((_clock + Mathf.Max(0f, after), name));
-
-        /// <summary>A steady player: a different defence each time, pressing between strings and in openings.</summary>
-        private void Answer(DuelEngine rules)
-        {
-            DuelEnemy enemy = rules.Front;
-            if (enemy == null) return;
-            if (enemy.State == EnemyState.Telegraph)
-            {
-                Strike strike = enemy.CurrentStrike;
-                float left = enemy.SecondsToImpact;
-                if (strike.Feint || _answered) return;
-                int kind = strike.Unblockable ? 0 : _answers % 6;
-                if (kind == 1 && left <= ParryAt && rules.CanAct) { rules.Slash(DuelRules.ParryFor(strike.Side)); _answered = true; }
-                else if (kind == 2 && left <= GuardAt || kind == 3 && left <= PerfectAt) rules.SetBlock(true);
-                else if ((kind == 0 || kind > 3) && left <= DodgeAt && rules.CanDodge)
-                {
-                    foreach (Evasion way in new[] { Evasion.Left, Evasion.Right, Evasion.Duck, Evasion.Back })
-                        if (DuelRules.Avoids(way, strike.Side)) { rules.Evade(way); break; }
-                    _answered = true;
-                }
-                return;
-            }
-            if (rules.IsBlocking) rules.SetBlock(false);
-            if (!rules.CanAct) return;
-            if (rules.IsCharging) { if (rules.IsChargeReady) rules.AttackRelease(); return; }
-            for (int slot = 0; slot < rules.SpellCount; slot++)
-                if (enemy.IsOpen && rules.CanCastSpell(slot)) { rules.CastSpell(slot); return; }
-            if (!enemy.IsOpen && enemy.Braced) return;
-            _attacks++;
-            if (enemy.IsOpen && _attacks % HeavyEvery == 0) rules.AttackPress();
-            else rules.Slash((SlashDirection)(_attacks % 4));
-        }
 
         // ── Pictures ──────────────────────────────────────────────────────────
 

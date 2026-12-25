@@ -24,6 +24,9 @@ namespace Fenrir.Stage
 
         public DuelEngine Engine { get; private set; }
 
+        /// <summary>Someone else plays: keys, mouse and touch do nothing in the fight.</summary>
+        internal bool HandsOff { set => _screen.HandsOff = value; }
+
         /// <param name="over">Where the duel's bars and controls go.</param>
         public static StageFight Create(SliceApp app, RectTransform over, PlaceView view)
         {

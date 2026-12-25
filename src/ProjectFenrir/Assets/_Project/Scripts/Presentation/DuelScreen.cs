@@ -134,7 +134,7 @@ namespace Fenrir.Presentation
         private static readonly Rect HealthAnchors  = new Rect(0.03f, 0.935f, 0.24f, 0.016f);
         private static readonly Rect EnergyAnchors  = new Rect(0.03f, 0.912f, 0.24f, 0.012f);
         // On the stage energy does not come back by itself, so it lies where the eyes already are: low, wide, between the hands.
-        private static readonly Rect StageEnergyAnchors = new Rect(0.36f, 0.035f, 0.28f, 0.016f);
+        private static readonly Rect StageEnergyAnchors = new Rect(0.36f, 0.105f, 0.28f, 0.016f);
         private static readonly Rect LevelAnchors   = new Rect(0.03f, 0.955f, 0.2f, 0.04f);
         private static readonly Rect StatusAnchors  = new Rect(0.03f, 0.855f, 0.3f, 0.05f);
         private static readonly Rect OpeningAnchors = new Rect(0.34f, 0.262f, 0.32f, 0.014f);
@@ -709,9 +709,12 @@ namespace Fenrir.Presentation
             if (_entrance > 0f) _entrance -= _seen.Advance(step);
             else
             {
-                WatchDevices();
-                ReadKeys();
-                ReadHold();
+                if (!HandsOff)
+                {
+                    WatchDevices();
+                    ReadKeys();
+                    ReadHold();
+                }
                 float speed  = _coach.TimeScale();
                 float played = _seen.Advance(step * speed);
                 _engine.Tick(played);
@@ -770,7 +773,10 @@ namespace Fenrir.Presentation
             _onFinished?.Invoke(_engine.Result);
         }
 
-        private bool InputLive => _engine != null && _entrance <= 0f && !_deciding && _engine.Outcome == DuelOutcome.Ongoing;
+        /// <summary>The fight is being played by a script; what the hands do is not read.</summary>
+        internal bool HandsOff { private get; set; }
+
+        private bool InputLive => !HandsOff && _engine != null && _entrance <= 0f && !_deciding && _engine.Outcome == DuelOutcome.Ongoing;
 
         private void ReadKeys()
         {

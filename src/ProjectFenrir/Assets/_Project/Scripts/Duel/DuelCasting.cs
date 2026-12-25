@@ -390,6 +390,7 @@ namespace Fenrir.Duel
             if (how == null && _poured[h] > 0f && enemy != null && enemy.IsOpen && enemy.StateTimer <= GameConfig.PourBurstWindowSeconds)
             {
                 bool finisher = IsFinisher(enemy);
+                _blowDirection = NoDirection;
                 burst = DamageEnemy(target, _poured[h] * GameConfig.PourBurstFraction, landedInOpening: true);
                 Raise(new DuelEvent(DuelEventType.SpellLanded, target, SideOf(hand), burst, true, _caster.ChoiceOf(hand)));
                 if (finisher) Finish(target, burst, NoDirection);
@@ -473,6 +474,7 @@ namespace Fenrir.Duel
 
             SpellDefinition spell = _setup.Spells[slot];
             int steps = Math.Max(1, _setup.Kit.Stream.Count);
+            NoteAttackAttempt();
             if (index > 0)
             {
                 if (!((ICastHost)this).Spend(spell.Cost * CostScale / steps)) return false;
@@ -499,6 +501,7 @@ namespace Fenrir.Duel
             }
             if (_empowerHits > 0) slashes *= 1f + _empowerBonus;
 
+            _blowDirection = NoDirection;
             float dealt = DamageEnemy(target, slashes * _slashDamage * ElementalMultiplier(_setup.PlayerElement, enemy.Definition.Element), open);
             _poured[hand == Hand.Left ? 0 : 1] += dealt;
             Raise(new DuelEvent(DuelEventType.SpellLanded, target, SideOf(hand), dealt, open, slot, index));

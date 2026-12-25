@@ -270,6 +270,66 @@ namespace Fenrir.Tests.EditMode
             Assert.IsTrue(engine.IsArmed);
         }
 
+        [Test]
+        public void ASpellCanBeChosenWhileTheHandRecovers()
+        {
+            DuelEngine engine = Fight(Idler());
+            engine.Bolt(Hand.Right);
+            Advance(engine, 0.2f);
+            Assert.IsTrue(engine.Choose(Hand.Right, Kindle));
+        }
+
+        // ── Weapon ────────────────────────────────────────────────────────────
+
+        [Test]
+        public void AWeaponWhoseLastCutIsKnockedAwayIsGone()
+        {
+            DuelEngine engine = Fight(Swordsman(tell: 1f), hp: 100f);
+            engine.Conjure();
+            Advance(engine, 0.5f);
+            while (engine.Hands.WeaponUsesLeft > 1)
+            {
+                if (engine.PlayerHp < 50f) engine.Evade(Evasion.Right);
+                engine.Bolt();
+                Advance(engine, 0.5f);
+            }
+            while (engine.Front.State != EnemyState.Telegraph) engine.Tick(Step);
+            while (engine.Front.State == EnemyState.Telegraph && engine.Front.SecondsToImpact > 0.11f) engine.Tick(0.002f);
+            engine.Bolt();
+            UntilHit(engine);
+            Assert.IsTrue(_events.Exists(e => e.Type == DuelEventType.CastEnded && e.Count == (int)CastEnd.Broken), "the cut should be knocked away");
+            Assert.AreEqual(0f, engine.WeaponLeft);
+            Assert.IsFalse(engine.IsArmed);
+        }
+
+        [Test]
+        public void PouringAtDeathsDoorCountsAsAttacking()
+        {
+            DuelEngine engine = Fight(Idler(), hp: 8f);
+            while (engine.Front.State != EnemyState.Telegraph) engine.Tick(Step);
+            Advance(engine, 1.9f);
+            engine.HandPress(Hand.Right);
+            Advance(engine, 2f);
+            Assert.AreEqual(DuelOutcome.Lost, engine.Outcome);
+            Assert.AreEqual(1, Count(DuelEventType.SpellCast));
+            Assert.AreEqual(Fenrir.Entities.Player.PlayerDeathType.Sacrifice, engine.Result.DeathType);
+        }
+
+        // ── What is told ──────────────────────────────────────────────────────
+
+        [Test]
+        public void AKillingPourReportsNoDirection()
+        {
+            DuelEngine engine = Fight(Idler(health: 60f), guard: 0.01f);
+            engine.Sweep(CastWay.Rising);
+            Advance(engine, 0.8f);
+            Assert.IsTrue(engine.Front.IsOpen);
+            engine.HandPress(Hand.Right);
+            Advance(engine, 1.9f);
+            Assert.AreEqual(DuelOutcome.Won, engine.Outcome);
+            Assert.AreEqual(-1, Last(DuelEventType.KillingBlow).Detail);
+        }
+
         // ── Any frame time ────────────────────────────────────────────────────
 
         [TestCase(CastShape.Bolt)]

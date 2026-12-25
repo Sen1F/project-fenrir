@@ -150,13 +150,14 @@ namespace Fenrir.Casting
         // ── Intents ───────────────────────────────────────────────────────────
 
         /// <summary>
-        /// Changes what a hand holds, in the middle of the fight and without a pause. False if the
-        /// hand is busy, or holds the weapon.
+        /// Changes what a hand holds, in the middle of the fight and without a pause: also while the
+        /// hand recovers or the caster reels. False while it is pressed, casts or holds the weapon.
         /// </summary>
         public bool Choose(Hand hand, int choice)
         {
             Unit unit = U(hand);
-            if (choice < 0 || choice >= Choices || unit.Armed || !IsFree(hand) || unit.Held) return false;
+            if (choice < 0 || choice >= Choices || unit.Armed || _great != null || unit.Cast != null || unit.Joined || unit.Streaming
+                || unit.Held) return false;
             if (unit.Choice == choice) return true;
             unit.Choice = choice;
             _host.HandsChanged();
@@ -387,6 +388,8 @@ namespace Fenrir.Casting
                 unit.Spent   = true;
                 unit.Recover = 0f;
             }
+            // The cut knocked away was the weapon's last: it is gone all the same.
+            if (Armed && _weaponUses <= 0) DropWeapon(shattered: false, spent: true);
         }
 
         // ── Time ──────────────────────────────────────────────────────────────

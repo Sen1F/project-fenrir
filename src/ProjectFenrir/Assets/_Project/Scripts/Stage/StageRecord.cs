@@ -100,7 +100,7 @@ namespace Fenrir.Stage
                 + "root_x,root_y,root_z,hips_x,hips_y,hips_z,chest_x,chest_y,chest_z,foot_l_x,foot_l_y,foot_l_z,toe_l_x,toe_l_y,toe_l_z,"
                 + "foot_r_x,foot_r_y,foot_r_z,toe_r_x,toe_r_y,toe_r_z,sword_hand_x,sword_hand_y,sword_hand_z,blade_tip_x,blade_tip_y,blade_tip_z,events");
             _events = Table("events.csv", "frame,fight,fight_time,event,side,amount,flag,detail,count,string,base,fake,words");
-            _clips  = Table("clips.csv", "clip,time,foot_l_x,foot_l_y,foot_l_z,toe_l_x,toe_l_y,toe_l_z,foot_r_x,foot_r_y,foot_r_z,toe_r_x,toe_r_y,toe_r_z");
+            _clips  = Table("clips.csv", "clip,time,chest_x,chest_y,chest_z,foot_l_x,foot_l_y,foot_l_z,toe_l_x,toe_l_y,toe_l_z,foot_r_x,foot_r_y,foot_r_z,toe_r_x,toe_r_y,toe_r_z");
             // The player mutes itself. What the renderer takes never reaches the loudspeaker.
             AudioListener.volume = 1f;
             _sound = new StageRecordSound(Path.Combine(folder, "sound.wav"), Rate);
@@ -197,7 +197,7 @@ namespace Fenrir.Stage
 
         private static string N(float value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 
-        /// <summary>The feet in every clip by itself, so that it can be told when one should stand still.</summary>
+        /// <summary>The feet and chest in every clip by itself: when a foot should stand still, and what is not the clip's doing.</summary>
         private void WriteClips()
         {
             DuelActor actor = _view.Duel.Enemy;
@@ -205,9 +205,9 @@ namespace Fenrir.Stage
             var root = new GameObject("StageRecordBody");
             ModelBody body = ModelBody.TryCreate(_view.Duel.Creature, root.transform, _view.Scene.Materials);
             if (body == null) { Destroy(root); return; }
-            foreach (Renderer part in body.Renderers) part.enabled = false;
-            var feet = new List<Transform>();
-            foreach (string name in new[] { "foot.l", "toe.l", "foot.r", "toe.r" }) feet.Add(Array.Find(body.Joints, joint => Plain(joint.name) == name));
+            foreach (Renderer drawn in body.Renderers) drawn.enabled = false;
+            var parts = new List<Transform>();
+            foreach (string name in new[] { "chest", "foot.l", "toe.l", "foot.r", "toe.r" }) parts.Add(Array.Find(body.Joints, joint => Plain(joint.name) == name));
 
             foreach (string clip in ClipNames(actor.Body))
             {
@@ -217,7 +217,7 @@ namespace Fenrir.Stage
                     float time = Mathf.Min(length, i / (float)Rate);
                     body.Pose(clip, time);
                     var row = new StringBuilder($"{clip},{N(time)}");
-                    foreach (Transform foot in feet) Add(row, root.transform, foot);
+                    foreach (Transform part in parts) Add(row, root.transform, part);
                     _clips.WriteLine(row.ToString());
                 }
             }

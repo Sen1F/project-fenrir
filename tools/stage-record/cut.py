@@ -28,6 +28,13 @@ BLIND, BLIND_FRAMES = 20, 6
 FOOT_LOW = 0.03              # metres above the lowest this foot gets
 FOOT_STILL = 0.25            # metres a second over the ground the clip walks on
 
+# What the enemy's body must do, and how often it may fail to.
+SLIDE = 0.05                 # metres a planted foot may move over the ground
+MOST_SLIDES = 1
+FLINCH, FLINCH_FRAMES = 0.04, 4      # metres its chest moves within so many frames of a cast that lands
+MOST_UNMOVED = 0
+SETTLES = 3                  # frames a foot is given to come to rest when a clip goes over into the next
+
 ANSWERS = {"StrikeHitPlayer", "StrikeBlocked", "StrikePerfectBlocked", "StrikeParried", "StrikeDodged"}
 
 
@@ -102,11 +109,15 @@ class Run:
                 if clip.startswith("stalk_") and any(low):
                     ground = tuple(sorted(m[x] for m, l in zip(moving, low) if l)[sum(low) // 2] for x in (0, 1))
                 stands[clip, side] = [l and ((m[0] - ground[0]) ** 2 + (m[1] - ground[1]) ** 2) ** 0.5 < FOOT_STILL for l, m in zip(low, moving)]
+        self.clips = dict(clips)
         for row in self.rows:
             for side in "lr":
+                # While one clip goes over into the next, the new one may want a foot down that is still in the air.
+                down = all(number(row[f"{part}_{side}_y"], 9.0) < lowest[f"{part}_{side}"] + FOOT_LOW for part in ("foot", "toe"))
                 known = stands.get((row["clip"], side))
                 at = round(number(row["clip_time"]) * RATE)
-                row["planted_" + side] = "" if not known else int(known[min(at, len(known) - 1)])
+                # A foot that the fight itself lifts to put it down elsewhere takes a step; it does not slide.
+                row["planted_" + side] = "" if not known else int(known[min(at, len(known) - 1)] and down)
 
     # ── Blows ─────────────────────────────────────────────────────────────────
 
@@ -158,6 +169,83 @@ class Run:
 
     def all(self, kind, **fields):
         return [e for e in self.events if e["type"] == kind and all(e[k] == v for k, v in fields.items())]
+
+
+# ── What the enemy's body does ───────────────────────────────────────────────
+
+def place(row, part, axes="xyz"):
+    return tuple(number(row[f"{part}_{a}"]) for a in axes)
+
+
+def far(a, b):
+    return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
+
+
+def slides(run):
+    """Every time a foot that its clip wants planted went further over the ground than it may."""
+    found = []
+    for side in "lr":
+        start = None
+        for i, row in enumerate(run.rows + [None]):
+            planted = row is not None and row["planted_" + side] == 1
+            if planted and start is None:
+                start = i
+            elif not planted and start is not None:
+                first = min(start + SETTLES, i - 1)
+                rest = place(run.rows[first], "foot_" + side, "xz")
+                gone = max(far(rest, place(run.rows[k], "foot_" + side, "xz")) for k in range(first, i))
+                if gone > SLIDE:
+                    found.append((first, i - 1, side, gone, run.rows[first]["clip"]))
+                start = None
+    return sorted(found)
+
+
+def by_itself(run, i, k):
+    """Where its chest would be k frames after frame i if nothing had struck it: where the clip of that
+    moment takes it. None if the recording is too old to know the chest of its clips."""
+    row, before = run.rows[i], run.rows[max(0, i - 1)]
+    rows = run.clips.get(row["clip"])
+    if not rows or "chest_x" not in rows[0]:
+        return None
+    rate = number(row["clip_time"]) - number(before["clip_time"]) if before["clip"] == row["clip"] else 1 / RATE
+    now = number(row["clip_time"])
+
+    def chest(time):
+        return place(rows[max(0, min(len(rows) - 1, round(time * RATE)))], "chest")
+    return tuple(c + b - a for c, a, b in zip(place(row, "chest"), chest(now), chest(now + rate * k)))
+
+
+def flinches(run):
+    """For each cast that landed: how far its chest was thrown off its own way, at most, in the next frames.
+    Without that, a blow of its own under way would pass for a flinch."""
+    found = []
+    for e in run.events:
+        i = e["frame"]
+        if e["type"] != "CastLanded" or i + FLINCH_FRAMES > run.last:
+            continue
+        # The frame of the landing already shows its answer; the one before is the last that does not.
+        i = max(0, i - 1)
+        thrown = []
+        for k in range(1, FLINCH_FRAMES + 2):
+            own = by_itself(run, i, k)
+            thrown.append(far(own or place(run.rows[i], "chest"), place(run.rows[i + k], "chest")))
+        found.append((e["frame"], max(thrown), e["words"]))
+    return found
+
+
+def measures(runs):
+    """Lines for the index, and whether all of it is within its limit."""
+    lines, good = [], True
+    for run in runs:
+        slid, hit = slides(run), flinches(run)
+        still = [h for h in hit if h[1] < FLINCH]
+        for failed, line in ((len(slid) > MOST_SLIDES, f"{len(slid)} slides of a planted foot over {SLIDE * 100:.0f} cm (limit {MOST_SLIDES})"),
+                             (len(still) > MOST_UNMOVED, f"{len(still)} of {len(hit)} casts that landed threw its chest less than {FLINCH * 100:.0f} cm off its way in {FLINCH_FRAMES} frames (limit {MOST_UNMOVED})")):
+            good &= not failed
+            lines.append(f"{'FAIL' if failed else 'pass'}  {run.name}: {line}")
+        lines += [f"        slide   frames {a}-{b}, {'left' if side == 'l' else 'right'} foot, {gone * 100:.0f} cm, {clip}" for a, b, side, gone, clip in slid]
+        lines += [f"        unmoved frame {i}, {gone * 100:.1f} cm, {words}" for i, gone, words in still]
+    return lines, good
 
 
 # ── Which frames show what ────────────────────────────────────────────────────
@@ -421,10 +509,15 @@ def main():
     ask.add_argument("--out")
     ask.add_argument("--pictures")
     ask.add_argument("--missing", action="store_true", help="only say which moments the runs do not show")
+    ask.add_argument("--measure", action="store_true", help="only measure the enemy's body; leaves with 1 if a limit is broken")
     ask.add_argument("--cull", action="store_true", help="only delete the pictures nothing is cut from")
     ask.add_argument("--shuffle", type=int, help="for tests: the same blind set every time")
     asked = ask.parse_args()
     runs = [Run(folder) for folder in asked.runs]
+    if asked.measure:
+        lines, good = measures(runs)
+        print("\n".join(lines))
+        return 0 if good else 1
     chosen = choose(runs)
     if asked.cull:
         cull(runs)
@@ -452,7 +545,7 @@ def main():
             if run.about.get("trouble"):
                 f.write(f"trouble  {run.about['trouble']}\n")
         f.write("\nTime went in fixed steps of 1/60 s, so nothing here says how smoothly the game runs.\n")
-        f.write("planted_l and planted_r in the tables come from the clip alone: 1 where that foot is low and still in it. While one\nclip goes over into the next, they say what the new one wants.\n")
+        f.write("planted_l and planted_r in the tables: 1 where the clip wants that foot to stand still and it is on the ground.\n")
         f.write("Positions are metres in the place's own space. The side camera stands still, and\nits pictures are brighter than the game.\n\n")
         for name in WANTED + sorted(set(chosen) - set(WANTED)):
             if name in chosen:
@@ -461,6 +554,8 @@ def main():
             else:
                 f.write(f"{name:20} NOT SEEN in these runs\n")
         f.write(f"\nblind: {count} warnings, {rare['fake']} fakes and {rare['red']} red ones among them. The answers are in blind-key.csv.\n")
+    with open(os.path.join(asked.out, "body.txt"), "w") as f:
+        f.write("\n".join(measures(runs)[0]) + "\n")
     todo = os.path.join(asked.out, "jobs.json")
     with open(todo, "w") as f:
         json.dump(jobs, f)

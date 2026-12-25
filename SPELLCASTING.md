@@ -55,7 +55,7 @@ In these, `Side` names the hand: Left, Right, Center for both. A cast is shown l
 | `SpellLanded` | A gathered spell landed, or one step of a pour. Amount = damage, Flag = in an opening, Detail = slot, Count = marks spent or the step |
 | `SpellChosen` | Detail = slot |
 | `WeaponConjured`, `WeaponFading`, `WeaponDropped` | Fading: Amount = share of uses left, Count = uses left (sent for the last two). Dropped: Flag = shattered, Detail 1 = ran out |
-| `ChannelStarted`, `ChannelStep`, `ChannelEnded` | Started: Flag = the enemy was not open. Step: Amount = energy gained. Ended: Amount = total drawn |
+| `ChannelStarted`, `ChannelStep`, `ChannelEnded` | Started: Flag = the enemy was not open, Amount = seconds until its next string begins (`DuelEnemy.SecondsToString`). Step: Amount = energy gained. Ended: Amount = total drawn, Flag = a blow ended it |
 | `StatusChanged`, `StatusSpent`, `StatusHurt` | Marks on the enemy. Detail = `StatusKind`, Count = marks now, or marks spent |
 | `RangeChanged` | Amount = distance, Detail = `EnemyMovement` |
 | `TemperChanged` | Detail = stage now, Count = stage before, Flag = the top stage ran out |
@@ -97,6 +97,9 @@ kills, `EnemyDied`, `KillingBlow` and the won outcome are raised from inside the
   so (`EnemyWary`, and `DuelEnemy.Wary` holds what it expects), anything else gets the full opening,
   and the answer comes a quarter of a second after the expected punish begins. At half health it changes once: two more strings and less stalking. From a
   distance it sometimes throws one blow instead of closing in.
+- Healing gives back only what the exchange under way and the one before it took, each point once.
+- `CastSpell(slot)` and `CastUltimate()` are closed in a caster's fight: spells leave the hands.
+  Ultimates wait.
 - The enemy stalks for three seconds at most, closes in with its string and draws off after it.
 
 ## A new element or spell is data

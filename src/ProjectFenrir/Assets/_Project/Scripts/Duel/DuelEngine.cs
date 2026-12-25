@@ -138,12 +138,12 @@ namespace Fenrir.Duel
         public bool IsSpellUnlocked(int slot)
             => SpellAt(slot) is SpellDefinition spell && PlayerLevel >= spell.UnlockLevel;
         public bool CanCastSpell(int slot)
-            => IsSpellUnlocked(slot) && CanAct && Energy >= _setup.Spells[slot].Cost;
+            => !IsCaster && IsSpellUnlocked(slot) && CanAct && Energy >= _setup.Spells[slot].Cost;
 
         public SpellDefinition Ultimate => _setup.Ultimate;
         /// <summary>The ultimate exists once the player has a form.</summary>
         public bool HasUltimate     => _setup.Ultimate != null && PlayerForm.Length > 0;
-        public bool CanCastUltimate => HasUltimate && CanAct && Energy >= _setup.Ultimate.Cost;
+        public bool CanCastUltimate => !IsCaster && HasUltimate && CanAct && Energy >= _setup.Ultimate.Cost;
 
         private float EvasionSeconds => GameConfig.DodgeDurationSeconds
             + (_setup.PlayerElement == Element.Air && !_form.LosesAirDodgeWindow ? GameConfig.AirDodgeExtraSeconds : 0f);
@@ -372,8 +372,10 @@ namespace Fenrir.Duel
         }
 
         /// <summary>Casts the spell in slot 0-2 (keys 1-3). Refused if locked, unaffordable or not free to act.</summary>
+        /// <remarks>A caster's spells leave the hands (HandPress and its like); this instant cast is closed to it.</remarks>
         public bool CastSpell(int slot)
         {
+            if (IsCaster) return false;
             if (!CanCastSpell(slot))
             {
                 // Affordable but busy: kept, like any other input.
@@ -387,6 +389,7 @@ namespace Fenrir.Duel
 
         public bool CastUltimate()
         {
+            if (IsCaster) return false;
             if (!CanCastUltimate)
             {
                 bool busy = Outcome == DuelOutcome.Ongoing && !CanAct && !_blocking
@@ -471,6 +474,7 @@ namespace Fenrir.Duel
             {
                 float heal = Math.Min(_healLeft, _healRate * dt);
                 _healLeft -= heal;
+                heal = Healable(heal);
                 float before = PlayerHp;
                 PlayerHp   = Math.Min(PlayerMaxHp, PlayerHp + heal);
                 _healedSinceEvent += PlayerHp - before;
@@ -569,6 +573,11 @@ namespace Fenrir.Duel
                     : natural;
             }
             enemy.Exchanges++;
+            if (index == FrontIndex)
+            {
+                _lostLastExchange = _lostThisExchange;
+                _lostThisExchange = 0f;
+            }
             Raise(new DuelEvent(DuelEventType.StringStarted, index, flag: enemy.Pattern.Base != null, detail: (int)enemy.Pattern.Use, count: enemy.ChainLength));
             BeginTelegraph(index);
         }
@@ -824,6 +833,7 @@ namespace Fenrir.Duel
 
         private void DamagePlayer(float damage, int attackerIndex)
         {
+            _lostThisExchange += Math.Min(damage, PlayerHp);
             PlayerHp = Math.Max(0f, PlayerHp - damage);
             if (PlayerHp > 0f) return;
 
@@ -1212,7 +1222,7 @@ namespace Fenrir.Duel
         private void HealNow(float fraction)
         {
             float before = PlayerHp;
-            PlayerHp = Math.Min(PlayerMaxHp, PlayerHp + fraction * PlayerMaxHp);
+            PlayerHp = Math.Min(PlayerMaxHp, PlayerHp + Healable(fraction * PlayerMaxHp));
             if (PlayerHp > before) Raise(new DuelEvent(DuelEventType.PlayerHealed, amount: PlayerHp - before));
         }
 

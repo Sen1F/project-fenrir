@@ -183,6 +183,7 @@ namespace Fenrir.Tests.EditMode
             Assert.IsFalse(engine.IsChannelling);
             Assert.AreEqual(5f, engine.Energy, 0.01f);
             Assert.AreEqual(1, engine.Marks);
+            Assert.IsTrue(_events.Exists(e => e.Type == DuelEventType.ChannelEnded && e.Flag), "the event says a blow ended it");
         }
 
         [Test]
@@ -366,6 +367,7 @@ namespace Fenrir.Tests.EditMode
             for (int i = 0; i < 2; i++)
             {
                 Assert.IsTrue(engine.Channel(true));
+                Assert.LessOrEqual(engine.Front.SecondsToString, GameConfig.ChannelNoticeSeconds);
                 Advance(engine, GameConfig.ChannelNoticeSeconds + 0.1f);
                 Assert.AreEqual(i + 1, rushes.Count, "the rush comes within the notice time");
                 Assert.AreEqual(EnemyState.Telegraph, engine.Front.State, "and it has a warning of its own");
@@ -482,6 +484,17 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(0, signals.FindAll(s => s is Fenrir.Traits.ChannelUnderThreatEvent).Count, "nothing drawn yet");
             Advance(engine, 0.3f);
             Assert.AreEqual(1, signals.FindAll(s => s is Fenrir.Traits.ChannelUnderThreatEvent).Count);
+        }
+
+        [Test]
+        public void ACastersSpellsLeaveTheHandsAndTheInstantCastIsClosed()
+        {
+            DuelEngine engine = Fight(Swordsman(speed: 0.001f));
+            Assert.IsFalse(engine.CanCastSpell(0));
+            Assert.IsFalse(engine.CastSpell(0));
+            Assert.IsFalse(engine.CastUltimate());
+            Assert.AreEqual(GameConfig.EnergyMax, engine.Energy);
+            Assert.AreEqual(0, Count(DuelEventType.SpellCast));
         }
 
         [Test]

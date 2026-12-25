@@ -313,6 +313,12 @@ namespace Fenrir.Duel
         /// <summary>Visible wind-up length of the current strike, without a delayed strike's extra beat.</summary>
         public float WindupSeconds => State == EnemyState.Telegraph ? TelegraphLength : 0f;
         /// <summary>True time to impact, including any delay; infinity when not winding up.</summary>
+        /// <summary>
+        /// Seconds until it begins its next string, whose first warning starts then; infinity unless
+        /// it stands between strings. After a draw has provoked it, this is the time to its rush.
+        /// </summary>
+        public float SecondsToString => State == EnemyState.Idle ? (StateTimer > 0f ? StateTimer : 0f) : float.PositiveInfinity;
+
         public float SecondsToImpact => State == EnemyState.Telegraph
             ? (StateTimer > 0f ? StateTimer : 0f) : float.PositiveInfinity;
         /// <summary>0 at the start of a wind-up, 1 at its top. A delayed strike holds at 1 before impact.</summary>

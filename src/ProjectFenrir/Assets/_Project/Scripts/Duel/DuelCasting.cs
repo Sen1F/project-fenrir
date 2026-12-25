@@ -22,6 +22,7 @@ namespace Fenrir.Duel
         private AgainstDefinition _against;                // the element's pair against the enemy in front
         private bool   _guardFresh;
         private readonly float[] _poured = new float[2];   // damage dealt by the pour under way, by hand
+        private bool   _drawBroken;                        // a blow is ending the channel under way
         private bool   _drawnUnderThreat;                  // the channel under way began with the enemy not open, and has not been signalled
         private float  _drawn;                             // energy drawn by the channel under way
         private float  _answerIn = float.PositiveInfinity; // seconds until a wary enemy gets away from the punish it expected
@@ -246,7 +247,9 @@ namespace Fenrir.Duel
         {
             if (!IsCaster) return;
             float holds = _setup.Kit.Draw.HoldsThroughHit;
+            _drawBroken = true;
             _caster.Break(keepChannel: holds > 0f && damage < holds * PlayerMaxHp);
+            _drawBroken = false;
             SyncCaster();
             _row = 0;
             if (MarkKind is StatusKind kind && _enemies[attacker].Statuses.Take(kind, GameConfig.MarksLostOnHit) > 0)
@@ -316,6 +319,24 @@ namespace Fenrir.Duel
             for (int i = _punished.Length - 1; i > 0; i--) _punished[i] = _punished[i - 1];
             _punished[0] = _punish;
             _punish = 0;
+        }
+
+        // ── Healing ───────────────────────────────────────────────────────────
+
+        private float _lostThisExchange, _lostLastExchange;
+
+        /// <summary>
+        /// A caster's healing gives back only what the exchange under way and the one before it
+        /// took, and each point of that only once. Returns how much of a heal may happen.
+        /// </summary>
+        private float Healable(float heal)
+        {
+            if (!IsCaster) return heal;
+            heal = Math.Max(0f, Math.Min(heal, _lostThisExchange + _lostLastExchange));
+            float fromLast = Math.Min(heal, _lostLastExchange);
+            _lostLastExchange -= fromLast;
+            _lostThisExchange -= heal - fromLast;
+            return heal;
         }
 
         // ── Marks and wear ────────────────────────────────────────────────────
@@ -463,7 +484,7 @@ namespace Fenrir.Duel
         {
             if (!on)
             {
-                Raise(new DuelEvent(DuelEventType.ChannelEnded, FrontIndex, amount: _drawn));
+                Raise(new DuelEvent(DuelEventType.ChannelEnded, FrontIndex, amount: _drawn, flag: _drawBroken));
                 return;
             }
 
@@ -484,7 +505,7 @@ namespace Fenrir.Duel
                 }
             }
             _drawnUnderThreat = threat;
-            Raise(new DuelEvent(DuelEventType.ChannelStarted, FrontIndex, flag: threat));
+            Raise(new DuelEvent(DuelEventType.ChannelStarted, FrontIndex, amount: enemy != null ? enemy.SecondsToString : float.PositiveInfinity, flag: threat));
         }
 
         CastDelivery? ICastHost.SpellHeld(Hand hand, int slot, out CastTimes times)

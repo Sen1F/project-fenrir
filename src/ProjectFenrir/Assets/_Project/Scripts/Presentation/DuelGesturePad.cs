@@ -12,6 +12,7 @@ namespace Fenrir.Presentation
     /// screen decides what a tap or a hold means. Only the first finger down is tracked, so a stray
     /// second touch cannot break a gesture in progress.
     /// </summary>
+    [RequireComponent(typeof(CanvasRenderer))]
     public sealed class DuelGesturePad : Graphic, IPointerDownHandler, IDragHandler, IPointerUpHandler
     {
         private const float SwipeThresholdInches = 0.18f;

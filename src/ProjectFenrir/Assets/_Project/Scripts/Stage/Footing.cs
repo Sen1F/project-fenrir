@@ -11,8 +11,9 @@ namespace Fenrir.Stage
     internal sealed class Footing
     {
         private const float LowBelow   = 0.03f, HighAbove = 0.055f;      // metres an ankle is above where it stands
-        private const float StillBelow = 0.45f, LowFor    = 0.05f;       // metres per second, or seconds: then it has come down
+        private const float StillBelow = 0.45f;                          // metres per second: slower than that it needs no lifting
         private const float StepAt     = 0.10f, StepAtOnce = 0.24f;      // metres off: the second does not wait for the other foot
+        private const float StepAtStruck = 0.30f, StepAtOnceStruck = 0.42f;       // the same while it is being hit, when it stands its ground
         private const float StepSeconds = 0.17f, StepLift  = 0.08f, StepAhead = 0.35f;
         private const float SkimLift = 0.025f, SkimMost = 0.07f, SkimRate = 30f, GoingRate = 20f;    // a foot carried along low is picked up, by its speed
         private const float LetGoSeconds = 0.10f;
@@ -22,7 +23,7 @@ namespace Fenrir.Stage
         private sealed class Leg
         {
             public Transform Thigh, Shin, Foot;
-            public float Rest, LowSince, Step = -1f, Skim;
+            public float Rest, Step = -1f, Skim;
             public bool Planted;
             public Vector3 At, From, Off, Wanted, Going;
         }
@@ -30,7 +31,7 @@ namespace Fenrir.Stage
         private readonly Leg[] _legs;
         private readonly float _ground;
         private float _weight = 1f;
-        private bool _known;
+        private bool _known, _struck;
 
         private Footing(Leg[] legs, float ground) => (_legs, _ground) = (legs, ground);
 
@@ -52,6 +53,9 @@ namespace Fenrir.Stage
         /// <summary>Metres this foot is above where it stands in the movement itself, before it is held to the ground: 0 the left, 1 the right.</summary>
         public float Height(int leg) => _legs[leg].Wanted.y - _ground - _legs[leg].Rest;
 
+        /// <summary>What a foot is doing: "down" and held there, on a "step" of its own, or "free" to go with the movement.</summary>
+        public string Doing(int leg) => _legs[leg].Step >= 0f ? "step" : _legs[leg].Planted ? "down" : "free";
+
         /// <summary>The body was put somewhere else: its feet are wherever its movement has them.</summary>
         public void Forget()
         {
@@ -60,8 +64,10 @@ namespace Fenrir.Stage
         }
 
         /// <summary>Call once the body stands where this frame has it.</summary>
-        public void Advance(float seconds, bool falls)
+        /// <param name="struck">It is being hit, and does not shift its feet for less than a real push.</param>
+        public void Advance(float seconds, bool falls, bool struck = false)
         {
+            _struck = struck;
             _weight = falls ? Mathf.Max(0f, _weight - seconds / DownSeconds) : 1f;
             if (_weight <= 0f) return;
             foreach (Leg leg in _legs)
@@ -69,7 +75,7 @@ namespace Fenrir.Stage
                 Vector3 wanted = leg.Foot.position;
                 if (!_known)
                 {
-                    (leg.Planted, leg.At, leg.Off, leg.Step, leg.LowSince) = (false, wanted, Vector3.zero, -1f, 0f);
+                    (leg.Planted, leg.At, leg.Off, leg.Step) = (false, wanted, Vector3.zero, -1f);
                     leg.Wanted = wanted;
                     continue;
                 }
@@ -103,11 +109,10 @@ namespace Fenrir.Stage
                 Vector3 off = Flat(wanted - leg.At);
                 if (high > HighAbove)
                 {
-                    leg.Planted  = false;
-                    leg.LowSince = 0f;
-                    leg.Off      = -off;
+                    leg.Planted = false;
+                    leg.Off     = -off;
                 }
-                else if (off.magnitude > (otherSteps ? StepAtOnce : StepAt))
+                else if (off.magnitude > StepsAt(otherSteps) || OutOfReach(leg))
                 {
                     leg.From = leg.At;
                     leg.Step = 0f;
@@ -126,10 +131,16 @@ namespace Fenrir.Stage
             float speed = seconds > 0f ? Flat(wanted - leg.Wanted).magnitude / seconds : 0f;
             leg.Skim = Mathf.Lerp(leg.Skim, high < HighAbove && speed > StillBelow ? Mathf.Min(SkimMost, speed * SkimLift) : 0f, 1f - Mathf.Exp(-SkimRate * seconds));
             leg.At.y += leg.Skim;
-            leg.LowSince = high < LowBelow ? leg.LowSince + seconds : 0f;
-            if (seconds > 0f && high < LowBelow && (speed < StillBelow || leg.LowSince > LowFor)) leg.Planted = true;
+            // Down is down, however fast the movement goes on: from there it steps.
+            if (seconds > 0f && high < LowBelow) leg.Planted = true;
             return leg.At;
         }
+
+        private float StepsAt(bool otherSteps) => _struck ? otherSteps ? StepAtOnceStruck : StepAtStruck : otherSteps ? StepAtOnce : StepAt;
+
+        // The leg would pull the foot along; it steps instead.
+        private static bool OutOfReach(Leg leg)
+            => Vector3.Distance(leg.Thigh.position, leg.At) > (Vector3.Distance(leg.Thigh.position, leg.Shin.position) + Vector3.Distance(leg.Shin.position, leg.Foot.position)) * Straightest;
 
         private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
 

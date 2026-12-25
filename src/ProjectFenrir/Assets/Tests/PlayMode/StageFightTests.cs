@@ -172,7 +172,7 @@ namespace Fenrir.Tests.PlayMode
             _wanted.Clear();
             _pictured.Clear();
             _path.Clear();
-            _path.AppendLine("time,clip,clip time,tip x,tip y,tip z,distance,state,rules,lift L,lift R,landed," + string.Join(",", Array.ConvertAll(Followed, j => $"{j} x,{j} y,{j} z")));
+            _path.AppendLine("time,clip,clip time,tip x,tip y,tip z,distance,state,rules,lift L,lift R,landed,does L,does R," + string.Join(",", Array.ConvertAll(Followed, j => $"{j} x,{j} y,{j} z")));
             Transform[] followed = Array.ConvertAll(Followed, n => Array.Find(_view.Duel.Enemy.Body.Joints, j => j.name == n));
             engine.OnEvent += Hear;
             foreach (float at in new[] { 0.1f, 0.6f }) _wanted.Add((at, $"entrance {at:F1}"));
@@ -195,10 +195,11 @@ namespace Fenrir.Tests.PlayMode
                 yield return null;
                 _clock += Frame;
                 Vector3 p = tip.position;
-                _path.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0:F3},{1},{2:F3},{3:F4},{4:F4},{5:F4},{6:F3},{7},{8:F4},{10:F4},{11:F4},{12}{9}",
+                _path.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0:F3},{1},{2:F3},{3:F4},{4:F4},{5:F4},{6:F3},{7},{8:F4},{10:F4},{11:F4},{12},{13},{14}{9}",
                     _clock, _view.Duel.Enemy.Clip, _view.Duel.Enemy.ClipTime, p.x, p.y, p.z, _view.Duel.Enemy.Distance, engine.Front?.State, engine.Time,
                     string.Concat(Array.ConvertAll(followed, j => string.Format(CultureInfo.InvariantCulture, ",{0:F4},{1:F4},{2:F4}", j.position.x, j.position.y, j.position.z))),
-                    _view.Duel.Enemy.FootHeight(0), _view.Duel.Enemy.FootHeight(1), _landed));
+                    _view.Duel.Enemy.FootHeight(0), _view.Duel.Enemy.FootHeight(1), _landed,
+                    _view.Duel.Enemy.FootDoing(0), _view.Duel.Enemy.FootDoing(1)));
                 _landed = "";
                 for (int i = _wanted.Count - 1; i >= 0; i--)
                 {

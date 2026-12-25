@@ -20,10 +20,24 @@ namespace UnityEngine
         public static float Abs(float a)           => Math.Abs(a);
         public static float Clamp(float v, float lo, float hi) => Math.Clamp(v, lo, hi);
         public static float Clamp01(float v)       => Math.Clamp(v, 0f, 1f);
+        public static float SmoothStep(float from, float to, float t)
+        {
+            t = Clamp01(t);
+            return from + (to - from) * t * t * (3f - 2f * t);
+        }
     }
 
-    /// <summary>Only named, by interfaces that share a file with types the rules' tests need.</summary>
-    public struct Vector3 { public float x, y, z; }
+    public struct Vector3
+    {
+        public float x, y, z;
+        public Vector3(float x, float y, float z) => (this.x, this.y, this.z) = (x, y, z);
+        public static Vector3 zero  => default;
+        public static Vector3 down  => new Vector3(0f, -1f, 0f);
+        public static Vector3 right => new Vector3(1f, 0f, 0f);
+        public static Vector3 operator *(Vector3 a, float b) => new Vector3(a.x * b, a.y * b, a.z * b);
+        public static Vector3 LerpUnclamped(Vector3 a, Vector3 b, float t)
+            => new Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
+    }
 
     /// <summary>In memory only; stands in for the Keychain fallback used off device.</summary>
     public static class PlayerPrefs

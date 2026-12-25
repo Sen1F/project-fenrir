@@ -89,6 +89,8 @@ namespace Fenrir.Stage
             _seen.PlayerSteps(step, seconds);
         }
 
+        public void PlayerRises() => _seen.PlayerRises();
+
         public void PlayerGuards(bool up)
         {
             _heard?.Ward(up);

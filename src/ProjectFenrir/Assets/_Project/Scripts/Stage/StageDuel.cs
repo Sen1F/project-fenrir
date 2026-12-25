@@ -251,6 +251,10 @@ namespace Fenrir.Stage
                     _stage.PlayerSteps(StepOf((Evasion)e.Detail), GameConfig.DodgeDurationSeconds);
                     break;
 
+                case DuelEventType.EvasionPhaseChanged:
+                    if ((EvasionPhase)e.Detail == EvasionPhase.Rise) _stage.PlayerRises();
+                    break;
+
                 // ── What the player lands. How the casting looks is another's work; the enemy answers it here. ──
 
                 case DuelEventType.PlayerJabHit:

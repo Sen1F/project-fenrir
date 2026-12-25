@@ -84,6 +84,11 @@ namespace Fenrir.Stage
         public void MakeWay(bool on) => _makesWay = on;
         private bool _makesWay;
 
+        /// <summary>The body throws itself out of the way and the arms are pressed in: metres in, up and forward for each.</summary>
+        public void Pressed(Vector3 by, float most) => _pressed.Begin(by, most);
+        public void Released() => _pressed.Rise();
+        private Evading _pressed;
+
         /// <summary>The rise and fall of a walk, passed on to the hands.</summary>
         public void Walk(Vector3 offset) => _walk = offset;
 
@@ -345,6 +350,7 @@ namespace Fenrir.Stage
 
             _lag.Target = -_eyes.Sideways * LagPerMetre + new Vector3(_eyes.Kick.y, -_eyes.Kick.x, 0f) * LagPerDegree;
             _lag.Advance(seconds);
+            _pressed.Advance(seconds);
             _root.localPosition = _lag.Value + _walk;
 
             foreach (CasterHandsArm arm in _arms)
@@ -369,7 +375,7 @@ namespace Fenrir.Stage
             _fx.Advance(seconds);
         }
 
-        private void Pose(CasterHandsArm arm) => arm.Rig.Show(arm.Motion.Shown, new Vector3(Shoulder.x * arm.Side, Shoulder.y, Shoulder.z));
+        private void Pose(CasterHandsArm arm) => arm.Rig.Show(arm.Motion.Shown.Moved(Vector3.Scale(_pressed.Value, new Vector3(-arm.Side, 1f, 1f))), new Vector3(Shoulder.x * arm.Side, Shoulder.y, Shoulder.z));
 
         private void Advance(ref Shot shot, float seconds)
         {

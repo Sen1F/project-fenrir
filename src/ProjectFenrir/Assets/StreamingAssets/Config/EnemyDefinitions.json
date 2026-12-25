@@ -56,6 +56,7 @@
     },
     {
       "Id":          "ash_revenant",
+      "ChangeAtHealth": 0.5,
       "DisplayName": "Ash Revenant",
       "Element":     "Fire",
       "Zone":        "CharRavine",
@@ -71,58 +72,84 @@
       "AttackRange": 2.2,
       "Behaviours":  ["Patrol", "Chase", "SlowCombo", "Enrage"],
       "Strings": [
-        { "Id": "cross_cut", "Attack": "SlowCombo", "MinRating": 1,
+        { "Id": "cross_cut",
+          "Fork": [ { "Side": "Low", "Tell": 0.5, "Damage": 1.0 } ],
+          "Attack": "SlowCombo", "MinRating": 1,
           "Blows": [
             { "Side": "Left", "Tell": 0.60, "Damage": 1.0 },
             { "Side": "Right", "Tell": 0.45, "Damage": 1.0 }
           ] },
-        { "Id": "hew", "Attack": "SlowCombo", "MinRating": 1,
+        { "Id": "hew",
+          "Fork": [ { "Side": "Thrust", "Tell": 0.5, "Damage": 1.0 } ],
+          "Attack": "SlowCombo", "MinRating": 1,
           "Blows": [
             { "Side": "Overhead", "Tell": 0.65, "Damage": 1.2 },
             { "Side": "Left", "Tell": 0.48, "Damage": 1.0 }
           ] },
-        { "Id": "reap", "Attack": "SlowCombo", "MinRating": 1,
+        { "Id": "reap",
+          "Fork": [ { "Side": "Overhead", "Tell": 0.55, "Damage": 1.2 } ],
+          "Attack": "SlowCombo", "MinRating": 1,
           "Blows": [
             { "Side": "Right", "Tell": 0.60, "Damage": 1.0 },
             { "Side": "Low", "Tell": 0.50, "Damage": 1.0 }
           ] },
-        { "Id": "drive", "Attack": "SlowCombo", "MinRating": 3, "Counters": "Duck",
+        { "Id": "drive",
+          "Fork": [ { "Side": "Low", "Tell": 0.5, "Damage": 1.0 }, { "Side": "Overhead", "Tell": 0.5, "Damage": 1.2 } ],
+          "Attack": "SlowCombo", "MinRating": 3, "Counters": "Duck",
           "Blows": [
             { "Side": "Left", "Tell": 0.60, "Damage": 1.0 },
             { "Side": "Right", "Tell": 0.45, "Damage": 1.0 },
             { "Side": "Thrust", "Tell": 0.50, "Damage": 1.2 }
           ] },
-        { "Id": "gravebreaker", "Attack": "SlowCombo", "MinRating": 3, "Counters": "Guard",
+        { "Id": "gravebreaker",
+          "Fork": [ { "Side": "Left", "Tell": 0.45, "Damage": 1.0 }, { "Side": "Thrust", "Tell": 0.5, "Damage": 1.2 } ],
+          "Attack": "SlowCombo", "MinRating": 3, "Counters": "Guard",
           "Blows": [
             { "Side": "Right", "Tell": 0.55, "Damage": 1.0 },
             { "Side": "Overhead", "Tell": 0.90, "Damage": 1.8, "Heavy": true }
           ] },
-        { "Id": "undertow", "Attack": "SlowCombo", "MinRating": 3, "Counters": "Sidestep",
+        { "Id": "undertow",
+          "Fork": [ { "Side": "Right", "Tell": 0.5, "Damage": 1.0 }, { "Side": "Low", "Tell": 0.48, "Damage": 1.0 } ],
+          "Attack": "SlowCombo", "MinRating": 3, "Counters": "Sidestep",
           "Blows": [
             { "Side": "Overhead", "Tell": 0.60, "Damage": 1.2 },
             { "Side": "Low", "Tell": 0.48, "Damage": 1.0 },
             { "Side": "Left", "Tell": 0.45, "Damage": 1.0 }
           ] },
-        { "Id": "long_reach", "Attack": "SlowCombo", "MinRating": 3, "Counters": "Back",
+        { "Id": "long_reach",
+          "Fork": [ { "Side": "Overhead", "Tell": 0.55, "Damage": 1.2 }, { "Side": "Left", "Tell": 0.45, "Damage": 1.0 } ],
+          "Attack": "SlowCombo", "MinRating": 3, "Counters": "Back",
           "Blows": [
             { "Side": "Thrust", "Tell": 0.60, "Damage": 1.2 },
             { "Side": "Thrust", "Tell": 0.45, "Damage": 1.0 },
             { "Side": "Right", "Tell": 0.48, "Damage": 1.0 }
           ] },
-        { "Id": "false_hew", "Attack": "SlowCombo", "MinRating": 4, "MinExchange": 3, "Counters": "Parry",
+        { "Id": "false_hew",
+          "Fork": [ { "Side": "Thrust", "Tell": 0.5, "Damage": 1.0 }, { "Side": "Left", "Tell": 0.45, "Damage": 1.0 } ],
+          "Attack": "SlowCombo", "MinRating": 4, "MinExchange": 3, "Counters": "Parry",
           "Blows": [
             { "Side": "Overhead", "Tell": 0.40, "Feint": true },
             { "Side": "Low", "Tell": 0.50, "Damage": 1.0 },
             { "Side": "Right", "Tell": 0.45, "Damage": 1.0 }
           ] },
-        { "Id": "pall", "Attack": "SlowCombo", "MinRating": 6,
+        { "Id": "cast_brand", "Attack": "SlowCombo", "Use": "Thrown", "MinRating": 1,
+          "Blows": [ { "Side": "Thrust", "Tell": 0.8, "Damage": 0.8, "Projectile": true } ] },
+        { "Id": "ember_rush", "Attack": "SlowCombo", "Use": "Rush", "MinRating": 1,
+          "Blows": [ { "Side": "Thrust", "Tell": 0.55, "Damage": 1.2 }, { "Side": "Right", "Tell": 0.45, "Damage": 1.0 } ] },
+        { "Id": "cinder_leap", "Attack": "SlowCombo", "Use": "Rush", "MinRating": 1,
+          "Blows": [ { "Side": "Overhead", "Tell": 0.6, "Damage": 1.2 }, { "Side": "Low", "Tell": 0.48, "Damage": 1.0 } ] },
+        { "Id": "pall", "AfterChange": true,
+          "Fork": [ { "Side": "Low", "Tell": 0.45, "Damage": 1.0 }, { "Side": "Overhead", "Tell": 0.5, "Damage": 1.2 }, { "Side": "Left", "Tell": 0.42, "Damage": 1.0 } ],
+          "Attack": "SlowCombo", "MinRating": 3,
           "Blows": [
             { "Side": "Left", "Tell": 0.55, "Damage": 1.0 },
             { "Side": "Right", "Tell": 0.42, "Damage": 1.0 },
             { "Side": "Overhead", "Tell": 0.45, "Damage": 1.2 },
             { "Side": "Thrust", "Tell": 0.45, "Damage": 1.2 }
           ] },
-        { "Id": "last_rites", "Attack": "SlowCombo", "MinRating": 8, "MinExchange": 2,
+        { "Id": "last_rites", "AfterChange": true,
+          "Fork": [ { "Side": "Low", "Tell": 0.45, "Damage": 1.0 }, { "Side": "Right", "Tell": 0.42, "Damage": 1.0 }, { "Side": "Overhead", "Tell": 0.85, "Damage": 1.8, "Heavy": true } ],
+          "Attack": "SlowCombo", "MinRating": 3, "MinExchange": 2,
           "Blows": [
             { "Side": "Right", "Tell": 0.55, "Damage": 1.0 },
             { "Side": "Left", "Tell": 0.42, "Damage": 1.0 },

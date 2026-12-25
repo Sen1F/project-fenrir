@@ -17,10 +17,13 @@ namespace Fenrir.Duel
         private const int HandShift = 8;   // a kept cast remembers its hand above its direction
 
         private Caster _caster;
+        private Temper _temper;
         private AgainstDefinition _against;                // the element's pair against the enemy in front
         private bool   _guardFresh;
         private readonly float[] _poured = new float[2];   // damage dealt by the pour under way, by hand
         private float  _drawn;                             // energy drawn by the channel under way
+        private int    _punish;                            // how the broken guard under way was first punished; 0 = not yet
+        private readonly int[] _punished = new int[GameConfig.PunishesBeforeAnswer];   // the last broken guards, newest first
         private CastShape _rowShape;                       // light casts of one shape landed in a row on the guard
         private int    _row;
 
@@ -32,6 +35,8 @@ namespace Fenrir.Duel
         public bool IsStreaming   => _caster != null && _caster.Streaming;
         /// <summary>The share of the conjured weapon's uses that is left: 1 fresh, 0 none held.</summary>
         public float WeaponLeft   => _caster != null ? _caster.WeaponLeft : 0f;
+        /// <summary>The element's temper in this fight (for Fire, its heat), or null if it has none.</summary>
+        public Temper Temper => _temper;
         /// <summary>Marks lying on the enemy in front.</summary>
         public int  Marks => Front != null && MarkKind is StatusKind kind ? Front.Statuses.Stacks(kind) : 0;
 
@@ -46,6 +51,7 @@ namespace Fenrir.Duel
             if (_setup.Kit == null) return;
             _caster  = new Caster(_setup.Kit, this, _setup.CastModifiers);
             _against = _setup.Kit.AgainstEnemy(_enemies[0].Definition.Id);
+            if (_setup.Kit.Temper != null) _temper = new Temper(_setup.Kit.Temper);
             Energy   = Math.Min(GameConfig.EnergyMax, Math.Max(0f, _setup.CasterEnergy ?? GameConfig.EnergyMax));
             foreach (DuelEnemy enemy in _enemies)
             {
@@ -176,6 +182,7 @@ namespace Fenrir.Duel
             foreach (DuelEnemy enemy in _enemies)
                 if (!enemy.IsDead) next = Math.Min(next, enemy.Statuses.NextChangeIn);
             if ((_buffered == Intent.Jab || _buffered == Intent.Slash) && _caster.IsFree((Hand)(_bufferedArg >> HandShift))) next = 0f;
+            if (_temper != null) next = Math.Min(next, _temper.NextChangeIn);
             return next;
         }
 
@@ -184,6 +191,10 @@ namespace Fenrir.Duel
             if (!IsCaster) return;
             _caster.Tick(dt);
             SyncCaster();
+            if (_temper == null) return;
+            int before = _temper.Stage;
+            if (_temper.Tick(dt, out bool spent))
+                Raise(new DuelEvent(DuelEventType.TemperChanged, FrontIndex, flag: spent, detail: _temper.Stage, count: before));
         }
 
         private void SyncCaster()
@@ -214,7 +225,7 @@ namespace Fenrir.Duel
                 enemy.Distance = Math.Min(1f, enemy.Distance + dt / GameConfig.DrawOffSeconds);
                 movement = enemy.Distance < 1f ? EnemyMovement.DrawingOff : EnemyMovement.Stalking;
             }
-            else if (!enemy.IsOpen)
+            else if (!enemy.IsOpen && enemy.Pattern?.Use != StringUse.Thrown)
             {
                 enemy.Distance = Math.Max(0f, enemy.Distance - dt / GameConfig.CloseInSeconds);
                 movement = enemy.Distance > 0f ? EnemyMovement.Closing : EnemyMovement.InReach;
@@ -236,12 +247,51 @@ namespace Fenrir.Duel
                 Raise(new DuelEvent(DuelEventType.StatusChanged, attacker, detail: (int)kind, count: _enemies[attacker].Statuses.Stacks(kind)));
         }
 
+        // ── The enemy learns ──────────────────────────────────────────────────
+
+        private const int PunishGreat = 1, PunishDraw = 2, PunishSpell = 10;
+
+        /// <summary>
+        /// The first thing the player does with a broken guard is remembered. Done the same way as
+        /// the last broken guards, it is answered: the enemy gets away before it counts. True if so.
+        /// </summary>
+        private bool NotePunish(int kind)
+        {
+            DuelEnemy enemy = Front;
+            if (enemy == null || !enemy.IsOpen || !enemy.Broken || _punish != 0) return false;
+
+            bool same = true;
+            foreach (int earlier in _punished) same &= earlier == kind;
+            if (!same) { _punish = kind; return false; }
+
+            Array.Clear(_punished, 0, _punished.Length);
+            Raise(new DuelEvent(DuelEventType.PunishAnswered, FrontIndex, detail: kind));
+            CloseOpening(FrontIndex);
+            return true;
+        }
+
+        /// <summary>A broken guard has closed: how it was punished joins the memory.</summary>
+        private void RememberPunish()
+        {
+            if (_punish == 0) return;
+            for (int i = _punished.Length - 1; i > 0; i--) _punished[i] = _punished[i - 1];
+            _punished[0] = _punish;
+            _punish = 0;
+        }
+
         // ── Marks and wear ────────────────────────────────────────────────────
 
         /// <summary>Lays a mark if this element's marks come from that.</summary>
         private void MarkFrom(MarkSource source, int index)
         {
-            if (!IsCaster || !_setup.Kit.MarksFrom.Contains(source)) return;
+            if (!IsCaster) return;
+            if (_temper != null && _temper.Definition.RisesOn(source))
+            {
+                int before = _temper.Stage;
+                if (_temper.Raise())
+                    Raise(new DuelEvent(DuelEventType.TemperChanged, index, detail: _temper.Stage, count: before));
+            }
+            if (!_setup.Kit.MarksFrom.Contains(source)) return;
             DuelEnemy enemy = _enemies[index];
             if (enemy.IsDead || enemy.IsOpen) return;
             int now = enemy.Statuses.Add(_setup.Kit.Mark, 1 + (_setup.CastModifiers?.ExtraStacks ?? 0));
@@ -295,6 +345,9 @@ namespace Fenrir.Duel
 
         void ICastHost.Released(Cast cast)
         {
+            if (cast.Shape == CastShape.Great && !cast.Cut) NotePunish(PunishGreat);
+            else if (cast.Shape == CastShape.Burst)         NotePunish(PunishSpell + cast.Slot);
+
             // Judged here, shown when it lands.
             DuelEnemy front = Front;
             cast.Open     = front != null && front.IsOpen;
@@ -326,6 +379,7 @@ namespace Fenrir.Duel
             if (on)
             {
                 _poured[h] = 0f;
+                NotePunish(PunishSpell + _caster.ChoiceOf(hand));
                 Raise(new DuelEvent(DuelEventType.StreamStarted, FrontIndex, SideOf(hand), detail: _caster.ChoiceOf(hand)));
                 return;
             }
@@ -366,6 +420,7 @@ namespace Fenrir.Duel
             }
 
             _drawn = 0f;
+            bool lunged = NotePunish(PunishDraw);
             DuelEnemy enemy = Front;
             bool threat = enemy != null && !enemy.IsOpen;
             if (enemy != null)
@@ -373,9 +428,15 @@ namespace Fenrir.Duel
                 // Drawing gives up the combo; and an enemy that is not open comes for it.
                 enemy.Combo = 0;
                 enemy.Sequence.Clear();
-                if (enemy.State == EnemyState.Idle && enemy.StateTimer > GameConfig.ChannelNoticeSeconds)
-                    enemy.StateTimer = GameConfig.ChannelNoticeSeconds;
+                // It answers with its rush, which has a warning of its own.
+                if (enemy.State == EnemyState.Idle)
+                {
+                    enemy.Provoked   = StringUse.Rush;
+                    enemy.StateTimer = Math.Min(enemy.StateTimer, GameConfig.ChannelNoticeSeconds);
+                }
             }
+            if (lunged && enemy != null && enemy.State == EnemyState.Idle)
+                enemy.StateTimer = Math.Min(enemy.StateTimer, GameConfig.RiposteDelaySeconds);
             Raise(new DuelEvent(DuelEventType.ChannelStarted, FrontIndex, flag: threat));
         }
 
@@ -445,6 +506,7 @@ namespace Fenrir.Duel
                     enemy.Guard = Math.Min(GameConfig.EnemyGuardMax, enemy.Guard + _against.GuardedPourMend);
             }
             if (_empowerHits > 0) slashes *= 1f + _empowerBonus;
+            if (_temper != null) slashes *= _temper.PourScale;
 
             float dealt = DamageEnemy(target, slashes * _slashDamage * ElementalMultiplier(_setup.PlayerElement, enemy.Definition.Element), open);
             _poured[hand == Hand.Left ? 0 : 1] += dealt;

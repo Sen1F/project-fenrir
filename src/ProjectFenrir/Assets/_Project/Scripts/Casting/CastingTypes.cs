@@ -232,6 +232,8 @@ namespace Fenrir.Casting
         /// <summary>An evasion begun this close to the blow is a late one, and what it wears. 0 = the element has none.</summary>
         public float LateEvadeSeconds, LateEvadeWear;
         public DrawDefinition Draw = new();
+        /// <summary>The element's temper, or null if it has none yet.</summary>
+        public TemperDefinition Temper;
         public readonly List<AgainstDefinition> Against = new();
 
         public AgainstDefinition AgainstEnemy(string id) => Against.Find(a => a.Enemy == id);

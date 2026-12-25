@@ -46,6 +46,12 @@ namespace Fenrir.Stage
         private Camera _hiddenCamera;
         private int _frameRateBefore, _syncBefore;
 
+        public PlaceWalker Walker => _view.Walker;
+        public bool Finished => _demo != null && _demo.Done;
+
+        /// <summary>Takes whichever way on is most nearly straight ahead.</summary>
+        public void GoOn() => Walk(_view.Walker.Towards(0, back: false));
+
         private bool Fighting => _demo != null && !_demo.Done;
 
         protected override void Build()

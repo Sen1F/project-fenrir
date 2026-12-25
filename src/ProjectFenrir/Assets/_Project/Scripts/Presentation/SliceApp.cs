@@ -99,6 +99,11 @@ namespace Fenrir.Presentation
 
             BuildCanvas();
             ShowTitle();
+            if (_stage != null && StageTour.Asked != null)
+            {
+                _stage.Show(ShowTitle);
+                StageTour.Begin(_stage, StageTour.Asked);
+            }
         }
 
         private static void LockToLandscape()

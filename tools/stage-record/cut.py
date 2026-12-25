@@ -72,6 +72,12 @@ class Run:
             self.about = dict(line.rstrip("\n").partition(" ")[::2] for line in f)
         with open(os.path.join(folder, "motion.csv"), newline="") as f:
             self.rows = list(csv.DictReader(f))
+        # An older recording has no table of the player's arms.
+        arms = os.path.join(folder, "hands.csv")
+        self.hands = {}
+        if os.path.exists(arms):
+            with open(arms, newline="") as f:
+                self.hands = {int(row["frame"]): row for row in csv.DictReader(f)}
         with open(os.path.join(folder, "events.csv"), newline="") as f:
             self.events = [self._event(row) for row in csv.DictReader(f)]
         if not self.rows:
@@ -424,6 +430,13 @@ def write_moment(name, chosen, out):
         table.writeheader()
         for i in range(first, last + 1):
             table.writerow({"picture": f"{i - first:04d}", **run.rows[i]})
+    if run.hands:
+        with open(os.path.join(folder, "hands.csv"), "w", newline="") as f:
+            table = csv.DictWriter(f, ["picture"] + list(next(iter(run.hands.values()))))
+            table.writeheader()
+            for i in range(first, last + 1):
+                if i in run.hands:
+                    table.writerow({"picture": f"{i - first:04d}", **run.hands[i]})
     return jobs
 
 

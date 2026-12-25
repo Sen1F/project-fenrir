@@ -614,7 +614,8 @@ namespace Fenrir.Tests.EditMode
         {
             DuelEngine engine = Fight("galeform", Enemy());
             Block(engine);
-            Assert.AreEqual(6f, Last(DuelEventType.StrikeBlocked).Amount, Near);
+            Assert.AreEqual(10f * (1f - GameConfig.GaleformBlockReduction), Last(DuelEventType.StrikeBlocked).Amount, Near);
+            Assert.Less(GameConfig.GaleformBlockReduction, GameConfig.BaseBlockDamageReduction);
 
             DuelEngine volley = Fight("galeform", Enemy("RangedBurst"));
             Block(volley);

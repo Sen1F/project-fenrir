@@ -37,7 +37,7 @@ namespace Fenrir.Config
         public const float DodgeInvincibilitySeconds = 0.2f;
         public const float DodgeCooldownSeconds  = 0.6f;
         public const float HeavyAttackChargeSeconds = 0.5f;
-        public const float BaseBlockDamageReduction = 0.60f;
+        public const float BaseBlockDamageReduction = 0.70f;
         public const float DodgeDurationSeconds  = 0.4f;    // travel time; i-frames cover the first DodgeInvincibilitySeconds
 
         // ── Energy gains (COMBAT_MODEL.md §4; COMBAT_SYSTEM.md, Energy System) ─
@@ -60,7 +60,7 @@ namespace Fenrir.Config
         public const float FireLightDamageBonus   = 0.10f;   // jabs and slashes
         public const float FireDamageTakenPenalty = 0.10f;
         public const float WaterDodgeEnergyGain   = 10f;
-        public const float EarthBlockReduction    = 0.70f;
+        public const float EarthBlockReduction    = 0.80f;
         public const float AirDodgeInvincibilitySeconds = 0.25f;
 
         // ── Duel: player attacks (COMBAT_MODEL.md §4, multiples of a slash) ──
@@ -99,7 +99,7 @@ namespace Fenrir.Config
         public const float SeismicAftershockBonus = 1f;     // the slash deals double
         public const int   SeismicAftershockHits  = 1;
         public const float GaleformDodgeCooldownSeconds = 0.3f;
-        public const float GaleformBlockReduction = 0.40f;
+        public const float GaleformBlockReduction = 0.60f;
         public const float TempestCounterMultiplier = 3.0f; // draft: 3.45; parries alone then gained too much at rating 7
         public const float WhisperUnhurtSlashBonus = 0.20f;
         /// <summary>Health a spell's own health cost always leaves the player with.</summary>

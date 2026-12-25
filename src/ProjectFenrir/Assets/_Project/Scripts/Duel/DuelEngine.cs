@@ -272,7 +272,7 @@ namespace Fenrir.Duel
             _parryArmed   = false;
             _dodgeStart   = Time;
             _evasion      = evasion;
-            _dodgeReadyAt = Time + GameConfig.DodgeDurationSeconds + _form.DodgeCooldownSeconds;
+            _dodgeReadyAt = Time + _form.DodgeRepeatSeconds;
             _dodgedThisFight = true;
             RefreshBlock();
 

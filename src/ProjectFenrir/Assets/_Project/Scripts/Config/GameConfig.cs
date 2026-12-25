@@ -34,8 +34,11 @@ namespace Fenrir.Config
         /// <summary>A slash toward a strike no more than this long before impact parries it.</summary>
         public const float ParryWindowSeconds    = 0.3f;
         public const float PerfectBlockWindow    = 0.2f;
-        /// <summary>After an evasion ends, the wait before the next one may begin.</summary>
-        public const float DodgeCooldownSeconds  = 0.1f;
+        /// <summary>
+        /// From the start of one evasion to the earliest start of the next. Shorter than
+        /// MinTellSeconds, so every blow of the fastest string can be stepped out of.
+        /// </summary>
+        public const float DodgeRepeatSeconds    = 0.3f;
         public const float HeavyAttackChargeSeconds = 0.5f;
         public const float BaseBlockDamageReduction = 0.70f;
         /// <summary>An evasion that takes the player out of a blow's path protects for this long from its start.</summary>
@@ -155,7 +158,7 @@ namespace Fenrir.Config
         public const float VerdantAnsweredStrikeHeal = 0.01f;
         public const float SeismicAftershockBonus = 1f;     // the slash deals double
         public const int   SeismicAftershockHits  = 1;
-        public const float GaleformDodgeCooldownSeconds = 0.05f;
+        public const float GaleformDodgeRepeatSeconds = 0.2f;
         public const float GaleformBlockReduction = 0.60f;
         public const float TempestGuardBreakSeconds = 3.1f;
         public const float WhisperUnhurtSlashBonus = 0.20f;

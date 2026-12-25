@@ -41,7 +41,7 @@ namespace Fenrir.Duel
         // Changed defences and counters.
         public bool  DodgeGivesNoEnergy { get; private set; }
         public bool  LosesAirDodgeWindow { get; private set; }
-        public float DodgeCooldownSeconds { get; private set; } = GameConfig.DodgeCooldownSeconds;
+        public float DodgeRepeatSeconds { get; private set; } = GameConfig.DodgeRepeatSeconds;
         /// <summary>Replaces the block's damage reduction; null keeps the element's. Projectiles keep their own.</summary>
         public float? BlockReduction   { get; private set; }
         /// <summary>How long an enemy whose guard breaks stays open.</summary>
@@ -63,7 +63,7 @@ namespace Fenrir.Duel
             ["verdant_growth"]  = new() { AnsweredStrikeHeal = GameConfig.VerdantAnsweredStrikeHeal },
             ["seismic"]         = new() { StaggerEmpower = GameConfig.SeismicAftershockBonus, StaggerEmpowerHits = GameConfig.SeismicAftershockHits },
 
-            ["galeform"]        = new() { DodgeCooldownSeconds = GameConfig.GaleformDodgeCooldownSeconds, BlockReduction = GameConfig.GaleformBlockReduction },
+            ["galeform"]        = new() { DodgeRepeatSeconds = GameConfig.GaleformDodgeRepeatSeconds, BlockReduction = GameConfig.GaleformBlockReduction },
             ["tempest"]         = new() { GuardBreakSeconds = GameConfig.TempestGuardBreakSeconds, LosesAirDodgeWindow = true },
             ["whisper"]         = new() { UnhurtSlashBonus = GameConfig.WhisperUnhurtSlashBonus },
         };

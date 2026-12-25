@@ -537,13 +537,14 @@ namespace Fenrir.Tests.EditMode
         {
             DuelEngine engine = Engine();
             Assert.IsTrue(engine.Dodge(StrikeSide.Left));
-            Advance(engine, GameConfig.DodgeDurationSeconds);
+            Advance(engine, GameConfig.DodgeRepeatSeconds * 0.5f);
             Assert.IsFalse(engine.CanDodge, "still cooling down");
             Assert.IsTrue(engine.Dodge(StrikeSide.Right), "kept until it can happen");
             Assert.AreEqual(1, CountOf(DuelEventType.PlayerDodged));
 
-            Advance(engine, GameConfig.DodgeCooldownSeconds + Step);
+            Advance(engine, GameConfig.DodgeRepeatSeconds * 0.5f + Step);
             Assert.AreEqual(2, CountOf(DuelEventType.PlayerDodged));
+            Assert.Less(GameConfig.DodgeRepeatSeconds, GameConfig.MinTellSeconds, "every blow of the fastest string can be stepped out of");
         }
 
         [Test]

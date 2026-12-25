@@ -78,7 +78,7 @@ public static partial class Sim
     private const float MaxFightSeconds = 300f;
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    private static Bot Reference(double miss) => new() { Name = "reference", Defence = Defence.Dodge, Offence = Offence.Slash, Miss = miss };
+    private static Bot Reference(double miss) => new() { Name = "reference", Defence = Defence.Dodge, Offence = Offence.Slash, Miss = miss, Presses = true };
 
     /// <summary>Plays the whole game: evades, parries and guards in turn, presses the guard, slashes in openings.</summary>
     private static Bot Duellist(double miss) => new() { Name = "duellist", Defence = Defence.Mixed, Offence = Offence.Slash, Miss = miss, Presses = true };

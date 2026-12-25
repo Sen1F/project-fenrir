@@ -600,12 +600,12 @@ namespace Fenrir.Tests.EditMode
         {
             DuelEngine engine = Fight("galeform", Dummy());
             engine.Dodge(StrikeSide.Left);
-            Advance(engine, GameConfig.DodgeDurationSeconds + GameConfig.GaleformDodgeCooldownSeconds + Step);
+            Advance(engine, GameConfig.GaleformDodgeRepeatSeconds + Step);
             Assert.IsTrue(engine.CanDodge);
 
             DuelEngine plain = Fight("", Dummy(), element: Element.Air);
             plain.Dodge(StrikeSide.Left);
-            Advance(plain, GameConfig.DodgeDurationSeconds + GameConfig.GaleformDodgeCooldownSeconds + Step);
+            Advance(plain, GameConfig.GaleformDodgeRepeatSeconds + Step);
             Assert.IsFalse(plain.CanDodge);
         }
 

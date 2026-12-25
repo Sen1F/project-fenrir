@@ -1,13 +1,16 @@
 using System;
 using System.Collections;
+using Fenrir.Stage;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace Fenrir.Presentation
 {
     /// <summary>
-    /// The first screen: the name, one line of mood and the ways in. Starting a new run while one
-    /// is in progress asks before it throws that run away.
+    /// The first screen: the name, one line of mood and the ways in. The ravine and its duel come
+    /// first, the run through the forest second. Starting a new run while one is in progress asks
+    /// before it throws that run away.
     /// </summary>
     public sealed class TitleScreen : SliceScreen
     {
@@ -22,7 +25,7 @@ namespace Fenrir.Presentation
         private const string FormsCaption     = "Forms";
         private const string JournalCaption   = "Journal";
         private const string SettingsCaption  = "Settings";
-        private const string StageCaption     = "3D stage";
+        private const string StageCaption     = "Enter the ravine";
 
         private const int   TitleFontSize     = 150;
         private const float BackdropDim       = 0.35f;
@@ -50,13 +53,10 @@ namespace Fenrir.Presentation
         private const float ButtonXMax        = 0.66f;
         private const float ButtonTop         = 0.50f;
         private const float ButtonGap         = 0.02f;
-        // Forms, Journal and Settings share the row under the main buttons.
-        private const float SmallRowXMin      = 0.22f;
-        private const float SmallRowXMax      = 0.78f;
-        private const float SmallGap          = 0.015f;
-
-        // Only in development builds: out of the way, in the top corner.
-        private const float StageXMin         = 0.86f, StageXMax = 0.98f, StageTop = 0.965f;
+        // The run's one or two buttons share the row under the ravine; Forms, Journal and Settings the last.
+        private const float SharedRowXMin     = 0.22f;
+        private const float SharedRowXMax     = 0.78f;
+        private const float SharedGap         = 0.015f;
 
         private const float FirstDelay        = 0.25f;
         private const float Stagger           = 0.18f;
@@ -67,7 +67,8 @@ namespace Fenrir.Presentation
         private RectTransform _titleBlock, _subtitleBlock, _ruleBlock;
         private Image _halo, _rule;
         private Text _subtitle;
-        private Button _continue, _newRun, _forms, _journal, _settings, _stage;
+        private Button _continue, _newRun, _forms, _journal, _settings, _stage, _keep;
+        private readonly StageDuelFlowFocus _focus = new();
         private RectTransform _menu;
         private CanvasGroup _confirm;
         private CanvasGroup[] _staggered;
@@ -96,20 +97,21 @@ namespace Fenrir.Presentation
             _rule = Ui.Solid(_ruleBlock, "Line", Ui.Ember);
 
             _menu     = Ui.Rect(Root, "Menu");
+            _stage    = Ui.TextButton(_menu, "Stage", StageCaption, () => Fire(_onStage));
             _continue = Ui.TextButton(_menu, "Continue", ContinueCaption, () => Fire(_onContinue));
             _newRun   = Ui.TextButton(_menu, "NewRun", NewRunCaption, OnNewRunTapped);
             _forms    = Ui.TextButton(_menu, "Forms", FormsCaption, () => Fire(_onCodex));
             _journal  = Ui.TextButton(_menu, "Journal", JournalCaption, () => Fire(_onJournal));
             _settings = Ui.TextButton(_menu, "Settings", SettingsCaption, () => Fire(_onSettings));
-            _stage    = Ui.TextButton(_menu, "Stage", StageCaption, () => Fire(_onStage));
-            Ui.Anchor((RectTransform)_stage.transform, StageXMin, StageTop - Ui.TouchHeight, StageXMax, StageTop);
+            PlaceRow(_stage, 0);
             BuildConfirm();
+            foreach (Button button in new[] { _stage, _continue, _newRun, _forms, _journal, _settings }) _focus.Add(button);
 
             _staggered = new[]
             {
                 Ui.Group(_titleBlock.gameObject), Ui.Group(_subtitleBlock.gameObject), Ui.Group(_ruleBlock.gameObject),
-                Ui.Group(_continue.gameObject), Ui.Group(_newRun.gameObject),
-                Ui.Group(_forms.gameObject), Ui.Group(_journal.gameObject), Ui.Group(_settings.gameObject), Ui.Group(_stage.gameObject),
+                Ui.Group(_stage.gameObject), Ui.Group(_continue.gameObject), Ui.Group(_newRun.gameObject),
+                Ui.Group(_forms.gameObject), Ui.Group(_journal.gameObject), Ui.Group(_settings.gameObject),
             };
         }
 
@@ -120,14 +122,18 @@ namespace Fenrir.Presentation
             Ui.Anchor(Ui.Label(panel, "Question", AbandonQuestion, Ui.BodySize, Ui.Bone).rectTransform,
                       TextXMin, RowBottom(0), TextXMax, RowBottom(0) + Ui.TouchHeight);
             // The harmless answer sits where the finger already is.
-            PlaceRow(Ui.TextButton(panel, "Keep", KeepCaption, () => ShowConfirm(false)), 1);
-            PlaceRow(Ui.TextButton(panel, "Abandon", AbandonCaption, () => Fire(_onNewRun)), 2);
+            _keep = Ui.TextButton(panel, "Keep", KeepCaption, () => ShowConfirm(false));
+            Button abandon = Ui.TextButton(panel, "Abandon", AbandonCaption, () => Fire(_onNewRun));
+            PlaceRow(_keep, 1);
+            PlaceRow(abandon, 2);
+            _focus.Add(_keep);
+            _focus.Add(abandon);
         }
 
-        /// <param name="onStage">The way to the 3D stage, or null to leave its button out.</param>
+        /// <param name="onStage">The way into the ravine.</param>
         /// <param name="notice">Something the player must be told once, in place of the subtitle; null for none.</param>
         public void Show(bool canContinue, int runNumber, string notice, Action onContinue, Action onNewRun,
-                         Action onCodex, Action onJournal, Action onSettings, Action onStage = null)
+                         Action onCodex, Action onJournal, Action onSettings, Action onStage)
         {
             _canContinue = canContinue;
             _onContinue  = onContinue;
@@ -146,14 +152,17 @@ namespace Fenrir.Presentation
             _subtitle.text  = notice ?? SubtitleText;
             _subtitle.color = notice != null ? Ui.Bone : Ui.Faint;
 
-            _stage.gameObject.SetActive(onStage != null);
             _continue.gameObject.SetActive(canContinue);
-            int row = 0;
-            if (canContinue) PlaceRow(_continue, row++);
-            PlaceRow(_newRun, row++);
-            PlaceSmall(_forms, row, 0);
-            PlaceSmall(_journal, row, 1);
-            PlaceSmall(_settings, row, 2);
+            if (canContinue)
+            {
+                PlaceShared(_continue, 1, 0, 2);
+                PlaceShared(_newRun, 1, 1, 2);
+            }
+            else PlaceRow(_newRun, 1);
+            PlaceShared(_forms, 2, 0, 3);
+            PlaceShared(_journal, 2, 1, 3);
+            PlaceShared(_settings, 2, 2, 3);
+            _focus.Set(_stage);
 
             _menu.gameObject.SetActive(true);
             _confirm.gameObject.SetActive(false);
@@ -187,10 +196,10 @@ namespace Fenrir.Presentation
         private static void PlaceRow(Button button, int row)
             => Ui.Anchor((RectTransform)button.transform, ButtonXMin, RowBottom(row), ButtonXMax, RowBottom(row) + Ui.TouchHeight);
 
-        private static void PlaceSmall(Button button, int row, int column)
+        private static void PlaceShared(Button button, int row, int column, int columns)
         {
-            float width = (SmallRowXMax - SmallRowXMin - SmallGap * 2f) / 3f;
-            float left  = SmallRowXMin + column * (width + SmallGap);
+            float width = (SharedRowXMax - SharedRowXMin - SharedGap * (columns - 1)) / columns;
+            float left  = SharedRowXMin + column * (width + SharedGap);
             Ui.Anchor((RectTransform)button.transform, left, RowBottom(row), left + width, RowBottom(row) + Ui.TouchHeight);
         }
 
@@ -205,7 +214,16 @@ namespace Fenrir.Presentation
             if (_done) return;
             _menu.gameObject.SetActive(!asking);
             _confirm.gameObject.SetActive(asking);
+            _focus.Set(asking ? _keep : _newRun);
             if (asking) StartCoroutine(RevealConfirm());
+        }
+
+        private void Update()
+        {
+            if (_done) return;
+            Keyboard keys = Keyboard.current;
+            if (keys != null && keys.escapeKey.wasPressedThisFrame && _confirm.gameObject.activeSelf) ShowConfirm(false);
+            else _focus.Read();
         }
 
         // Deaf until it is fully drawn, so a double tap on "Begin a new run" cannot answer it.

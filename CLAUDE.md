@@ -347,7 +347,8 @@ Key test files:
 
 ## Current phase
 
-**Building the Fire duel.** The owner has played nothing yet.
+**Building the Fire duel.** The owner has played only the 2D sword
+slice, whose combat he rejected; he has not played the caster game.
 
 - The 2D slice on `feature/first-person-slice` compiles, passes its tests in Unity and has been
   played through by the automated player.

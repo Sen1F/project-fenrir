@@ -4,7 +4,9 @@ What stands between the repository and a build the owner can play. Updated at ea
 Five states are kept apart: **written**, **compiled** (offline compiler), **tested** (automated
 tests pass), **run in Unity** (by a person or an automated player) and **played by the owner**.
 
-**The owner has played nothing yet.**
+**The owner has played one build:** the 2D slice with the sword, on a Mac, on 2026-12-25. He rejected
+its combat as too easy, static and limited, which led to the present direction. He has not played
+anything of the 3D caster game.
 
 ## The Fire duel
 
@@ -29,7 +31,7 @@ owner.
 
 | Feature | State | Left to do |
 | --- | --- | --- |
-| 2D run screens, 12-stage run, retry, save and resume | Run in Unity by the automated playthrough | Owner's play |
+| 2D run screens, 12-stage run, retry, save and resume | Run in Unity by the automated playthrough | Played once by the owner, who rejected the combat |
 | Ten hidden traits, twelve forms | Tested; all forms reached in simulation | Play |
 | Forms in combat | Tested with the sword rules | Fit to casting |
 | Sound and haptics | Cue rules tested | Hear it; feel it on a device |

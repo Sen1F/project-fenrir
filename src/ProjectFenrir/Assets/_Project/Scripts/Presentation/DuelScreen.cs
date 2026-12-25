@@ -355,6 +355,7 @@ namespace Fenrir.Presentation
             _onDecided   = onDecided;
             _stage.gameObject.SetActive(false);
             Place((RectTransform)_energy.transform.parent, CasterHud.Energy);
+            Place(_openingTrack.rectTransform, CasterHud.Opening);
             // The touch controls speak of the sword; the caster has the hands, the keys and very few words.
             _controlsLayer.gameObject.SetActive(false);
             _pad.gameObject.SetActive(false);
@@ -718,7 +719,7 @@ namespace Fenrir.Presentation
             if (_entrance > 0f) _entrance -= _seen.Advance(step);
             else
             {
-                if (InputLive) _casterInput.Update(_engine);
+                if (InputLive && !HandsOff) _casterInput.Update(_engine);
                 float played = _seen.Advance(step);
                 _engine.Tick(played);
                 _onStage.AfterTick();
@@ -776,6 +777,7 @@ namespace Fenrir.Presentation
             _onFinished?.Invoke(_engine.Result);
         }
 
+        internal bool HandsOff { private get; set; }
         private bool InputLive => _engine != null && _entrance <= 0f && !_deciding && _engine.Outcome == DuelOutcome.Ongoing;
 
         private void ReadKeys()

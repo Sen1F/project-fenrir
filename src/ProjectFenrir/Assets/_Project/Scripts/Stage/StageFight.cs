@@ -31,6 +31,9 @@ namespace Fenrir.Stage
         /// <summary>Set by a run that wants the same rules every time. Each further fight is still another one.</summary>
         internal static int? Seed;
 
+        /// <summary>A test plays: keys, mouse and touch do nothing in the fight.</summary>
+        internal bool HandsOff { set => _screen.HandsOff = value; }
+
         /// <summary>After a defeat: the blow that hurt most and what beats it.</summary>
         public string Lesson => _tally?.Lesson ?? "";
         /// <summary>After a win: how it was fought.</summary>

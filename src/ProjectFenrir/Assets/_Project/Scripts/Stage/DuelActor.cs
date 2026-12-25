@@ -16,7 +16,7 @@ namespace Fenrir.Stage
         private const float BlowBlendShare = 0.45f, BlowBlendLeast = 0.16f, BlowBlendMost = 0.36f;
         private const float BlowJoinShare = 0.65f;    // of the tell: by then the old movement is gone, however far off it was
         private const float LongestJoin   = 0.55f;
-        private const float QuickJoin     = 0.14f;    // out of one blow into another that no link was made for
+        private const float QuickJoin     = 0.20f;    // out of one blow into another that no link was made for
         private const float ReadyInClip   = 0.24f;    // a blow's own clip stands ready this long before it draws back
         private const float ReactBlend    = 0.11f;
         private const float StanceBlend   = 0.38f;
@@ -36,7 +36,8 @@ namespace Fenrir.Stage
         private const float HurryMost     = 1.7f, HurryOver = 1.2f;      // of its own pace, when it is this many metres off
         private const float LeastStride   = 0.35f;
         private const float ClosedBy      = 0.80f;    // of a blow's tell: the way is closed before it lands
-        private const float RushFrom      = 0.4f, RushLeast = 0.5f;      // metres, and seconds of warning, that a run needs
+        private const float RushFrom      = 0.7f, RunBlend = 0.16f;       // metres that make a run worth it
+        private const float ShiftSpeed    = 2.4f, ShiftUp = 9f;     // metres per second, and per second again, while its arms do something else
 
         // From here to contact it is committed: the blade goes where the player was.
         private const float CommitSeconds = 0.26f, CommittedAfter = 0.20f;
@@ -265,16 +266,10 @@ namespace Fenrir.Stage
                 if (main != null && leadLasts > 0f) (lead, leadFrom) = (_clip, _time);
                 else (leadLasts, join) = (0f, QuickJoin);
             }
-            else if (_rush != null && _back >= RushFrom && untilContact >= RushLeast)
+            else if (_clip == ActorClips.Rush && !_blowing)
             {
-                // As much of the run as there is ground to cover, so that every stride is a whole one.
                 main = Take(ActorClips.RushInto(blow));
-                if (main != null)
-                {
-                    lead      = ActorClips.Rush;
-                    leadFrom  = _rush.With(_back);
-                    leadLasts = _body.Timing(lead).Chain - leadFrom;
-                }
+                if (main != null) (lead, leadFrom, leadLasts) = (_clip, _time, Mathf.Max(0f, _body.Timing(_clip).Chain - _time));
             }
             else if (_pulled) mainFrom = ReadyInClip;       // it is drawn back already
             Begin(lead, leadFrom, leadLasts, main ?? Take(ActorClips.For(blow)), mainFrom, join, untilContact);
@@ -315,6 +310,7 @@ namespace Fenrir.Stage
             if (goesOn && start <= 0f) return;      // the same movement, still under way
             float blend  = join > 0f ? join : Mathf.Clamp(untilContact * BlowBlendShare, BlowBlendLeast, BlowBlendMost);
             _blend.Change(ahead => PoseAt(start + ahead), blend, Mathf.Max(blend, untilContact * BlowJoinShare), ground);
+            Settle();
         }
 
         /// <summary>The joint that carries a run over the ground, when one of these two movements is a run; otherwise -1.</summary>
@@ -332,6 +328,18 @@ namespace Fenrir.Stage
 
         /// <summary>A run carries the body over the ground itself; taking that away leaves it to cover just what there is to cover.</summary>
         private float Rushed => _clip == ActorClips.Rush && _rush != null ? -_rush.Left(_time) : 0f;
+
+        private float RunLeft => Mathf.Clamp01(_rush.Left(_time) / _rush.Travel);
+
+        /// <summary>Sets off at a run for where its blows reach. A creature that cannot, or is there already, does nothing.</summary>
+        public void Run()
+        {
+            if (_rush == null || _blowing || _dead || _clip == ActorClips.Rush || _back < RushFrom) return;
+            _bridge = null;
+            (_runBack, _runAside) = (_back, _aside);
+            Play(ActorClips.Rush, RunBlend);
+        }
+        private float _runBack, _runAside;
 
         /// <summary>Breaks off a blow and stands ready for the next.</summary>
         public void Pull()
@@ -358,7 +366,7 @@ namespace Fenrir.Stage
         {
             _stance = ActorClips.Guard;
             if (_clip == ActorClips.FinisherHit) _bridge = ActorClips.Recover;
-            else React(ActorClips.Recover, ActorClips.Guard);
+            else React(ActorClips.Recover, ActorClips.Guard, 0f, OpenBlend);
         }
 
         /// <summary>Hurt while it is open: another take of the same hit each time.</summary>
@@ -399,8 +407,19 @@ namespace Fenrir.Stage
             _clip   = clip;
             _time   = 0f;
             _stride = 1f;
-            if (blend > 0f) _blend.Change(ahead => _body.Pose(clip, ahead), blend, LongestJoin, ground);
+            if (blend <= 0f) return;
+            _blend.Change(ahead => _body.Pose(clip, ahead), blend, LongestJoin, ground);
+            Settle();
         }
+
+        // A change may come after this frame has been set out. The joints are as they were; where the body
+        // stands and what its feet do go by the new movement, and must be put right before anybody looks.
+        private void Settle()
+        {
+            Stand(0f, _player);
+            _feet?.Advance(0f, _dead);
+        }
+        private Vector3 _player;
 
         // ── Time ──────────────────────────────────────────────────────────────
 
@@ -410,13 +429,21 @@ namespace Fenrir.Stage
             if (_blowing) AdvanceBlow(seconds);
             else
             {
-                if (Roams) Roam(seconds);
+                if (_clip == ActorClips.Rush) (_back, _aside) = (_runBack * RunLeft, _runAside * RunLeft);
+                else if (Roams) Roam(seconds);
+                else if (!_dead && _stance != ActorClips.Open)
+                {
+                    float off = Mathf.Abs(_range - _back);
+                    _speed = Mathf.MoveTowards(_speed, Mathf.Min(ShiftSpeed, off * ShiftUp), ShiftUp * seconds);
+                    _back  = Mathf.MoveTowards(_back, _range, _speed * seconds);
+                }
                 AdvanceClip(seconds * _stride);
             }
             _body.Pose(_clip, _time);
             _blend.Apply(seconds);
             Tense(seconds);
-            Stand(seconds, player ?? _home + Vector3.back);
+            _player = player ?? _home + Vector3.back;
+            Stand(seconds, _player);
             _feet?.Advance(seconds, _dead);
             Colour(seconds);
         }
@@ -438,7 +465,7 @@ namespace Fenrir.Stage
             if (_closes)
             {
                 float left = _lead == ActorClips.Rush
-                    ? _clip == _lead ? Mathf.Clamp01(_rush.Left(_time) / Mathf.Max(0.01f, _rush.Left(_leadFrom))) : 0f
+                    ? _clip == _lead ? RunLeft / Mathf.Max(0.01f, _rush.Left(_leadFrom) / _rush.Travel) : 0f
                     : 1f - Mathf.SmoothStep(0f, 1f, _blowElapsed / Mathf.Max(0.05f, _blowUntil * ClosedBy));
                 _back  = _closeBack * left;
                 _aside = _closeAside * left;
@@ -532,16 +559,6 @@ namespace Fenrir.Stage
                     body.Pose(clip, _length * s / Samples);
                     _left[s] = Mathf.Max(0f, Behind(Joint) - end[Joint]);
                 }
-            }
-
-            /// <summary>The second from which there is just this much ground left to cover.</summary>
-            public float With(float metres)
-            {
-                int s = Samples;
-                while (s > 0 && _left[s - 1] < metres) s--;
-                if (s == 0) return 0f;
-                float between = _left[s - 1] - _left[s];
-                return (s - (between > 0f ? Mathf.Clamp01((metres - _left[s]) / between) : 0f)) * _length / Samples;
             }
 
             public float Left(float time)

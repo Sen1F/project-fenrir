@@ -24,6 +24,9 @@ namespace Fenrir.Stage
         /// <summary>Where the energy lies: low between the hands, where it is seen without looking.</summary>
         public static readonly Rect Energy = new Rect(0.41f, 0.0635f, 0.18f, 0.008f);
 
+        /// <summary>How long the enemy stays open, just above it.</summary>
+        public static readonly Rect Opening = new Rect(0.41f, 0.098f, 0.18f, 0.006f);
+
         private readonly Text[] _names = new Text[2];
         private readonly int[]  _shown = { -1, -1 };
         private readonly Text _hint;

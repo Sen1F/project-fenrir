@@ -106,7 +106,12 @@ namespace Fenrir.Stage
         {
             _hands = CasterHands.Create(transform, _eyes, _place.Materials, _place.Quality, StageDuelFlow.Locked, _enemy.transform.position.y);
             _hands.Face(_enemy.Body.Chest);
+            if (_pourStep > 0f) _hands.PourStep = _pourStep;
         }
+
+        /// <summary>Seconds between two counts of a pour, as the rules of the coming fight have it.</summary>
+        public float PourStep { set => _hands.PourStep = _pourStep = value; }
+        private float _pourStep;
 
         /// <summary>
         /// Puts right everything a fight left behind, for another. The enemy is on its feet at the
@@ -180,7 +185,8 @@ namespace Fenrir.Stage
             _eyes.Advance(played, _freeze > 0f ? 0f : seconds);
             for (int i = 0; i < _pours.Length; i++) if (_pours[i]) _hands.Stream((Hand)i, true, Target);   // the enemy moves under it
             _hands.ViewFollows = ComfortSettings.ViewShare;
-            _hands.Advance(HandsHave(played, seconds), rules);
+            HandsHad = HandsHave(played, seconds);
+            _hands.Advance(HandsHad, rules);
             _enemyTrail.Advance(played, _enemy.Swinging);
             _sparks.Advance(played, _eyes.Head);
             _marks.Advance(played, _enemy.Body.Chest, _eyes.Head);
@@ -223,6 +229,8 @@ namespace Fenrir.Stage
             return played - back;
         }
         private const float HandsGiveBack = 0.5f;
+        /// <summary>Seconds of their own the hands had in the last step.</summary>
+        public float HandsHad { get; private set; }
         private float _reaching, _handsAhead;
 
         private const float FreezeOver = 1e-4f;
@@ -550,7 +558,8 @@ namespace Fenrir.Stage
             // Struck from the side the strike came from, or that of the hand that threw it straight.
             int from = along.x > 0f ? -1 : along.x < 0f ? 1 : _castFrom;
             Strikes(along, open ? weight : weight * PushOnGuard);
-            if (look != CastLook.Pour) _hands.Meets(_castFrom < 0 ? 0 : 1, weight);
+            if (look == CastLook.Pour) _hands.PourCounts();
+            else _hands.Meets(_castFrom < 0 ? 0 : 1, weight);
 
             if (!open)
             {

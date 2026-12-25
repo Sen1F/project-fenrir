@@ -265,7 +265,7 @@ namespace Fenrir.Stage
             if (arm.Jet < 0) arm.Jet = Fx.Bodies.Take(BodyShape.Jet);
             arm.PourTime += seconds;
             // It swells as the shoulder is driven in, is fullest on the count, and thins again.
-            float beat  = Mathf.Repeat(arm.PourTime + CasterHands.PourAfter + SwellsBefore, CasterHands.PourStep) / CasterHands.PourStep;
+            float beat  = Mathf.Repeat(arm.Poured + SwellsBefore, arm.PourStep) / arm.PourStep;
             float surge = Mathf.Sin(Mathf.Clamp01(beat * 1.6f) * Mathf.PI) * Mathf.Clamp01(arm.PourTime * 6f);
             Vector3 from = arm.Rig.Palm + arm.Rig.PalmWay * 0.02f, line = arm.PourAt - from, way = line.normalized;
             Fx.Bodies.Span(arm.Jet, from, 0.020f + 0.008f * surge, arm.PourAt, 0.115f + 0.045f * surge);

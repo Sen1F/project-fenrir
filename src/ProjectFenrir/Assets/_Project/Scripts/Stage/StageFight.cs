@@ -65,7 +65,9 @@ namespace Fenrir.Stage
             _onEnded = onEnded;
             OnboardingProgress.Paused = true;
             float entrance = _view.Duel.Begin(StageDuel.StalkMetres);
-            _screen.BeginOnStage(Setup(element, _view.Duel.Creature), null, new Seen(_view),
+            DuelSetup setup = Setup(element, _view.Duel.Creature);
+            _view.Duel.PourStep = setup.Kit.Stream.Interval;
+            _screen.BeginOnStage(setup, null, new Seen(_view),
                                  ElementPalette.ColourOf(element), entrance, _record.Tries <= 1, won => End(won), early);
             Engine = _screen.Engine;
             _tally = new DuelTally(Engine);

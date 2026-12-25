@@ -26,6 +26,8 @@ namespace Fenrir.Stage
         public float   Guttered;               // 1 blown out, back to 0 as it catches again
         public float   Flare;                  // a moment of more fire after a cast
         public float   PourTime, SinceCast = 100f;
+        public float   Poured, PourStep;       // seconds of the rules since a pour was called, and between two of its counts
+        public int     Counted;                // counts of it that have been shown
         public float   Lean, Kick;             // of a pour: how far the shoulder is thrown in behind it, and how hard it has just pushed back
         public float   Striking;               // seconds until its blow arrives
         public int     Chain = -1;

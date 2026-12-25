@@ -178,6 +178,9 @@ namespace Fenrir.Stage
                 {
                     // Driven into place shut, and opened there as the fire comes: a palm that drifts up is a greeting.
                     arm.PourTime = -PourAfter;
+                    arm.PourStep = PourStep;
+                    arm.Poured   = 0f;
+                    arm.Counted  = 0;
                     arm.Motion.Script().Go(HandMotion.Drives, PourAfter, _style.Braces(arm), Pace.Drive, 1.2f, 0.45f);
                     arm.Flare = 1f;
                     _stance.Lead = i;
@@ -262,6 +265,8 @@ namespace Fenrir.Stage
             public readonly Vector3 Wrist, Shoulder, Knuckles, FistWay, Palm, PalmWay, Edge, EdgeWay;
             public readonly float Elbow, Bend;     // degrees: at the elbow, and of the wrist against the forearm
             public readonly string Part;
+            public readonly float Poured;          // seconds a pour has run by its own reckoning
+            public readonly int   Counted;         // counts of it shown so far
             internal Reading(CasterHandsArm arm, Transform eye)
             {
                 Transform holder = arm.Rig.Hand.parent.parent;
@@ -276,6 +281,8 @@ namespace Fenrir.Stage
                 Elbow    = arm.Rig.ElbowAngle;
                 Bend     = arm.Rig.WristBend;
                 Part     = arm.Motion.Part;
+                Poured   = arm.Poured;
+                Counted  = arm.Counted;
             }
         }
         public Reading Read(Hand hand) => new Reading(_arms[(int)hand], _fx.Eye);
@@ -449,7 +456,7 @@ namespace Fenrir.Stage
         public void Advance(float seconds) => Advance(seconds, seconds);
 
         /// <param name="seconds">Seconds the picture shows, which a hit-stop holds back.</param>
-        /// <param name="body">Seconds for the body behind the fist, which goes on settling through the stop.</param>
+        /// <param name="body">Seconds of the rules, for the body behind the fist, which goes on settling through the stop, and for a pour, which keeps to their counts.</param>
         public void Advance(float seconds, float body)
         {
             _stance.Clock += seconds;
@@ -489,7 +496,7 @@ namespace Fenrir.Stage
                 }
                 if (_braced && arm.Motion.Lingers) arm.Motion.GoHome();
                 arm.Motion.Advance(seconds, rest, hz);
-                Press(arm, seconds);
+                Press(arm, body);
                 Pose(arm);
                 arm.Track(seconds);
                 _fx.Swarm.Track(arm.Index, arm.Rig.Palm);
@@ -531,14 +538,36 @@ namespace Fenrir.Stage
                 arm.Lean *= Mathf.Exp(-LeanFades * seconds);
                 return;
             }
-            float before = arm.PourTime + PourAfter, now = before + seconds;
-            int   counts = Mathf.FloorToInt(now / PourStep);
-            float since  = now - counts * PourStep, until = PourStep - since;
+            float before = arm.Poured, now = arm.Poured = before + seconds;
             if (before < PourAfter && now >= PourAfter) { arm.Kick = 1f; Lunge(arm, 1f); }
-            if (counts > Mathf.FloorToInt(before / PourStep)) arm.Kick = CountKicks;
+            if (now >= (arm.Counted + 1) * arm.PourStep) Count(arm);
+            int   counts = arm.Counted;
+            float since  = Mathf.Max(0f, now - counts * arm.PourStep), until = arm.PourStep - since;
             if (until <= LeansOver && until + seconds > LeansOver) Lunge(arm, CountTurns);
             float settles = counts > 0 ? 1f - Mathf.SmoothStep(0f, 1f, (since - LeanStands) / LeanEases) : 0f;
             arm.Lean = LeanKept * Mathf.Min(counts, MostKept) + (counts > MostKept ? 1f : 1f - LeanKept) * settles + Mathf.SmoothStep(0f, 1f, 1f - until / LeansOver);
+        }
+
+        private static void Count(CasterHandsArm arm)
+        {
+            arm.Counted++;
+            arm.Kick = CountKicks;
+        }
+
+        /// <summary>
+        /// A step of a pour has just counted by the rules. The hand that is at that step is level with them again; it
+        /// may be a frame off, and the last count ends the pour before the hand would have come to it.
+        /// </summary>
+        public void PourCounts()
+        {
+            foreach (CasterHandsArm arm in _arms)
+            {
+                if (!arm.Pours) continue;
+                int count = Mathf.RoundToInt(arm.Poured / arm.PourStep);
+                if (count < 1 || Mathf.Abs(arm.Poured - count * arm.PourStep) > CountWithin) continue;
+                if (arm.Counted < count) Count(arm);
+                arm.Poured = Mathf.Max(arm.Poured, count * arm.PourStep);
+            }
         }
 
         // The body goes into it as well; of two hands that pour together only the first one says so.
@@ -549,8 +578,9 @@ namespace Fenrir.Stage
             float side = both ? 0f : arm.Side;
             _body.Strike(new Vector3(PourHips.x, PourHips.y * side, 0f) * share, PourWeight * share, 0f, LeansOver, LeanStands, BodyBack);
         }
-        /// <summary>Seconds from the call until a pour flows, and between two counts of its damage, the first of them one step after the call.</summary>
-        internal const float PourAfter = 5f / 60f, PourStep = 0.4f;
+        /// <summary>Seconds between two counts of a pour's damage, the first of them one step after the call. A fight sets what its rules say.</summary>
+        public float PourStep = 0.4f;
+        private const float PourAfter = 5f / 60f, CountWithin = 3f / 60f;      // from the call until it flows; how far off a count is still that count
         private const float LeansOver = 6f / 60f, LeanStands = 3f / 60f, LeanEases = 12f / 60f, LeanKept = 0.4f, LeanFades = 12f, HandGoes = 0.45f;
         private const int   MostKept  = 3;
         private const float KickFades = 13f, KickTurn = 5f, CountKicks = 0.7f, CountTurns = 0.7f;

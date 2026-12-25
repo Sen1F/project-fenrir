@@ -75,8 +75,13 @@ Ten traits are tracked per character. Each value is a float in **[0.0, 100.0]**.
 | 10-combat kill streak without dying | Dominance ↑, Wisdom ↑ |
 
 > **Superseded in the slice:** "Fled combat" does not exist (there is no fleeing from a face-off). Death
-> handling is unchanged (`DeathClassifier`). Which combat signals fire, and when, is open
-> (`DECISIONS.md`, item 3).
+> handling is unchanged (`DeathClassifier`).
+>
+> **In the slice:** dodging (used or never used) and the attack mix (more than 70% of the landed attacks
+> heavy, or light) are judged once, when a fight is won; a lost attempt is not judged. Blocks, perfect
+> blocks, parries, clean hits taken and spells are signalled each time, with dampening. A low-energy cast
+> means 30% energy or less in hand when casting, not what is left afterwards. Every signal of a fight is
+> held until it ends, so a fight closed midway leaves none.
 
 ### Creature Signals
 
@@ -92,7 +97,8 @@ Ten traits are tracked per character. Each value is a float in **[0.0, 100.0]**.
 
 > **Superseded in the slice:** "Kill every creature in an area" has no meaning on a fixed path; the
 > repeat-kill signal is `CreatureHuntedRepeatEvent` (see `SLICE_DESIGN.md`, "Node types and their trait
-> signals").
+> signals"). Killing the Ember Stag, which offers no fight, sends `CreatureHuntedEvent`: Mercy ↓,
+> Aggression ↑, Dominance ↑.
 
 ### World / NPC Signals
 
@@ -127,7 +133,10 @@ Ten traits are tracked per character. Each value is a float in **[0.0, 100.0]**.
 
 > **Superseded in the slice:** map-percentage and safe-zone time signals do not exist. The slice's night fork,
 > hidden path and waystone nodes carry the equivalent signals (`SLICE_DESIGN.md`, "Node types and
-> their trait signals").
+> their trait signals"). At a fork, taking a fight that had a way around it raises Aggression and Dominance
+> and lowers Mercy; going around raises Mercy and lowers Recklessness (the slice's "Fled combat").
+> Stepping off the path to the tree raises Exploration and Curiosity, night travel raises Exploration too,
+> and reading the abandoned camp raises Loyalty.
 
 | Behavior | Trait(s) Modified |
 | --- | --- |
@@ -251,8 +260,8 @@ The player receives no explanation of what caused the evolution. The shift simpl
 
 ### Shrine Placement (Ember Forest — MVP)
 
-> **Superseded in the slice:** the slice has two evolution shrines on the run path, the Ravine Shrine and the
-> Sanctum Shrine, not one per sub-zone. See `SLICE_DESIGN.md`, "Run structure". The Doctrine Shrine is a
+> **Superseded in the slice:** the slice has two evolution shrines on the run path, the Ashwood Shrine and the
+> Ravine Shrine, not one per sub-zone, and none after the boss. See `SLICE_DESIGN.md`, "Run structure". The Doctrine Shrine is a
 > lore node (see `WORLD_DESIGN.md`).
 
 - **One shrine** per major sub-zone (3 in Ember Forest)

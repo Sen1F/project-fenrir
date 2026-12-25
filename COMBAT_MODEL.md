@@ -139,19 +139,10 @@ stun, slow, heal, shield, reflect, haste, interrupt, evade, extend opening, empo
 
 ## 6. Level and build
 
-A run starts at level 1. XP uses the weights already locked in `COMBAT_SYSTEM.md`.
-
-| Source | XP |
-| --- | --- |
-| Enemy killed | 1 |
-| Boss killed | 5 |
-| Secret found (the hidden path) | 2 |
-| Rare creature met (the stag, spared or hunted) | 1.5 |
-| Lore read | 0.5 |
+A run starts at level 1. Every stage of the path gives 1 XP however it is resolved.
 
 XP to the next level is `1 + 0.5 × (level − 1)`: levels 2 to 6 arrive at 1, 2.5, 4.5, 7 and 10
-XP in total. A player who takes every fight reaches the Emberlord at level 6. One who avoids
-every optional fight arrives at level 5 if they spare the stag, and at level 4 if they do not.
+XP in total. Every path therefore reaches the Emberlord at level 6.
 Level resets with the run.
 
 | Per level above 1 | Gain |
@@ -301,9 +292,9 @@ numbers in the rating table do not produce the targets, the table changes, not t
 
 Which signals exist and what they weigh is in `HIDDEN_TRAIT_SYSTEM.md`. A parry sends the
 counter signal. A spell sends the full-energy signal when cast from a full bar, or the
-low-energy signal when it leaves 25% or less. Jabs and slashes that land both count as light
-attacks; deflected attacks send nothing. Whether signals are judged per action or once per fight
-is decision 3 in `DECISIONS.md`.
+low-energy signal when cast with 30% or less in hand. Dodging and the attack mix are judged once,
+when the fight is won. Jabs and slashes that land both count as light attacks; deflected attacks
+count for nothing.
 
 ---
 

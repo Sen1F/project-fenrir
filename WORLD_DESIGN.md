@@ -155,6 +155,10 @@ A wide circular arena — open enough for movement, enclosed enough that there i
 
 ## Shrine Placement Summary
 
+> **Superseded in the slice:** the evolution shrines are the Ashwood Shrine (after the Ashwood waystone)
+> and the Ravine Shrine (before the boss). There is no shrine after the boss (`SLICE_DESIGN.md`, "Run
+> structure").
+
 | Shrine | Location | Default State |
 | --- | --- | --- |
 | Doctrine Shrine | Hidden path off Ember Fields | Not an evolution shrine — lore only |

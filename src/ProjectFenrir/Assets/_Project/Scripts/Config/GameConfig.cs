@@ -104,6 +104,8 @@ namespace Fenrir.Config
         public const float GuardRecoverPerSecond  = 12f;
         /// <summary>Share of the recovery rate left at no health; a hurt enemy recovers its guard more slowly.</summary>
         public const float GuardRecoverMinShare   = 0.4f;
+        /// <summary>Guard an enemy regains when its blow lands clean: a mistake gives ground back.</summary>
+        public const float GuardReturnOnHit       = 15f;
         /// <summary>Guard the enemy regains when the player steps back from it.</summary>
         public const float StepBackGuardReturn    = 6f;
 
@@ -115,7 +117,7 @@ namespace Fenrir.Config
         /// <summary>After parrying the player, the enemy starts its next string within this time.</summary>
         public const float RiposteDelaySeconds    = 0.1f;
         /// <summary>Share of an attack's damage that lands while the enemy winds up a blow.</summary>
-        public const float TradeDamageFraction    = 0.5f;
+        public const float TradeDamageFraction    = 0.35f;
 
         // ── Duel: strings of blows (COMBAT_MODEL.md §3) ──────────────────────
         /// <summary>No blow gives less than this to react, whatever the rating; fakes are exempt.</summary>
@@ -173,7 +175,7 @@ namespace Fenrir.Config
         // ── Difficulty: the three dials (COMBAT_MODEL.md §9) ─────────────────
         // One difficulty for now. Each multiplies what the rating table gives, for every enemy.
         /// <summary>On every enemy blow's damage.</summary>
-        public const float DifficultyEnemyDamage  = 1f;
+        public const float DifficultyEnemyDamage  = 1.5f;
         /// <summary>On every wind-up; below 1 gives less time to read a blow (never under MinTellSeconds).</summary>
         public const float DifficultyTellLength   = 1f;
         /// <summary>On the player's maximum health.</summary>

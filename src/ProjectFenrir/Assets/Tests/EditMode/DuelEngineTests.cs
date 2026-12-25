@@ -1245,7 +1245,8 @@ namespace Fenrir.Tests.EditMode
 
             AdvanceUntil(engine, DuelEventType.StrikeHitPlayer);
             float maxHp = 100f + 5f * (level - 1);
-            Assert.AreEqual(maxHp / hits, Last(DuelEventType.StrikeHitPlayer).Amount, 0.001f, "the table's clean hits kill");
+            Assert.AreEqual(maxHp / hits * GameConfig.DifficultyEnemyDamage, Last(DuelEventType.StrikeHitPlayer).Amount, 0.001f,
+                            "the table's clean hits kill, times the difficulty dial");
         }
 
         [Test]
@@ -1296,7 +1297,7 @@ namespace Fenrir.Tests.EditMode
 
             Assert.AreEqual(GameConfig.OpeningsToKillByRating[3] * 4f * Slash15 * 1.4f, engine.Front.MaxHp, 0.001f);
             AdvanceUntil(engine, DuelEventType.StrikeHitPlayer);
-            Assert.AreEqual(100f / GameConfig.CleanHitsToKillByRating[3] * 1.3f, Last(DuelEventType.StrikeHitPlayer).Amount, 0.001f);
+            Assert.AreEqual(100f / GameConfig.CleanHitsToKillByRating[3] * 1.3f * GameConfig.DifficultyEnemyDamage, Last(DuelEventType.StrikeHitPlayer).Amount, 0.001f);
         }
 
         [Test]

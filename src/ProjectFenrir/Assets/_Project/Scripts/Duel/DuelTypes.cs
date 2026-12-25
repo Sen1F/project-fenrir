@@ -179,6 +179,11 @@ namespace Fenrir.Duel
         public float      GuardFraction   => Guard / GameConfig.EnemyGuardMax;
         /// <summary>Its guard is broken: the long opening is under way.</summary>
         public bool       Broken          { get; internal set; }
+        /// <summary>
+        /// It has caught as many attacks on its guard as it will: the next one it knocks away. A
+        /// stance the player can read before being greedy.
+        /// </summary>
+        public bool       Braced          => State == EnemyState.Idle && PressCount >= GameConfig.PressLimit;
         /// <summary>Attacks landed in the opening under way.</summary>
         public int        Combo           { get; internal set; }
         /// <summary>Strings it has begun in this fight.</summary>

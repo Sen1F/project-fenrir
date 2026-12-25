@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using Fenrir.Config;
 using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using Fenrir.Duel;
@@ -75,12 +77,64 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void ShippedFile_GivesTheRevenantStrings_OfEveryBlow_ThatGrowWithItsRating()
+        {
+            EnemyDefinition revenant = EnemyRoster.Parse(File.ReadAllText(ShippedFilePath())).Get("ash_revenant");
+            Assert.GreaterOrEqual(revenant.Strings.Length, 8);
+
+            var sides = new HashSet<StrikeSide>();
+            bool heavy = false, feint = false;
+            int longestEasy = 0, longestHard = 0;
+            foreach (AttackPattern blows in revenant.Strings)
+            {
+                Assert.GreaterOrEqual(blows.Strikes.Length, 2, blows.Name);
+                Assert.LessOrEqual(blows.Strikes.Length, 5, blows.Name);
+                foreach (Strike blow in blows.Strikes)
+                {
+                    sides.Add(blow.Side);
+                    heavy |= blow.Unblockable;
+                    feint |= blow.Feint;
+                    // What the fastest rating leaves of the tell before the floor applies.
+                    if (!blow.Feint) Assert.Greater(blow.TelegraphSeconds / revenant.TempoFactor, GameConfig.MinTellSeconds, blows.Name);
+                }
+                if (blows.MinRating <= 2) longestEasy = Math.Max(longestEasy, blows.Strikes.Length);
+                longestHard = Math.Max(longestHard, blows.Strikes.Length);
+            }
+            Assert.AreEqual(5, sides.Count, "left, right, overhead, low and thrust");
+            Assert.IsTrue(heavy, "a blow that cannot be guarded");
+            Assert.IsTrue(feint, "a fake");
+            Assert.Greater(longestHard, longestEasy);
+
+            foreach (AnswerKind habit in new[] { AnswerKind.Guard, AnswerKind.Sidestep, AnswerKind.Duck, AnswerKind.Back, AnswerKind.Parry })
+                Assert.IsTrue(Array.Exists(revenant.Strings, blows => blows.Counters == habit), $"an answer to {habit}");
+        }
+
+        [Test]
+        public void AString_MustHaveBlows_KnownSides_AndNotEndOnAFake()
+        {
+            string Roster(string strings) => "{ \"Enemies\": [ { \"Id\": \"x\", \"DisplayName\": \"X\", \"Element\": \"Fire\", "
+                + "\"MaxHealth\": 10, \"BaseAttack\": 1, \"MoveSpeed\": 1, \"Behaviours\": [], \"Strings\": [" + strings + "] } ] }";
+            const string good = "{ \"Id\": \"a\", \"Blows\": [ { \"Side\": \"Low\", \"Tell\": 0.5, \"Damage\": 1 } ] }";
+
+            Assert.AreEqual(StrikeSide.Low, EnemyRoster.Parse(Roster(good)).Get("x").Strings[0].Strikes[0].Side);
+            Assert.Throws<FormatException>(() => EnemyRoster.Parse(Roster("{ \"Id\": \"a\", \"Blows\": [] }")));
+            Assert.Throws<FormatException>(() => EnemyRoster.Parse(Roster(good + "," + good)), "the same id twice");
+            Assert.Throws<FormatException>(() => EnemyRoster.Parse(Roster(
+                "{ \"Id\": \"a\", \"Blows\": [ { \"Side\": \"Behind\", \"Tell\": 0.5, \"Damage\": 1 } ] }")));
+            Assert.Throws<FormatException>(() => EnemyRoster.Parse(Roster(
+                "{ \"Id\": \"a\", \"Blows\": [ { \"Side\": \"Low\", \"Tell\": 0.5, \"Feint\": true } ] }")));
+            Assert.Throws<FormatException>(() => EnemyRoster.Parse(Roster(
+                "{ \"Id\": \"a\", \"MinRating\": 5, \"Blows\": [ { \"Side\": \"Low\", \"Tell\": 0.5, \"Damage\": 1 } ] }")),
+                "nothing it knows at the lowest rating");
+        }
+
+        [Test]
         public void ShippedFile_CarriesLevelsAndFactors()
         {
             EnemyRoster roster = EnemyRoster.Parse(File.ReadAllText(ShippedFilePath()));
             EnemyDefinition revenant = roster.Get("ash_revenant");
             Assert.AreEqual(4, revenant.Level);
-            Assert.AreEqual(1.0f, revenant.HealthFactor, 0.001f);
+            Assert.AreEqual(2.0f, revenant.HealthFactor, 0.001f);
             Assert.AreEqual(0.8f, revenant.DamageFactor, 0.001f);
             Assert.AreEqual(0.75f, revenant.TempoFactor, 0.001f);
             Assert.AreEqual(6, roster.Get("emberlord").Level);

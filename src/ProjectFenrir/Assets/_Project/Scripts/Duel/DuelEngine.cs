@@ -717,6 +717,7 @@ namespace Fenrir.Duel
             }
 
             NoteAnswer(AnswerKind.None);
+            if (!enemy.IsOpen) enemy.Guard = Math.Min(GameConfig.EnemyGuardMax, enemy.Guard + GameConfig.GuardReturnOnHit);
             _unblockedHitsTaken++;
             _buffered    = Intent.None;
             _parryArmed  = false;

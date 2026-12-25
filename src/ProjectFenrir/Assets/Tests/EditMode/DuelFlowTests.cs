@@ -580,6 +580,7 @@ namespace Fenrir.Tests.EditMode
             var setup = new DuelSetup { PlayerElement = Element.Water, ScaleToBuild = true, Seed = 3, PlayerHp = 1e6f, PlayerMaxHp = 1e6f };
             EnemyDefinition enemy = Swordsman(Blow(StrikeSide.Left, 0.3f), Blow(StrikeSide.Right, 0.2f));
             enemy.TempoFactor = 1.5f;
+            enemy.DamageFactor = 0.0001f;
             setup.AddEnemy(enemy, GameConfig.RatingMax + 5, EnemyRank.Standard);
             var engine = new DuelEngine(setup, null);
             engine.OnEvent += _events.Add;

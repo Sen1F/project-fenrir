@@ -71,7 +71,7 @@ namespace Fenrir.Tests.EditMode
             float openings4 = DifficultyScale.OpeningsToKill(4), hits4 = DifficultyScale.CleanHitsToKill(4);
             Assert.AreEqual(openings4 * 4f * 15f, DifficultyScale.EnemyMaxHp(wolf, 4, 1), 0.001f);
             Assert.AreEqual(openings4 * 4f * 15f * 1.3f, DifficultyScale.EnemyMaxHp(wolf, 4, 6), 0.001f);
-            Assert.AreEqual(125f / hits4, DifficultyScale.StrikeUnit(wolf, 4, PlayerBuild.MaxHp(6)), 0.001f);
+            Assert.AreEqual(125f / hits4 * GameConfig.DifficultyEnemyDamage, DifficultyScale.StrikeUnit(wolf, 4, PlayerBuild.MaxHp(6)), 0.001f);
 
             var boss = new EnemyDefinition { Id = "boss", IsBoss = true, HealthFactor = 1f };
             Assert.AreEqual(DifficultyScale.OpeningsToKill(7) * 4f * 15f * GameConfig.BossHealthMultiplier,

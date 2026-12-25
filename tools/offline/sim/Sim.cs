@@ -48,6 +48,16 @@ public sealed class Bot
     public bool    NeverDodges;
     /// <summary>Takes the hit when a dodge is still cooling down, instead of raising the guard.</summary>
     public bool    NeverGuards;
+    /// <summary>Attacks the guard between strings: two different attacks, never a third.</summary>
+    public bool    Presses;
+    /// <summary>Always makes this one move, whatever the blow.</summary>
+    public Evasion? OnlyMove;
+    /// <summary>Attacks whatever the enemy is doing.</summary>
+    public bool    Greedy;
+    /// <summary>Chance of taking a fake for a real blow.</summary>
+    public double  Fooled = 0.5;
+    /// <summary>Extra chance that a parry is mistimed: it asks more of a person than a step does.</summary>
+    public double  ParrySlip = 0.15;
     /// <summary>Which slots the bot casts, and when; null casts whatever it can afford.</summary>
     public Func<DuelEngine, int, bool> MayCast;
 
@@ -69,6 +79,9 @@ public static partial class Sim
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     private static Bot Reference(double miss) => new() { Name = "reference", Defence = Defence.Dodge, Offence = Offence.Slash, Miss = miss };
+
+    /// <summary>Plays the whole game: evades, parries and guards in turn, presses the guard, slashes in openings.</summary>
+    private static Bot Duellist(double miss) => new() { Name = "duellist", Defence = Defence.Mixed, Offence = Offence.Slash, Miss = miss, Presses = true };
 
     private static Bot[] Bots(double miss) => new[]
     {
@@ -100,6 +113,12 @@ public static partial class Sim
         if (mode == "calibrate")
         {
             Calibrate(roster, spells, int.Parse(Arg(0, "300"), Inv), double.Parse(Arg(1, "0.2"), Inv));
+            return 0;
+        }
+
+        if (mode == "tries")
+        {
+            Tries(roster, spells, Arg(0, RunPath.RevenantId), int.Parse(Arg(1, "400"), Inv), int.Parse(Arg(2, "4"), Inv));
             return 0;
         }
 
@@ -155,15 +174,16 @@ public static partial class Sim
 
     private static Tally FightMany(EnemyDefinition enemy, int rating, Bot bot, SpellBook spells, Element element,
                                    int fights, EnemyRank rank = EnemyRank.Standard, string form = "",
-                                   bool withUltimate = false, float maxSeconds = MaxFightSeconds, Action<DuelEngine> watch = null)
+                                   bool withUltimate = false, float maxSeconds = MaxFightSeconds, Action<DuelEngine> watch = null,
+                                   int seedOffset = 0)
     {
         var tally = new Tally();
-        var rng = new Random(1000 + rating);
+        var rng = new Random(1000 + rating + seedOffset);
         for (int i = 0; i < fights; i++)
         {
             var setup = new DuelSetup
             {
-                PlayerElement = element, PlayerLevel = CalibrationLevel, ScaleToBuild = true, Seed = 17 + i * 7919,
+                PlayerElement = element, PlayerLevel = CalibrationLevel, ScaleToBuild = true, Seed = 17 + (i + seedOffset) * 7919,
                 PlayerMaxHp = PlayerBuild.MaxHp(CalibrationLevel), PlayerHp = PlayerBuild.MaxHp(CalibrationLevel),
                 PlayerForm = form,
             };
@@ -209,6 +229,67 @@ public static partial class Sim
         foreach (int rating in new[] { 7, 8 })
             Console.WriteLine($"  {RunPath.BossId,-14} rating {rating}: "
                             + FightMany(boss, rating, Reference(miss), spells, Element.Fire, Math.Max(20, fights / 5), EnemyRank.Boss).Row);
+    }
+
+    // ── Difficulty ────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// How many attempts a player needs for a first win against one enemy at a rating, by how often
+    /// they fail to react, and whether a careless way of playing can win at all.
+    /// </summary>
+    private const int    TriesCap      = 40;
+    private const double LearnPerDeath = 0.9;   // each death, a player misses a tenth fewer reactions...
+    private const double LearnFloor    = 0.5;   // ...down to half of what they began with
+
+    private static void Tries(EnemyRoster roster, SpellBook spells, string id, int players, int rating)
+    {
+        EnemyDefinition enemy = roster.Get(id);
+        EnemyRank rank = enemy.IsBoss ? EnemyRank.Boss : EnemyRank.Standard;
+
+        // One player fights until the first win, learning a little from each death.
+        string Row(Bot bot)
+        {
+            var tries = new List<int>();
+            double hpLost = 0, seconds = 0; int wins = 0, firstTry = 0;
+            for (int p = 0; p < players; p++)
+            {
+                int attempt = 0; bool won = false;
+                while (!won && attempt < TriesCap)
+                {
+                    double miss = Math.Max(bot.Miss * LearnFloor, bot.Miss * Math.Pow(LearnPerDeath, attempt));
+                    Tally t = FightMany(enemy, rating, bot.With(miss), spells, Element.Water, 1, rank, seedOffset: p * 131 + attempt * 7);
+                    attempt++;
+                    won = t.Wins > 0;
+                    if (won) { hpLost += t.HpLostInWins; seconds += t.Seconds; wins++; if (attempt == 1) firstTry++; }
+                }
+                tries.Add(won ? attempt : TriesCap + 1);
+            }
+            tries.Sort();
+            int median = tries[tries.Count / 2];
+            string typical = median > TriesCap ? "never" : median.ToString(Inv);
+            string mean = wins == players ? tries.Average().ToString("F1", Inv) : "  - ";
+            string lost = wins > 0 ? $"{100.0 * hpLost / wins,3:F0}%" : "  - ";
+            string length = wins > 0 ? $"{seconds / wins,3:F0}s" : "  - ";
+            return $"tries to a first win: median {typical,5}, mean {mean,5}   first try {100.0 * firstTry / players,4:F0}%   "
+                 + $"ever {100.0 * wins / players,4:F0}%   health lost in the win {lost}   winning fight {length}";
+        }
+
+        Console.WriteLine($"{id} at rating {rating}, level {CalibrationLevel} Water player, {players} players per row, up to {TriesCap} tries each.");
+        Console.WriteLine($"A player misses {1 - LearnPerDeath:P0} fewer reactions after each death, down to {LearnFloor:P0} of where they began.");
+        Console.WriteLine("Targets: misses 35%: 6 to 10 tries; 20%: 3 to 5; 5%: usually the first; careless play never (the boss about double).");
+        foreach (double miss in new[] { 0.35, 0.20, 0.05, 0.0 })
+        {
+            Console.WriteLine($"  duellist misses {miss,4:P0}  {Row(Duellist(miss))}");
+            Console.WriteLine($"  evader   misses {miss,4:P0}  {Row(new Bot { Defence = Defence.Dodge, Miss = miss, Presses = true })}");
+            Console.WriteLine($"  parrier  misses {miss,4:P0}  {Row(new Bot { Defence = Defence.Parry, Miss = miss, Presses = true })}");
+        }
+        Console.WriteLine("Careless play, never missing a reaction:");
+        Console.WriteLine($"  guards everything        {Row(new Bot { Defence = Defence.Block, Miss = 0, NeverDodges = true, Presses = true })}");
+        Console.WriteLine($"  only sidesteps left      {Row(new Bot { Defence = Defence.Dodge, Miss = 0, OnlyMove = Evasion.Left, Presses = true })}");
+        Console.WriteLine($"  only ducks               {Row(new Bot { Defence = Defence.Dodge, Miss = 0, OnlyMove = Evasion.Duck, Presses = true })}");
+        Console.WriteLine($"  only steps back          {Row(new Bot { Defence = Defence.Dodge, Miss = 0, OnlyMove = Evasion.Back, Presses = true })}");
+        Console.WriteLine($"  taps without defending   {Row(new Bot { Defence = Defence.None, Offence = Offence.Mash, Miss = 1 })}");
+        Console.WriteLine($"  swipes without defending {Row(new Bot { Defence = Defence.None, Offence = Offence.Slash, Miss = 1, Presses = true, Greedy = true })}");
     }
 
     // ── Dead time ─────────────────────────────────────────────────────────────
@@ -431,23 +512,17 @@ public static partial class Sim
     {
         public bool Missed, Baited, Answered;
         public Defence Answer;
+        public Evasion Move;
     }
 
     private static readonly SlashDirection[] PlainCycle = { SlashDirection.Left, SlashDirection.Right, SlashDirection.Down, SlashDirection.Up };
     private static readonly SlashDirection[] RendCycle  = { SlashDirection.Up, SlashDirection.Down };
 
-    private static SlashDirection Toward(StrikeSide side) => side switch
-    {
-        StrikeSide.Left  => SlashDirection.Left,
-        StrikeSide.Right => SlashDirection.Right,
-        _                => SlashDirection.Up,
-    };
-
     public static void PlayDuel(DuelEngine engine, Bot bot, Random rng, float maxSeconds = MaxFightSeconds)
     {
         var reads = new Dictionary<int, Read>();   // by enemy, for its current wind-up
         var openSince = new Dictionary<int, float>();
-        int slashes = 0;
+        int slashes = 0, pressed = 0;
         bool holding = false;
 
         engine.OnEvent += e =>
@@ -455,20 +530,29 @@ public static partial class Sim
             if (e.Type == DuelEventType.TelegraphStarted)
             {
                 DuelEnemy striker = engine.Enemies[e.Enemy];
+                Strike blow = striker.CurrentStrike;
                 Defence answer = bot.Defence == Defence.Mixed
                     ? (Defence)rng.Next(4)                       // dodge, block, perfect block or parry
                     : bot.Defence;
-                if (striker.CurrentStrike.Unblockable && answer != Defence.None && !bot.NeverDodges) answer = Defence.Dodge;
+                if (blow.Unblockable && answer != Defence.None && !bot.NeverDodges) answer = Defence.Dodge;
+                // A move that gets out of this blow's path, picked among those that do.
+                var moves = new List<Evasion>();
+                foreach (Evasion move in (Evasion[])Enum.GetValues(typeof(Evasion)))
+                    if (DuelRules.Avoids(move, blow.Side)) moves.Add(move);
                 reads[e.Enemy] = new Read
                 {
-                    Missed = rng.NextDouble() < bot.Miss,
+                    // A fake seen through is left alone; one believed is answered like a real blow.
+                    Missed = rng.NextDouble() < bot.Miss || (blow.Feint && rng.NextDouble() >= bot.Fooled)
+                             || (answer == Defence.Parry && bot.Miss > 0 && rng.NextDouble() < bot.ParrySlip),
                     Baited = striker.CurrentStrikeDelayed && rng.NextDouble() < bot.Bait,
                     Answer = answer,
+                    Move   = bot.OnlyMove ?? moves[rng.Next(moves.Count)],
                 };
             }
             else if (e.Type == DuelEventType.OpeningStarted && !openSince.ContainsKey(e.Enemy)) openSince[e.Enemy] = engine.Time;
             else if (e.Type == DuelEventType.OpeningEnded || e.Type == DuelEventType.EnemyDied) openSince.Remove(e.Enemy);
-            else if (e.Type == DuelEventType.OpeningStarted) { }
+            else if (e.Type == DuelEventType.StringEnded || e.Type == DuelEventType.OpeningEnded) pressed = 0;
+            if (e.Type == DuelEventType.OpeningStarted || e.Type == DuelEventType.StringStarted) pressed = 0;
         };
 
         for (float t = 0f; t < maxSeconds && engine.Outcome == DuelOutcome.Ongoing; t += Step)
@@ -496,7 +580,7 @@ public static partial class Sim
                             if (engine.CanDodge)
                             {
                                 if (holding) { engine.AttackCancel(); holding = false; }
-                                engine.Dodge(enemy.CurrentStrike.Side == StrikeSide.Left ? StrikeSide.Right : StrikeSide.Left);
+                                engine.Evade(read.Move);
                                 read.Answered = true;
                             }
                             else if (!bot.NeverGuards) wantBlock = true;   // dodge still cooling down: guard instead
@@ -512,7 +596,7 @@ public static partial class Sim
                         if (seen <= 0.15f)
                         {
                             if (holding) { engine.AttackCancel(); holding = false; }
-                            if (engine.Slash(Toward(enemy.CurrentStrike.Side))) read.Answered = true;
+                            if (engine.CanAct) { engine.Slash(DuelRules.ParryFor(enemy.CurrentStrike.Side)); read.Answered = true; }
                             else if (seen <= 0.1f) wantBlock = true;
                         }
                         break;
@@ -522,7 +606,7 @@ public static partial class Sim
             if (wantBlock && holding) { engine.AttackCancel(); holding = false; }
             engine.SetBlock(wantBlock);
 
-            if (!wantBlock) Attack(engine, bot, soonest, openSince, ref slashes, ref holding);
+            if (!wantBlock) Attack(engine, bot, soonest, openSince, ref slashes, ref holding, ref pressed);
             engine.Tick(Step);
         }
     }
@@ -537,7 +621,7 @@ public static partial class Sim
             && engine.PlayerHp / engine.PlayerMaxHp - spell.HealthCost >= GameConfig.SacrificeHpThreshold);
 
     private static void Attack(DuelEngine engine, Bot bot, float soonest, Dictionary<int, float> openSince,
-                               ref int slashes, ref bool holding)
+                               ref int slashes, ref bool holding, ref int pressed)
     {
         if (bot.Offence == Offence.Mash)
         {
@@ -608,6 +692,21 @@ public static partial class Sim
                 holding = engine.IsCharging;
                 return;
             }
+        }
+
+        if (bot.Greedy)
+        {
+            if (engine.CanAct) engine.Slash(PlainCycle[slashes++ % PlainCycle.Length]);
+            return;
+        }
+
+        // Pressing the guard between strings: two different attacks and no more, as a person learns to.
+        if (bot.Presses && front.State == EnemyState.Idle && engine.CanAct && float.IsPositiveInfinity(soonest)
+            && pressed < GameConfig.PressLimit)
+        {
+            pressed++;
+            engine.Slash(PlainCycle[slashes++ % PlainCycle.Length]);
+            return;
         }
 
         if (!front.IsOpen || !engine.CanAct) return;

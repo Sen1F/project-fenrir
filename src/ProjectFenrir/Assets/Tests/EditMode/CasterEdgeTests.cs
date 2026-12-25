@@ -95,6 +95,133 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(0f, engine.Energy);
         }
 
+        // ── Two hands, crossing inputs ────────────────────────────────────────
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AFlickMadeWhileReelingIsASweepAndNotABolt(bool letGoBeforeFree)
+        {
+            DuelEngine engine = Fight(Swordsman(tell: 0.5f));
+            UntilHit(engine);
+            Advance(engine, 0.1f);
+            Assert.IsTrue(engine.IsReeling);
+            engine.HandPress(Hand.Right);
+            engine.HandFlick(Hand.Right, CastWay.Left);
+            if (letGoBeforeFree) engine.HandRelease(Hand.Right);
+            Advance(engine, 0.15f);
+            engine.HandRelease(Hand.Right);
+            Advance(engine, 0.6f);
+            Assert.AreEqual(1, Count(DuelEventType.CastReleased));
+            Assert.AreEqual((int)CastShape.Sweep, Last(DuelEventType.CastReleased).Detail);
+        }
+
+        [Test]
+        public void AHeldPressThatDriftsThrowsNoSweepAfterThePour()
+        {
+            DuelEngine engine = Fight(Idler(), guard: 0.01f);
+            BreakGuard(engine);
+            _events.Clear();
+            engine.HandPress(Hand.Right);
+            Advance(engine, 0.7f);
+            Assert.IsTrue(engine.IsStreaming);
+            Assert.IsFalse(engine.HandFlick(Hand.Right, CastWay.Left));
+            engine.HandRelease(Hand.Right);
+            Advance(engine, 0.8f);
+            Assert.AreEqual(0, Count(DuelEventType.CastReleased));
+        }
+
+        [Test]
+        public void LettingATapGoDoesNotReplaceAKeptEvasion()
+        {
+            DuelEngine engine = Fight(Idler());
+            engine.Bolt(Hand.Right);
+            Advance(engine, 0.15f);
+            engine.HandPress(Hand.Right);
+            Assert.IsFalse(engine.CanDodge);
+            engine.Evade(Evasion.Left);
+            engine.HandRelease(Hand.Right);
+            Advance(engine, 0.3f);
+            Assert.AreEqual(1, Count(DuelEventType.PlayerDodged));
+        }
+
+        [Test]
+        public void OnlyTheHandWithTheWeaponLetsItsHeavyCutGo()
+        {
+            DuelEngine engine = Fight(Idler());
+            engine.Conjure(Hand.Right);
+            Advance(engine, 0.5f);
+            engine.HandPress(Hand.Right);
+            Advance(engine, 0.5f);
+            Assert.IsTrue(engine.Hands.GatheringGreat);
+            engine.HandPress(Hand.Left);
+            engine.HandRelease(Hand.Left);
+            Assert.IsTrue(engine.Hands.GatheringGreat);
+        }
+
+        [Test]
+        public void APourStopsWhenLetGoWhileTheOtherHandGathersItsHeavyCut()
+        {
+            DuelEngine engine = Fight(Idler());
+            engine.Conjure(Hand.Right);
+            Advance(engine, 0.5f);
+            engine.HandPress(Hand.Left);
+            engine.HandPress(Hand.Right);
+            Advance(engine, 0.7f);
+            Assert.IsTrue(engine.IsStreaming);
+            float energy = engine.Energy;
+            engine.HandRelease(Hand.Left);
+            Assert.IsFalse(engine.IsStreaming);
+            Assert.IsTrue(engine.Hands.GatheringGreat);
+            Advance(engine, 1f);
+            Assert.AreEqual(energy, engine.Energy);
+        }
+
+        [Test]
+        public void AStepBackWhilePouringAlsoDropsTheOtherHandsSpell()
+        {
+            DuelEngine engine = Fight(Idler());
+            engine.Choose(Hand.Left, Kindle);
+            engine.HandPress(Hand.Left);
+            engine.HandPress(Hand.Right);
+            Advance(engine, 0.4f);
+            Assert.IsTrue(engine.IsStreaming);
+            Assert.AreEqual(HandState.Gathering, engine.Hands.StateOf(Hand.Left));
+            engine.Evade(Evasion.Back);
+            Assert.IsFalse(engine.IsStreaming);
+            Assert.IsNull(engine.Hands.InHand(Hand.Left));
+        }
+
+        [Test]
+        public void ASpellIsCarriedThroughOneStepOnlyAlsoWhilePouring()
+        {
+            DuelEngine engine = Fight(Idler());
+            engine.Choose(Hand.Left, Kindle);
+            engine.HandPress(Hand.Left);
+            engine.HandPress(Hand.Right);
+            Advance(engine, 0.4f);
+            engine.Evade(Evasion.Left);
+            Assert.IsNotNull(engine.Hands.InHand(Hand.Left));
+            Advance(engine, 0.4f);
+            engine.Evade(Evasion.Right);
+            Assert.IsNull(engine.Hands.InHand(Hand.Left));
+        }
+
+        [Test]
+        public void ForgettingThePressesOfAReadyGreatCastCostsNothing()
+        {
+            DuelEngine engine = Fight(Idler());
+            engine.HandPress(Hand.Left);
+            engine.HandPress(Hand.Right);
+            Advance(engine, 1.1f);
+            Assert.IsTrue(engine.Hands.GreatReady);
+            engine.HandForget(Hand.Left);
+            engine.HandForget(Hand.Right);
+            Advance(engine, 0.8f);
+            Assert.AreEqual(GameConfig.EnergyMax, engine.Energy);
+            Assert.AreEqual(0, Count(DuelEventType.CastReleased));
+            Assert.IsTrue(engine.Hands.BothFree);
+        }
+
         // ── Never a swallowed input ───────────────────────────────────────────
 
         [Test]

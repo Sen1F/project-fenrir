@@ -76,11 +76,20 @@ namespace Fenrir.Duel
         public bool HandFlick(Hand hand, CastWay way)
         {
             if (!IsCaster || Outcome != DuelOutcome.Ongoing || way == CastWay.None) return false;
+            // Pouring or gathering, a drifting finger is not a flick, now or later.
+            if (_caster.HoldsLong(hand)) return false;
+            return SweepOrKeep(hand, way);
+        }
+
+        private bool SweepOrKeep(Hand hand, CastWay way)
+        {
             if (_caster.Flick(hand, way) || _caster.Begin(hand, CastShape.Sweep, way))
             {
                 ArmParry(way);
                 return true;
             }
+            // The waiting press is this flick: it must not also begin, or be let go, as a bolt.
+            _caster.SpendPress(hand);
             return Buffer(Intent.Slash, ((int)hand << HandShift) | (int)way);
         }
 
@@ -90,7 +99,14 @@ namespace Fenrir.Duel
             if (!IsCaster) return;
             bool pending = _caster.Pending(hand);
             _caster.Release(hand);
-            if (pending && Outcome == DuelOutcome.Ongoing) Buffer(Intent.Jab, (int)hand << HandShift);
+            // Letting go is not a newer wish than an evasion asked for after the press.
+            if (pending && Outcome == DuelOutcome.Ongoing && _buffered != Intent.Evade) Buffer(Intent.Jab, (int)hand << HandShift);
+        }
+
+        /// <summary>The press on a hand ends without meaning anything, as for a pause: it casts nothing and costs nothing.</summary>
+        public void HandForget(Hand hand)
+        {
+            if (IsCaster) _caster.Forget(hand);
         }
 
         /// <summary>A bolt in one go, as a key gives it.</summary>
@@ -101,7 +117,8 @@ namespace Fenrir.Duel
         }
 
         /// <summary>A sweep in one go, as an arrow key gives it.</summary>
-        public bool Sweep(CastWay way, Hand hand = Hand.Right) => HandFlick(hand, way);
+        public bool Sweep(CastWay way, Hand hand = Hand.Right)
+            => IsCaster && Outcome == DuelOutcome.Ongoing && way != CastWay.None && SweepOrKeep(hand, way);
 
         /// <summary>Puts the spell of a slot into a hand, in the middle of the fight.</summary>
         public bool Choose(Hand hand, int slot)

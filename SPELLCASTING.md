@@ -25,6 +25,7 @@ traits change times, costs, drawing and marks).
 | --- | --- |
 | `HandPress(hand)`, `HandRelease(hand)` | The press on a hand. Let go within 0.22 s: a bolt. Held: the paid spell of that hand. Both held with the same spell: the great cast, let go by either hand |
 | `HandFlick(hand, way)` | The press moved: a sweep, and the parry of a blow it meets. Not read after 0.22 s |
+| `HandForget(hand)` | The press ends and means nothing, as for a pause: nothing is cast or paid |
 | `Bolt(hand)`, `Sweep(way, hand)` | The same in one call, for keys |
 | `Choose(hand, slot)`, `ChooseNext(hand)` | Puts a spell in a hand, mid-fight |
 | `Conjure(hand)` | Conjures the weapon into a hand, or lets it go. With it, a tap or flick is a cut and a hold is the cut that shatters it. Kept like a press if the hand is busy |

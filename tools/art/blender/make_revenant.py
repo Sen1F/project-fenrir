@@ -198,6 +198,8 @@ def check():
         c = np.array([d.color[:] for d in o.data.color_attributes[0].data]) if o.data.color_attributes else np.zeros((1, 4))
         need(c[:, 1].min() < 0.05 and c[:, 1].max() > 0.6 and len(o.data.uv_layers) == 1,
              f"{o.name}: one set of UVs, vertex colours from {np.round(c.min(0), 2)} to {np.round(c.max(0), 2)}")
+        glows = [c[li, 1] for p in o.data.polygons if o.data.materials[p.material_index].name == "ember" for li in p.loop_indices]
+        need(min(glows) > 0.95, f"{o.name}: its ember parts glow fully, at least {min(glows):.2f}")
     print("      transforms:", {o.name: (tuple(round(x, 3) for x in o.rotation_euler), tuple(round(x, 3) for x in o.scale))
                                 for o in (rig, meshes["revenant_body"])})
     names = {a.name.split("|")[1] if "|" in a.name else a.name: a for a in bpy.data.actions}

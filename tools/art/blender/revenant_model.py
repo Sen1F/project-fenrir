@@ -887,10 +887,12 @@ def to_mesh(name, b, mats, sharp=40):
             uv.data[li].uv = (co[i], co[j])
     col = me.color_attributes.new(name="Col", type="BYTE_COLOR", domain="CORNER")
     shade = shaded(me)
-    for li, loop in enumerate(me.loops):
-        k = loop.vertex_index
-        burn, edge, hang = b.paint[k]
-        col.data[li].color = (0.18 + 0.82 * shade[k], burn, edge, hang)
+    for p in me.polygons:
+        for li in p.loop_indices:
+            k = me.loops[li].vertex_index
+            burn, edge, hang = b.paint[k]
+            whole = mats[p.material_index].name == "ember"  # eyes and seams glow all over
+            col.data[li].color = (0.18 + 0.82 * shade[k], 1.0 if whole else burn, edge, hang)
     me.update()
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)

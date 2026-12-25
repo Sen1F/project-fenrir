@@ -335,12 +335,12 @@ namespace Fenrir.Stage
             shot.Lamp = Fx.Light.Borrow();
             Vector3 path = shot.Target - shot.From;
             float   time = Mathf.Max(0.03f, shot.Lands - shot.Leaves);
-            bool    fan  = shot.Kind == CastKind.Lash && shot.Look != CastLook.Coals;
+            bool    fan  = shot.Kind == CastKind.Lash && shot.Look != ThrownLook.Coals;
             shot.Body = Fx.Bodies.Take(fan ? BodyShape.Crescent : BodyShape.Orb);
             Fx.Bodies.Power(shot.Body, fan ? 0.72f + 0.2f * shot.Power : 1.9f);
             switch (shot.Look)
             {
-                case CastLook.Cinder:      // a snap of the knuckles: hardly a flame, and the sparks come after it
+                case ThrownLook.Cinder:      // a snap of the knuckles: hardly a flame, and the sparks come after it
                     Breath(shot.From, way, 5, 0.25f, 0.8f, 3.0f, 0.026f);
                     for (int n = swarm.Some(12); n > 0; n--)
                     {
@@ -349,14 +349,14 @@ namespace Fenrir.Stage
                                                From = swarm.Range(0.0024f, 0.0044f), To = 0.0030f, Heat = 1.6f, Long = 1.8f });
                     }
                     break;
-                case CastLook.Straight:    // the flame is drawn out between the fist and what it threw
+                case ThrownLook.Straight:    // the flame is drawn out between the fist and what it threw
                     for (int n = swarm.Some(20); n > 0; n--)
                     {
                         float pace = swarm.Random01();
                         Flame(shot.From + swarm.Within() * 0.010f, path / time * (0.08f + 0.80f * pace) + swarm.Within() * 0.15f, swarm.Range(0.10f, 0.20f), 0.016f, swarm.Range(0.022f, 0.036f), 1.25f, 2.8f, 0.6f, 0.3f, 1.5f);
                     }
                     break;
-                case CastLook.Bloom:       // opens all at once in front of the palm
+                case ThrownLook.Bloom:       // opens all at once in front of the palm
                     for (int n = swarm.Some(24); n > 0; n--)
                     {
                         Vector3 off = Vector3.ProjectOnPlane(swarm.Within(), way).normalized;
@@ -364,11 +364,11 @@ namespace Fenrir.Stage
                     }
                     Glow(shot.From + way * 0.12f, 0.12f, 0.11f, 0.7f);
                     break;
-                case CastLook.Hook:        // comes round the outside of a guard
+                case ThrownLook.Hook:        // comes round the outside of a guard
                     shot.Bend = Fx.Eye.right * (arm.Side * HookRound) + Fx.Eye.up * 0.02f;
                     Breath(shot.From, (way + Fx.Eye.right * (arm.Side * 0.5f)).normalized, 10, 0.25f, 0.8f, 3.2f, 0.040f);
                     break;
-                case CastLook.Coals:       // out of the opened fingers in a fan
+                case ThrownLook.Coals:       // out of the opened fingers in a fan
                     for (int k = -CoalsEachSide; k <= CoalsEachSide; k++)
                     {
                         Vector3 to = path + Fx.Eye.right * (k * CoalSpread + swarm.Range(-0.03f, 0.03f)) + Fx.Eye.up * swarm.Range(-0.16f, 0.06f);
@@ -408,10 +408,10 @@ namespace Fenrir.Stage
             Vector3 way = far > 1e-5f ? step / far : (shot.Target - shot.From).normalized;
             bool great = shot.Kind == CastKind.Great || shot.Kind == CastKind.Burst;
             float every;
-            if (shot.Kind == CastKind.Lash && shot.Look != CastLook.Coals)
+            if (shot.Kind == CastKind.Lash && shot.Look != ThrownLook.Coals)
             {
                 (Vector3 sweep, Vector3 lick) = Fan(shot);
-                float size = Mathf.Lerp(LashFrom, shot.Look == CastLook.Hook ? HookTo : shot.Look == CastLook.Wing ? WingTo : LashTo, share) * (0.9f + 0.1f * shot.Power);
+                float size = Mathf.Lerp(LashFrom, shot.Look == ThrownLook.Hook ? HookTo : shot.Look == ThrownLook.Wing ? WingTo : LashTo, share) * (0.9f + 0.1f * shot.Power);
                 Fx.Bodies.Place(shot.Body, at, Quaternion.LookRotation(Vector3.Cross(sweep, lick), lick), Vector3.one * size);
                 Fx.Bodies.Grow(shot.Body, share * 2.6f + 0.12f);
                 every = LashFlameEvery;
@@ -425,7 +425,7 @@ namespace Fenrir.Stage
             {
                 (float wide, float stretch) = shot.Look switch
                 {
-                    CastLook.Cinder => (0.72f, 2.0f), CastLook.Straight => (1.0f, 3.8f), CastLook.Bloom => (1.35f, 1.2f), CastLook.Coals => (0.45f, 1.4f), _ => (1f, BoltStretch),
+                    ThrownLook.Cinder => (0.72f, 2.0f), ThrownLook.Straight => (1.0f, 3.8f), ThrownLook.Bloom => (1.35f, 1.2f), ThrownLook.Coals => (0.45f, 1.4f), _ => (1f, BoltStretch),
                 };
                 float size = (great ? GreatSize : BoltSize) * Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(share * 4f)) * (0.85f + 0.15f * shot.Power) * wide;
                 Fx.Bodies.Place(shot.Body, at, Quaternion.LookRotation(way) * Quaternion.Euler(0f, 0f, Fx.Clock * 500f), new Vector3(size, size, size * (great ? 1.35f : stretch)));
@@ -460,7 +460,7 @@ namespace Fenrir.Stage
             bool great = shot.Kind == CastKind.Great || shot.Kind == CastKind.Burst;
             float p = shot.Power;
             if (!great) Glow(at + back * 0.12f, 0.22f, 0.10f, 1.1f);
-            if (shot.Look == CastLook.Coals)
+            if (shot.Look == ThrownLook.Coals)
             {
                 Fx.Bodies.LetGo(shot.Body, 0.05f);
                 for (int k = -CoalsEachSide; k <= CoalsEachSide; k++)
@@ -479,7 +479,7 @@ namespace Fenrir.Stage
                 (Vector3 sweep, Vector3 lick) = Fan(shot);
                 Fx.Scorch.Burn(Fx.Victim, at + sweep * 0.09f, way, 0.075f);
                 Fx.Scorch.Burn(Fx.Victim, at - sweep * 0.06f, way, 0.060f);
-                if (shot.Look == CastLook.Wick)
+                if (shot.Look == ThrownLook.Wick)
                     // It climbs what it has hit.
                     for (int n = swarm.Some(16); n > 0; n--)
                         Flame(at + back * 0.06f + swarm.Within() * 0.06f + Vector3.down * 0.18f, Vector3.up * swarm.Range(1.0f, 3.4f), swarm.Range(0.18f, 0.36f), 0.022f, swarm.Range(0.026f, 0.044f), 1.2f, 3.0f, 1.2f, 0.2f, 3f);
@@ -504,7 +504,7 @@ namespace Fenrir.Stage
                     Flame(at + back * 0.05f + off * 0.03f, off * (swarm.Range(0.6f, 2.6f) * reach) + back * swarm.Range(0f, 0.9f), swarm.Range(0.10f, great ? 0.55f : 0.24f),
                           0.026f * Mathf.Sqrt(reach), swarm.Range(0.038f, 0.062f) * Mathf.Sqrt(reach), swarm.Range(1.0f, 1.5f), 1.8f, 1.4f, 0.4f, 4.2f);
                 }
-                if (shot.Look == CastLook.Cinder) _late = new Late { At = at + back * 0.10f, Way = back * 0.6f + Vector3.up * 0.35f, In = LateSeconds };
+                if (shot.Look == ThrownLook.Cinder) _late = new Late { At = at + back * 0.10f, Way = back * 0.6f + Vector3.up * 0.35f, In = LateSeconds };
                 else Fx.Sparks.Fly(at + back * 0.10f, back * 0.6f + Vector3.up * 0.35f, Spark, great ? 1.8f : 1.0f, great ? 0.9f : 0.45f);
                 Catch(at, great ? 2.6f : 1.1f, great ? 1.4f : 0.85f);
                 if (great)

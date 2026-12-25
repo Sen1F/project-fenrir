@@ -5,7 +5,7 @@ namespace Fenrir.Stage
     internal enum CastKind { Bolt, Lash, Burst, Great }
 
     /// <summary>What a light cast looks like in the air, matched to the move that throws it.</summary>
-    internal enum CastLook { Plain, Cinder, Straight, Bloom, Wing, Hook, Wick, Coals }
+    internal enum ThrownLook { Plain, Cinder, Straight, Bloom, Wing, Hook, Wick, Coals }
 
     /// <summary>
     /// One way a hand throws: where the blow is wound up, where the element leaves the hand, and where
@@ -14,7 +14,7 @@ namespace Fenrir.Stage
     internal sealed class HandTake
     {
         public HandPose Wind, Through, Past;
-        public CastLook Look;
+        public ThrownLook Look;
         public float Tilt;                            // of a sweep: 1 rises steeply, -1 falls
         public float WindHz = 11f, ThroughHz = 12f, PastHz = 6.5f;
         public float Slow = 1f;                       // against the usual moment of release
@@ -28,7 +28,7 @@ namespace Fenrir.Stage
     {
         public bool     On, Out;                      // out: it has left the hand
         public CastKind Kind;
-        public CastLook Look;
+        public ThrownLook Look;
         public float    Tilt;
         public int      Arm, Body, Lamp;
         public Slash    Way;

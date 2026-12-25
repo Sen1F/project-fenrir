@@ -58,7 +58,7 @@ namespace Fenrir.Stage
         // From the hip, turning over as it goes: palm up at the ribs, knuckles up at the end.
         private static readonly HandTake Punch = new HandTake
         {
-            Look = CastLook.Straight,
+            Look = ThrownLook.Straight,
             Wind    = P(V(0.225f, -0.205f, 0.300f), V(-0.10f, 0.12f, 0.98f), V(-0.25f, 0.95f, -0.15f), FingerShape.Fist, V(0.03f, 0f, -0.06f), Tucked),
             Through = P(V(0.055f, -0.080f, 0.605f), V(-0.24f, 0.44f, 0.87f), V(-0.12f, -0.89f, 0.42f), FingerShape.Fist, V(-0.06f, 0.05f, 0.14f), Low),
             Past    = P(V(0.070f, -0.110f, 0.555f), V(-0.24f, 0.52f, 0.82f), V(-0.42f, -0.78f, 0.40f), FingerShape.Clench, V(-0.04f, 0.03f, 0.09f), Low),
@@ -67,7 +67,7 @@ namespace Fenrir.Stage
         // The leading hand's: short, upright, straight off the stance.
         private static readonly HandTake Jab = new HandTake
         {
-            Look = CastLook.Cinder,
+            Look = ThrownLook.Cinder,
             Wind    = P(V(0.175f, -0.150f, 0.400f), V(-0.15f, 0.30f, 0.94f), V(-0.95f, 0.05f, -0.15f), FingerShape.Clench, V(0.01f, 0f, -0.02f), Low),
             Through = P(V(0.075f, -0.065f, 0.610f), V(-0.22f, 0.44f, 0.87f), V(-0.96f, -0.14f, -0.20f), FingerShape.Fist, V(-0.04f, 0.05f, 0.13f), Low),
             Past    = P(V(0.120f, -0.120f, 0.530f), V(-0.18f, 0.60f, 0.78f), V(-0.93f, -0.05f, -0.10f), FingerShape.Clench, V(-0.02f, 0.02f, 0.06f), Low),
@@ -76,7 +76,7 @@ namespace Fenrir.Stage
         // The heel of the hand, fingers up.
         private static readonly HandTake PalmStrike = new HandTake
         {
-            Look = CastLook.Bloom,
+            Look = ThrownLook.Bloom,
             Wind    = P(V(0.190f, -0.150f, 0.330f), V(-0.12f, 0.92f, -0.10f), V(-0.30f, 0.05f, 0.95f), FingerShape.Clench, V(0.02f, 0f, -0.04f), Tucked),
             Through = P(V(0.050f, -0.125f, 0.590f), V(0.10f, 0.96f, 0.22f), V(0.02f, -0.20f, 0.98f), FingerShape.Push, V(-0.05f, 0.04f, 0.13f), Low),
             Past    = P(V(0.075f, -0.150f, 0.540f), V(0.02f, 0.86f, 0.50f), V(-0.10f, -0.45f, 0.89f), FingerShape.Claw, V(-0.03f, 0.02f, 0.08f), Low),
@@ -85,7 +85,7 @@ namespace Fenrir.Stage
         // Palm laid on its side, from the centre line: the second hand of a pair.
         private static readonly HandTake SidePalm = new HandTake
         {
-            Look = CastLook.Bloom,
+            Look = ThrownLook.Bloom,
             Wind    = P(V(0.080f, -0.190f, 0.350f), V(0.55f, 0.70f, 0.30f), V(-0.45f, 0.10f, 0.88f), FingerShape.Clench, V(0f, 0f, -0.03f), Out),
             Through = P(V(0.060f, -0.085f, 0.590f), V(0.86f, 0.42f, 0.18f), V(-0.12f, -0.12f, 0.98f), FingerShape.Push, V(-0.04f, 0.05f, 0.12f), Out),
             Past    = P(V(0.110f, -0.115f, 0.535f), V(0.62f, 0.66f, 0.40f), V(-0.30f, -0.20f, 0.93f), FingerShape.Claw, V(-0.02f, 0.02f, 0.07f), Out),
@@ -97,7 +97,7 @@ namespace Fenrir.Stage
         // Inwards, elbow high.
         private static readonly HandTake Hook = new HandTake
         {
-            Look = CastLook.Hook,
+            Look = ThrownLook.Hook,
             Wind    = P(V(0.355f, -0.060f, 0.370f), V(0.10f, 0.20f, 0.97f), V(-0.65f, -0.74f, 0.20f), FingerShape.Fist, V(0.05f, 0.02f, -0.04f), Out),
             Through = P(V(0.065f, -0.035f, 0.555f), V(-0.72f, 0.38f, 0.58f), V(-0.30f, -0.90f, 0.20f), FingerShape.Fist, V(-0.04f, 0.06f, 0.10f), Out),
             Past    = P(V(-0.015f, -0.075f, 0.470f), V(-0.84f, 0.46f, 0.28f), V(-0.36f, -0.80f, -0.35f), FingerShape.Clench, V(-0.08f, 0.04f, 0.08f), Out),
@@ -106,7 +106,7 @@ namespace Fenrir.Stage
         // The same turn of the elbow on a lower line, under a raised guard.
         private static readonly HandTake LowHook = new HandTake
         {
-            Look = CastLook.Hook,
+            Look = ThrownLook.Hook,
             Wind    = P(V(0.345f, -0.165f, 0.385f), V(0.22f, 0.30f, 0.93f), V(-0.82f, -0.45f, 0.32f), FingerShape.Clench, V(0.05f, 0f, -0.04f), Out),
             Through = P(V(0.060f, -0.105f, 0.565f), V(-0.66f, 0.44f, 0.61f), V(-0.45f, -0.84f, 0.12f), FingerShape.Fist, V(-0.04f, 0.04f, 0.10f), Out),
             Past    = P(V(-0.020f, -0.050f, 0.480f), V(-0.80f, 0.54f, 0.26f), V(-0.42f, -0.74f, -0.40f), FingerShape.Clench, V(-0.08f, 0.04f, 0.08f), Out),
@@ -115,7 +115,7 @@ namespace Fenrir.Stage
         // Outwards with the edge of the hand, from the far hip up: a wing opening.
         private static readonly HandTake WingUp = new HandTake
         {
-            Look = CastLook.Wing, Tilt = 0.55f,
+            Look = ThrownLook.Wing, Tilt = 0.55f,
             Wind    = P(V(-0.060f, -0.170f, 0.420f), V(-0.72f, 0.36f, 0.59f), V(-0.30f, -0.70f, -0.62f), FingerShape.Blade, V(-0.05f, 0f, 0.03f), Out),
             Through = P(V(0.105f, -0.080f, 0.580f), V(0.05f, 0.42f, 0.91f), V(-0.35f, -0.85f, 0.40f), FingerShape.Blade, V(0f, 0.05f, 0.11f), Out),
             Past    = P(V(0.285f, -0.010f, 0.490f), V(0.62f, 0.66f, 0.42f), V(-0.40f, -0.62f, 0.68f), FingerShape.Blade, V(0.05f, 0.06f, 0.04f), Out),
@@ -124,7 +124,7 @@ namespace Fenrir.Stage
         // The other wing: from the far shoulder down.
         private static readonly HandTake WingDown = new HandTake
         {
-            Look = CastLook.Wing, Tilt = -0.50f,
+            Look = ThrownLook.Wing, Tilt = -0.50f,
             Wind    = P(V(-0.080f, -0.025f, 0.420f), V(-0.66f, 0.70f, 0.28f), V(-0.35f, -0.62f, -0.70f), FingerShape.Blade, V(-0.05f, 0.05f, 0.03f), Out),
             Through = P(V(0.115f, -0.085f, 0.580f), V(0.05f, 0.26f, 0.96f), V(-0.20f, -0.94f, 0.26f), FingerShape.Blade, V(0f, 0.04f, 0.11f), Out),
             Past    = P(V(0.290f, -0.180f, 0.490f), V(0.70f, 0.08f, 0.71f), V(-0.10f, -0.98f, 0.18f), FingerShape.Blade, V(0.05f, 0f, 0.04f), Out),
@@ -135,7 +135,7 @@ namespace Fenrir.Stage
 
         private static readonly HandTake Uppercut = new HandTake
         {
-            Look = CastLook.Wick,
+            Look = ThrownLook.Wick,
             Wind    = P(V(0.200f, -0.305f, 0.385f), V(-0.10f, 0.02f, 0.99f), V(-0.30f, 0.95f, 0.05f), FingerShape.Fist, V(0.03f, -0.03f, -0.03f), Tucked),
             Through = P(V(0.090f, -0.110f, 0.545f), V(-0.10f, 0.74f, 0.66f), V(-0.15f, 0.64f, -0.75f), FingerShape.Fist, V(-0.05f, 0.06f, 0.10f), Low),
             Past    = P(V(0.150f, -0.015f, 0.470f), V(-0.12f, 0.98f, 0.10f), V(-0.20f, 0.05f, -0.97f), FingerShape.Clench, V(-0.05f, 0.10f, 0.08f), Low),
@@ -144,7 +144,7 @@ namespace Fenrir.Stage
         // Closer to the middle, knuckles to the enemy.
         private static readonly HandTake InnerLift = new HandTake
         {
-            Look = CastLook.Wick,
+            Look = ThrownLook.Wick,
             Wind    = P(V(0.150f, -0.300f, 0.400f), V(0.05f, 0.05f, 0.99f), V(-0.75f, 0.65f, 0.05f), FingerShape.Clench, V(0.02f, -0.03f, -0.02f), Low),
             Through = P(V(0.080f, -0.130f, 0.555f), V(-0.02f, 0.66f, 0.75f), V(-0.72f, 0.45f, -0.52f), FingerShape.Fist, V(-0.04f, 0.05f, 0.11f), Low),
             Past    = P(V(0.165f, -0.025f, 0.485f), V(0.06f, 0.96f, 0.26f), V(-0.70f, 0.20f, -0.68f), FingerShape.Clench, V(-0.03f, 0.10f, 0.08f), Low),
@@ -156,7 +156,7 @@ namespace Fenrir.Stage
         // The closed hand comes over and its fingers flick apart: the coals fly out of it.
         private static readonly HandTake Scatter = new HandTake
         {
-            Look = CastLook.Coals,
+            Look = ThrownLook.Coals,
             Wind    = P(V(0.205f, 0.070f, 0.400f), V(-0.20f, 0.93f, 0.30f), V(-0.60f, -0.35f, 0.70f), FingerShape.Fist, V(0.02f, 0.12f, 0.02f), Out),
             Through = P(V(0.095f, -0.060f, 0.585f), V(-0.12f, 0.50f, 0.86f), V(-0.22f, -0.84f, 0.50f), FingerShape.Push, V(-0.04f, 0.06f, 0.12f), Out),
             Past    = P(V(0.090f, -0.215f, 0.520f), V(-0.10f, 0.05f, 0.99f), V(-0.20f, -0.98f, 0.05f), FingerShape.Push, V(-0.03f, -0.02f, 0.09f), Low),
@@ -165,7 +165,7 @@ namespace Fenrir.Stage
         // The same from across the body, as if sowing.
         private static readonly HandTake Sow = new HandTake
         {
-            Look = CastLook.Coals,
+            Look = ThrownLook.Coals,
             Wind    = P(V(0.020f, 0.030f, 0.420f), V(-0.55f, 0.80f, 0.24f), V(-0.30f, -0.45f, 0.84f), FingerShape.Clench, V(-0.02f, 0.10f, 0.02f), Out),
             Through = P(V(0.100f, -0.070f, 0.585f), V(-0.02f, 0.44f, 0.90f), V(0.05f, -0.88f, 0.47f), FingerShape.Push, V(-0.02f, 0.05f, 0.12f), Out),
             Past    = P(V(0.215f, -0.205f, 0.510f), V(0.34f, 0.06f, 0.94f), V(0.10f, -0.99f, 0.05f), FingerShape.Push, V(0.02f, -0.02f, 0.08f), Out),

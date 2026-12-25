@@ -23,7 +23,7 @@ namespace Fenrir.Tests.EditMode
         private static string Read(string name, [CallerFilePath] string here = "")
             => File.ReadAllText(Path.Combine(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here), "..", "..")), "StreamingAssets", "Config", name));
 
-        private static DuelEngine Fire(int seed, int level = 4)
+        internal static DuelEngine Fire(int seed, int level = 4)
         {
             EnemyDefinition enemy = EnemyRoster.Parse(Read("EnemyDefinitions.json")).Get("ash_revenant");
             var setup = new DuelSetup

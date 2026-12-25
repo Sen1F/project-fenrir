@@ -79,7 +79,9 @@ namespace Fenrir.Stage
         private readonly Dictionary<string, int> _taken = new();
         private static readonly List<RaycastResult> Hits = new();
 
-        private static float Now => Time.realtimeSinceStartup;
+        // A recording goes in fixed steps, and then a real clock would have the player press too early.
+        private static float Now => StageRecord.Wanted ? Time.time : Time.realtimeSinceStartup;
+        private static float Passed => StageRecord.Wanted ? Time.deltaTime : Time.unscaledDeltaTime;
         private PlayStyle Style => _request.Style;
         private StageDuelFlow Flow => _screen != null ? _screen.Flow : null;
         private StageDuelPhase Phase => Flow?.Phase ?? StageDuelPhase.Away;
@@ -461,8 +463,8 @@ namespace Fenrir.Stage
                 case DuelEventType.PlayerDied:  Want("defeat", true); break;
                 case DuelEventType.KillingBlow: Want("killing_blow", true); break;
             }
-            if (e.Type != DuelEventType.GuardWorn && e.Type != DuelEventType.HandsChanged)
-                Tell($"  {_duelist.Engine.Time:F2}  {e.Type} {e.Side} {e.Amount:F2} {e.Detail} {e.Count}{(e.Flag ? " flag" : "")}");
+            DuelEngine engine = _duelist.Engine;
+            if (StagePlayerStory.Of(e, engine) is string words) Tell($"  {engine.Time:F2}  {words}   [{StagePlayerStory.Standing(engine)}]");
         }
 
         // ── Each frame ────────────────────────────────────────────────────────
@@ -502,9 +504,9 @@ namespace Fenrir.Stage
                 if (actor != null) _report.Contacts.Watch(actor.Clip, actor.ClipTime, actor.Body.Timing(actor.Clip).Contact, _duelist.Engine.Time);
                 if (_skip > 0) _report.Inputs.Disturbed();
                 if (Now > _handsAt) LookAtHands();
-                _duelist.Frame(Time.unscaledDeltaTime);
+                _duelist.Frame(Passed);
             }
-            else _onTheWay.Step(Now, Time.unscaledDeltaTime);
+            else _onTheWay.Step(Now, Passed);
             _body.Send(Fingers);
 
             if (_wanted == null || Now < _wantedAt) return;

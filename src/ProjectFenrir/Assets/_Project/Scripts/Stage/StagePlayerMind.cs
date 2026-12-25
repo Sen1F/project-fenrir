@@ -72,6 +72,7 @@ namespace Fenrir.Stage
         public float LaterFightSeconds;     // the same for the fights after the first
         public float AllFightsSeconds;      // no more fighting once this much is spent
         public bool  MustWin, MustLose, MustRetry;
+        public bool  Finishes;              // giving up is a failure
         /// <summary>One thing at a time, so an input that goes missing or counts twice is the game's doing.</summary>
         public bool  Orderly = true;
         /// <summary>To be looked at: it is heard, closes with Escape, and leaves the game to whoever watched.</summary>
@@ -120,6 +121,19 @@ namespace Fenrir.Stage
         };
 
         public static readonly PlayStyle[] All = { Good, Poor, Wild, Still, Edges, Watch };
+
+        public const float EndlessSeconds = 600f;
+
+        /// <summary>The same player, with one fight that is played until somebody falls.</summary>
+        public PlayStyle ToTheEnd()
+        {
+            var style = (PlayStyle)MemberwiseClone();
+            style.MostFights   = 1;
+            style.MustRetry    = false;
+            style.FightSeconds = style.AllFightsSeconds = EndlessSeconds;
+            style.Finishes     = true;
+            return style;
+        }
 
         public static PlayStyle Named(string name) => Array.Find(All, s => s.Name == name);
     }

@@ -4,13 +4,14 @@
 # folder of its own, and takes no notice of the Mac's keyboard and mouse meanwhile.
 #
 #   tools/stage-play.sh [--app Fenrir.app] [--style good|poor|frantic|idle|edges|all]
-#                       [--hands mouse|trackpad] [--seed 1] [--seconds 260] [--out folder]
+#                       [--hands mouse|trackpad] [--seed 1] [--seconds 260] [--out folder] [--to-the-end]
 #
+# --to-the-end plays one fight until somebody falls, however long that takes (ten minutes at most).
 # "all" plays good with the mouse, good with a trackpad, then poor, frantic, idle and edges.
 # Leaves with 0 if every run passed, 1 if one failed, 2 if the app could not be played at all.
 setopt no_unset pipe_fail
 SELF="$0"; ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP="$ROOT/build/macos/Fenrir.app"; STYLE=good; HANDS=mouse; SEED=1; SECONDS_MOST=260; OUT=""
+APP="$ROOT/build/macos/Fenrir.app"; STYLE=good; HANDS=mouse; SEED=1; SECONDS_MOST=260; OUT=""; ENDLESS=()
 OWNER_SAVE="$HOME/Library/Application Support/DefaultCompany/Fenrir/save.json"
 
 usage() { sed -n '2,/^setopt/p' "$SELF" | sed '$d; s/^# \{0,1\}//'; }
@@ -18,6 +19,7 @@ sorry() { print -u2 -r -- "$1"; exit 2; }
 while (( $# )); do
   case "$1" in
     -h|--help) usage; exit 0 ;;
+    --to-the-end) ENDLESS=(-stagePlayerToTheEnd); SECONDS_MOST=900; shift ;;
     --app|--style|--hands|--seed|--seconds|--out)
       (( $# > 1 )) || sorry "$1 needs a value. See --help."
       case "$1" in
@@ -53,6 +55,11 @@ stop() {
 trap 'stop; exit 130' INT TERM HUP
 trap stop EXIT
 
+# It halves the frame rate, whatever the game does.
+if pmset -g 2>/dev/null | grep -qE '^ *lowpowermode +1'; then
+  print "NOTE  Low Power Mode is on: the frame times below say little about the game, and a slower frame makes its inputs later."
+fi
+
 owners() { stat -f '%m %z' "$OWNER_SAVE" 2>/dev/null || print none; }
 
 play() {
@@ -62,7 +69,7 @@ play() {
   before="$(owners)"
   print -r -- "== $style, $hands, seed $SEED"
   "$APP/Contents/MacOS/$NAME" -logFile "$dir/player.log" -stagePlayer "$dir" -stagePlayerStyle "$style" \
-    -stagePlayerHands "$hands" -stagePlayerSeed "$SEED" -stagePlayerSeconds "$SECONDS_MOST" >/dev/null 2>&1 &
+    -stagePlayerHands "$hands" -stagePlayerSeed "$SEED" -stagePlayerSeconds "$SECONDS_MOST" $ENDLESS >/dev/null 2>&1 &
   PID=$!
   # The app has its own limits; this one is for when they do not work either.
   local most=$(( SECONDS + SECONDS_MOST + 45 )) late=""

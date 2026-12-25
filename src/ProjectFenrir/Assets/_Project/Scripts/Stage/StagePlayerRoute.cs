@@ -13,7 +13,7 @@ namespace Fenrir.Stage
     public sealed class PlayRequest
     {
         private const string FolderWord = "-stagePlayer", StyleWord = "-stagePlayerStyle", ElementWord = "-stagePlayerElement";
-        private const string SeedWord = "-stagePlayerSeed", SecondsWord = "-stagePlayerSeconds", HandsWord = "-stagePlayerHands";
+        private const string SeedWord = "-stagePlayerSeed", SecondsWord = "-stagePlayerSeconds", HandsWord = "-stagePlayerHands", ToTheEndWord = "-stagePlayerToTheEnd";
         private const string WatchWord = "-watchDuel";
         private const float  UsualSeconds = 260f;
 
@@ -42,6 +42,11 @@ namespace Fenrir.Stage
             }
             if (After(words, HandsWord) is string hands && !Enum.TryParse(hands, true, out request.Rig))
                 request.Trouble = $"There is no way of playing called '{hands}'.";
+            if (Array.IndexOf(words, ToTheEndWord) >= 0)
+            {
+                request.Style   = request.Style.ToTheEnd();
+                request.Seconds = PlayStyle.EndlessSeconds + UsualSeconds;
+            }
             if (After(words, ElementWord) is string element)
             {
                 if (Enum.TryParse(element, true, out Element known) && Enum.IsDefined(typeof(Element), known)) request.Element = known;

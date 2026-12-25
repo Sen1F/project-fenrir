@@ -81,6 +81,8 @@ namespace Fenrir.Stage
                 PlayedFight last = Fights[Fights.Count - 1];
                 Fail(style.MustWin && last.Ending != PlayEnding.Won, $"The {style.Name} player did not win.");
                 Fail(style.MustLose && Fights[0].Ending != PlayEnding.Lost, $"The {style.Name} player should have lost the first fight.");
+                Fail(style.Frantic && Fights.Exists(f => f.Ending == PlayEnding.Won), "Pressing everything at random won a fight.");
+                Fail(style.Finishes && last.Ending == PlayEnding.GivenUp, "The fight did not come to an end.");
                 Fail(style.MustRetry && Fights.Count < 2, "No second try followed the defeat.");
                 Fail(style.Frantic && Inputs.All.Count < PlayLimits.WildInputs, $"Only {Inputs.All.Count} inputs were sent.");
                 Fail(!style.Idle && Inputs.CountOf(i => i.Answered) == 0, "The game answered no input at all.");

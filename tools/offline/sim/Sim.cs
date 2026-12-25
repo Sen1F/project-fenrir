@@ -296,20 +296,23 @@ public static partial class Sim
 
     /// <summary>
     /// Share of each fight in which the player has neither a blow to answer nor an opening to use:
-    /// no enemy is winding up and the front enemy is not open. Reference player, each creature as a
-    /// lone enemy at ratings 4 and 7 (the boss at 7 and 8).
+    /// no enemy is winding up and the front enemy is not open ("dead", the measure taken before the
+    /// rebuild). Since an attack on a standing guard now wears it, that time is split in two:
+    /// "press", when the front enemy stands and will take another attack on its guard, and "idle",
+    /// when there is nothing useful to do (it has braced, or it is recovering out of reach).
+    /// Reference player, each creature as a lone enemy at ratings 4 and 7 (the boss at 7 and 8).
     /// </summary>
     private static void Flow(EnemyRoster roster, SpellBook spells, int fights, double miss)
     {
         Console.WriteLine($"Dead time: no blow to answer and no opening to use. Reference player, misses {miss:P0}, {fights} fights per cell.");
-        Console.WriteLine($"{"enemy",-14} {"rating",6} {"dead",6} {"blows",6} {"open",6} {"win",5} {"seconds",8}");
+        Console.WriteLine($"{"enemy",-14} {"rating",6} {"dead",6} {"=press",6} {"+idle",6} {"blows",6} {"open",6} {"win",5} {"seconds",8}");
         foreach (string id in new[] { RunPath.WolfId, RunPath.SpriteId, RunPath.StagId, RunPath.WispId, RunPath.RevenantId, RunPath.BossId })
         {
             EnemyDefinition enemy = roster.Get(id);
             EnemyRank rank = enemy.IsBoss ? EnemyRank.Boss : EnemyRank.Standard;
             foreach (int rating in enemy.IsBoss ? new[] { 7, 8 } : new[] { 4, 7 })
             {
-                double dead = 0, blows = 0, open = 0, total = 0;
+                double dead = 0, press = 0, blows = 0, open = 0, total = 0;
                 Tally tally = FightMany(enemy, rating, Reference(miss), spells, Element.Water, fights, rank, watch: engine =>
                 {
                     float last = 0f;
@@ -325,10 +328,15 @@ public static partial class Sim
                         foreach (DuelEnemy e in engine.Enemies) blow |= e.State == EnemyState.Telegraph;
                         if (blow) blows += span;
                         else if (engine.Front != null && engine.Front.IsOpen) open += span;
-                        else dead += span;
+                        else
+                        {
+                            dead += span;
+                            if (engine.Front != null && engine.Front.State == EnemyState.Idle && !engine.Front.Braced) press += span;
+                        }
                     }
                 });
-                Console.WriteLine($"{id,-14} {rating,6} {100 * dead / total,5:F0}% {100 * blows / total,5:F0}% {100 * open / total,5:F0}% "
+                Console.WriteLine($"{id,-14} {rating,6} {100 * dead / total,5:F0}% {100 * press / total,5:F0}% {100 * (dead - press) / total,5:F0}% "
+                                + $"{100 * blows / total,5:F0}% {100 * open / total,5:F0}% "
                                 + $"{100.0 * tally.Wins / tally.Fights,4:F0}% {tally.Seconds / tally.Fights,8:F0}");
             }
         }

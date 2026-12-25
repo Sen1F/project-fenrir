@@ -497,6 +497,136 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(0, Count(DuelEventType.SpellCast));
         }
 
+        // ── Healing ───────────────────────────────────────────────────────────
+
+        private static SpellDefinition Balm(float seconds = 0f) => new SpellDefinition
+        {
+            Id = "balm", Name = "Balm", Element = Element.Fire, Cost = 0f,
+            Effects = new[] { new SpellEffect { Type = SpellEffectType.Heal, Amount = 0.5f, Seconds = seconds } },
+        };
+
+        private DuelEngine Healer(EnemyDefinition enemy, SpellDefinition spell, float health, string form = "", float guard = 1f, bool caster = true)
+        {
+            var setup = new DuelSetup
+            {
+                PlayerElement = Element.Fire, Seed = 7, Kit = caster ? Fire() : null, EnemyGuardStart = guard,
+                PlayerHp = health, PlayerForm = form,
+            };
+            setup.Enemies.Add(enemy);
+            if (spell != null) setup.Spells.Add(spell);
+            var engine = new DuelEngine(setup, null);
+            engine.OnEvent += _events.Add;
+            return engine;
+        }
+
+        /// <summary>Stands still until a blow lands. Returns the health it took.</summary>
+        private static float TakeABlow(DuelEngine engine)
+        {
+            float before = engine.PlayerHp;
+            for (int i = 0; i < 3600 && engine.PlayerHp >= before; i++) engine.Tick(Step);
+            Assert.Less(engine.PlayerHp, before, "a blow should have landed");
+            Advance(engine, GameConfig.PlayerHitStunSeconds + 0.1f);
+            return before - engine.PlayerHp;
+        }
+
+        private static void CastHeld(DuelEngine engine)
+        {
+            engine.HandPress(Hand.Right);
+            Advance(engine, 1.2f);
+            engine.HandRelease(Hand.Right);
+            Advance(engine, 0.6f);
+        }
+
+        [Test]
+        public void AHealGivesNothingBackWhenNothingWasTaken()
+        {
+            DuelEngine engine = Healer(Swordsman(speed: 0.001f), Balm(), health: 50f);
+            CastHeld(engine);
+            Assert.AreEqual(1, Count(DuelEventType.SpellLanded), "the spell was cast");
+            Assert.AreEqual(50f, engine.PlayerHp, 0.001f);
+            Assert.AreEqual(0, Count(DuelEventType.PlayerHealed));
+        }
+
+        [Test]
+        public void AnInstantHealGivesBackOnlyWhatTheBlowTookAndOnlyOnce()
+        {
+            DuelEngine engine = Healer(Swordsman(tell: 5f), Balm(), health: 50f);
+            float took = TakeABlow(engine);
+            Assert.Less(took, 0.5f * engine.PlayerMaxHp, "the spell could heal more than the blow took");
+            CastHeld(engine);
+            Assert.AreEqual(50f, engine.PlayerHp, 0.001f, "all of the blow, none of the older wound");
+            CastHeld(engine);
+            Assert.AreEqual(50f, engine.PlayerHp, 0.001f, "the same health is not given back twice");
+        }
+
+        [Test]
+        public void AHealOverTimeGivesBackOnlyWhatTheBlowTook()
+        {
+            DuelEngine engine = Healer(Swordsman(tell: 5f), Balm(seconds: 1f), health: 50f);
+            float took = TakeABlow(engine);
+            CastHeld(engine);
+            Advance(engine, 1.2f);
+            Assert.AreEqual(50f, engine.PlayerHp, 0.001f);
+            Assert.Less(took, 0.5f * engine.PlayerMaxHp);
+        }
+
+        [Test]
+        public void WhatAnExchangeTookCanNoLongerBeHealedTwoExchangesLater()
+        {
+            DuelEngine engine = Healer(Swordsman(tell: 2f), Balm(), health: 50f);
+            float took = TakeABlow(engine);
+            int strings = Count(DuelEventType.StringStarted);
+            // Two more strings begin, and their blows are avoided.
+            for (int i = 0; i < 3600 && Count(DuelEventType.StringStarted) < strings + 2; i++)
+            {
+                if (engine.Front.State == EnemyState.Telegraph && engine.Front.SecondsToImpact < 0.1f) engine.Evade(Evasion.Back);
+                engine.Tick(Step);
+            }
+            Assert.AreEqual(strings + 2, Count(DuelEventType.StringStarted));
+            Assert.AreEqual(50f - took, engine.PlayerHp, 0.001f, "the later blows were avoided");
+            CastHeld(engine);
+            Assert.AreEqual(50f - took, engine.PlayerHp, 0.001f);
+        }
+
+        [Test]
+        public void AFormsLowHealthHealGivesNothingWithoutABlow()
+        {
+            DuelEngine engine = Healer(Swordsman(speed: 0.001f), null, health: 20f, form: "phoenix_flame", guard: 0.01f);
+            BreakGuard(engine);
+            engine.Bolt();
+            Advance(engine, 0.8f);
+            Assert.AreEqual(2, Count(DuelEventType.CastLanded));
+            Assert.AreEqual(20f, engine.PlayerHp, 0.001f);
+        }
+
+        [Test]
+        public void AFormsLowHealthHealGivesBackAtMostWhatTheBlowTook()
+        {
+            EnemyDefinition enemy = Swordsman(tell: 5f);
+            enemy.BaseAttack = 5f;
+            DuelEngine engine = Healer(enemy, null, health: 20f, form: "phoenix_flame", guard: 0.01f);
+            float took = TakeABlow(engine);
+            float hitHeal = GameConfig.PhoenixHitHeal * engine.PlayerMaxHp;
+            Assert.Greater(took, hitHeal, "one hit's heal fits inside the blow");
+            Assert.Less(took, 3f * hitHeal, "three would overfill it");
+            for (int i = 0; i < 3600 && engine.Front.State != EnemyState.Telegraph; i++) engine.Tick(Step);
+            for (int i = 0; i < 6 && !engine.Front.IsOpen; i++) { engine.Bolt(); Advance(engine, 0.5f); }
+            Assert.IsTrue(engine.Front.IsOpen, "bolts thrown into the string should break the guard");
+            engine.Bolt();
+            Advance(engine, 0.5f);
+            Assert.AreEqual(20f - took + hitHeal, engine.PlayerHp, 0.001f, "one hit in the opening heals in full");
+            for (int i = 0; i < 3; i++) { engine.Bolt(); Advance(engine, 0.5f); }
+            Assert.AreEqual(20f, engine.PlayerHp, 0.001f, "and further hits stop at what the blow took");
+        }
+
+        [Test]
+        public void TheSwordFightsHealingIsNotLimited()
+        {
+            DuelEngine engine = Healer(Swordsman(speed: 0.001f), Balm(), health: 50f, caster: false);
+            Assert.IsTrue(engine.CastSpell(0));
+            Assert.AreEqual(100f, engine.PlayerHp, 0.001f);
+        }
+
         [Test]
         public void WithoutAKitTheOldSwordStays()
         {

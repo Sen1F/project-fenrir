@@ -258,14 +258,14 @@ namespace Fenrir.Stage
             if (!arm.Pours || arm.PourTime < 0f)
             {
                 arm.PourTime += seconds;     // nothing flows before the hand is there
-                if (arm.Jet >= 0) Fx.Bodies.LetGo(arm.Jet, 0.24f);
+                if (arm.Jet >= 0) Fx.Bodies.LetGo(arm.Jet, JetDies);
                 arm.Jet = -1;
                 return;
             }
             if (arm.Jet < 0) arm.Jet = Fx.Bodies.Take(BodyShape.Jet);
             arm.PourTime += seconds;
-            // It swells with each step the rules count, then thins again: a long breath in beats.
-            float beat  = Mathf.Repeat(arm.PourTime, PourStep) / PourStep;
+            // It swells as the shoulder is driven in, is fullest on the count, and thins again.
+            float beat  = Mathf.Repeat(arm.PourTime + CasterHands.PourAfter + SwellsBefore, CasterHands.PourStep) / CasterHands.PourStep;
             float surge = Mathf.Sin(Mathf.Clamp01(beat * 1.6f) * Mathf.PI) * Mathf.Clamp01(arm.PourTime * 6f);
             Vector3 from = arm.Rig.Palm + arm.Rig.PalmWay * 0.02f, line = arm.PourAt - from, way = line.normalized;
             Fx.Bodies.Span(arm.Jet, from, 0.020f + 0.008f * surge, arm.PourAt, 0.115f + 0.045f * surge);
@@ -287,7 +287,7 @@ namespace Fenrir.Stage
             }
             if (swarm.Random01() < seconds * 3f) Catch(arm.PourAt + Vector3.ProjectOnPlane(swarm.Within() * 0.16f, way), 1.4f, 0.8f);
         }
-        private const float PourStep = 0.4f;
+        private const float SwellsBefore = 0.125f, JetDies = 3f / 60f;     // gone before the hand that poured it shuts
 
         // The shield hangs before the forearm that bears it and leans with it. Embers fall from its rim.
         private void Guard(in CasterStance stance, float seconds)
@@ -503,7 +503,7 @@ namespace Fenrir.Stage
         // the inner side of the arm, which would hide it otherwise.
         private void Column(ref Shot shot)
         {
-            Vector3 up = Fx.Eye.up, inside = Fx.Eye.right * (Arms[shot.Arm].Side * -BesideArm);
+            Vector3 up = Fx.Eye.up, inside = Fx.Eye.right * (Arms[shot.Arm].Side < 0f ? BesideLeft : -BesideArm);
             Vector3 fist = Arms[shot.Arm].Rig.Front + inside, root = Vector3.Lerp(Fx.Eye.TransformPoint(shot.CutFrom) + inside, fist, 0.35f);
             shot.Line = Vector2.up;
             shot.From = shot.Last = fist;
@@ -549,7 +549,7 @@ namespace Fenrir.Stage
 
         private void Tail(in Shot shot, Vector3 cut, Vector3 sweep, float size)
             => Fx.Bodies.Span(shot.Tail, shot.Look == ThrownLook.Wing ? Arms[shot.Arm].Rig.Edge : Arms[shot.Arm].Rig.Front, 0.020f, cut + sweep * (size * TailReach), 0.050f);
-        private const float PastFist = 0.050f, PastFistFull = 0.35f, BesideArm = 0.040f, WickTall = 0.150f, WickRoot = 0.010f, WickWide = 0.034f, WickFollows = 0.55f, WickPoint = 0.5f, WickFlames = 6f, HookTall = 1.5f;
+        private const float PastFist = 0.050f, PastFistFull = 0.35f, BesideArm = 0.040f, BesideLeft = -0.010f, WickTall = 0.150f, WickRoot = 0.010f, WickWide = 0.034f, WickFollows = 0.55f, WickPoint = 0.5f, WickFlames = 6f, HookTall = 1.5f;
         private const float TailPower = 1.2f, TailReach = 0.55f, TailLasts = 0.12f, TailHolds = 4f / 60f, EdgeFlames = 3f, SheetAhead = 1.06f, LeastSheet = 0.11f, SheetBows = 0.35f;
 
         // From the knuckles to the enemy in one line. Its root lets go of the fist once its point is well on its way.

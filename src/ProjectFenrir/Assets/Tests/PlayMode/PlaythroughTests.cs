@@ -91,8 +91,8 @@ namespace Fenrir.Tests.PlayMode
             if (Directory.Exists(_saveFolder)) Directory.Delete(_saveFolder, true);
             Directory.CreateDirectory(_saveFolder);
             SaveManager.FolderOverride = _saveFolder;
-            KeychainBridge.KeyPrefix   = KeyPrefix;
-            ForgetSlot();
+            DevicePrefs.Prefix = KeyPrefix;
+            ForgetPrefs();
 
             // Errors are judged here, with the stage and a picture to go with them, rather than by the
             // test runner, which only reports them once the test has ended.
@@ -120,9 +120,9 @@ namespace Fenrir.Tests.PlayMode
 
             Time.captureDeltaTime = 0f;
             Time.timeScale = 1f;
-            ForgetSlot();
+            ForgetPrefs();
             SaveManager.FolderOverride = null;
-            KeychainBridge.KeyPrefix   = "";
+            DevicePrefs.Prefix = "";
 #if UNITY_EDITOR
             UnityEditor.ShaderUtil.allowAsyncCompilation = true;
 #endif
@@ -130,10 +130,13 @@ namespace Fenrir.Tests.PlayMode
 
         private static string SeedKey => string.Format(GameConfig.KeychainSlotSeedKey, 0);
 
-        private static void ForgetSlot()
+        private static void ForgetPrefs()
         {
             PlayerPrefs.DeleteKey(KeyPrefix + SeedKey);
             PlayerPrefs.DeleteKey(KeyPrefix + string.Format(GameConfig.KeychainSlotRerollKey, 0));
+            PlayerPrefs.DeleteKey(KeyPrefix + FeedbackSettings.SoundKey);
+            PlayerPrefs.DeleteKey(KeyPrefix + FeedbackSettings.HapticsKey);
+            foreach (string key in OnboardingProgress.Keys) PlayerPrefs.DeleteKey(KeyPrefix + key);
             PlayerPrefs.Save();
         }
 

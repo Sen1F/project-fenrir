@@ -10,9 +10,6 @@ namespace Fenrir.Save
     /// </summary>
     public static class KeychainBridge
     {
-        /// <summary>Put before every PlayerPrefs key, so the automated playthrough never meets a real slot. Not used on device.</summary>
-        internal static string KeyPrefix = "";
-
 #if UNITY_IOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")]
         private static extern string Keychain_GetSeed(string key);
@@ -64,7 +61,7 @@ namespace Fenrir.Save
 #if UNITY_IOS && !UNITY_EDITOR
             return Keychain_GetSeed(key);
 #else
-            return PlayerPrefs.GetString(KeyPrefix + key, null);
+            return PlayerPrefs.GetString(Config.DevicePrefs.Key(key), null);
 #endif
         }
 
@@ -74,7 +71,7 @@ namespace Fenrir.Save
 #if UNITY_IOS && !UNITY_EDITOR
             return Keychain_SetSeed(key, value);
 #else
-            PlayerPrefs.SetString(KeyPrefix + key, value);
+            PlayerPrefs.SetString(Config.DevicePrefs.Key(key), value);
             PlayerPrefs.Save();
             return true;
 #endif

@@ -8,10 +8,10 @@ namespace Fenrir.Duel
     /// parry. Strike and Heavy are no longer taught (the lesson is short) and count as known; they
     /// keep their places because finished steps are stored as bits.
     /// </summary>
-    public enum LessonStep { Dodge, Strike, Slash, Guard, Parry, Heavy, Finished }
+    public enum LessonStep { Dodge, Strike, Slash, Guard, Parry, Heavy, Finished, Pour, Draw }
 
     /// <summary>What the player should be told right now. The "Now" cues mean a strike is being held for the answer.</summary>
-    public enum LessonCue { None, Watch, DodgeNow, Strike, Slash, Guard, GuardNow, Parry, ParryNow, Heavy }
+    public enum LessonCue { None, Watch, DodgeNow, Strike, Slash, Guard, GuardNow, Parry, ParryNow, Heavy, Flick, Pour, Draw }
 
     /// <summary>
     /// Teaches the controls by having the player use them. Fed by duel events: a step is done when
@@ -22,27 +22,44 @@ namespace Fenrir.Duel
     public sealed class DuelLesson
     {
         private const int AllSteps = (1 << (int)LessonStep.Finished) - 1;
+        // A caster's first fight teaches four things: evade, flick, pour, draw. Its flick shares the
+        // slash's place; pouring and drawing have places of their own, after the sword's.
+        private static readonly LessonStep[] SwordOrder =
+            { LessonStep.Dodge, LessonStep.Strike, LessonStep.Slash, LessonStep.Guard, LessonStep.Parry, LessonStep.Heavy };
+        private static readonly LessonStep[] CasterOrder = { LessonStep.Dodge, LessonStep.Slash, LessonStep.Pour, LessonStep.Draw };
+        private const int CasterSteps = (1 << (int)LessonStep.Dodge) | (1 << (int)LessonStep.Slash)
+                                      | (1 << (int)LessonStep.Pour) | (1 << (int)LessonStep.Draw);
+
+        private readonly bool _caster;
+        private readonly int  _all;
+        private bool _openingCued;
         private const int Untaught = (1 << (int)LessonStep.Strike) | (1 << (int)LessonStep.Heavy);
 
         // A blow is being held for the answer to this step; and how many each step has had.
         private bool _holding;
         private LessonStep _heldFor;
-        private readonly int[] _holds = new int[(int)LessonStep.Finished];
+        private readonly int[] _holds = new int[(int)LessonStep.Draw + 1];
 
         /// <param name="doneSteps">A previous <see cref="DoneSteps"/>, to carry on where the player left off.</param>
-        public DuelLesson(int doneSteps = 0) => DoneSteps = (doneSteps | Untaught) & AllSteps;
+        /// <param name="caster">The player casts: the lesson is evade, flick, pour, draw.</param>
+        public DuelLesson(int doneSteps = 0, bool caster = false)
+        {
+            _caster   = caster;
+            _all      = caster ? CasterSteps : AllSteps;
+            DoneSteps = (caster ? doneSteps : doneSteps | Untaught) & (AllSteps | CasterSteps);
+        }
 
         /// <summary>One bit per finished step, for storing.</summary>
         public int  DoneSteps { get; private set; }
-        public bool Active    => DoneSteps != AllSteps;
+        public bool Active    => (DoneSteps & _all) != _all;
         public bool Skipped   { get; private set; }
 
         public LessonStep Current
         {
             get
             {
-                for (int i = 0; i < (int)LessonStep.Finished; i++)
-                    if ((DoneSteps & (1 << i)) == 0) return (LessonStep)i;
+                foreach (LessonStep step in _caster ? CasterOrder : SwordOrder)
+                    if ((DoneSteps & (1 << (int)step)) == 0) return step;
                 return LessonStep.Finished;
             }
         }
@@ -56,7 +73,7 @@ namespace Fenrir.Duel
         {
             if (!Active) return;
             Skipped   = true;
-            DoneSteps = AllSteps;
+            DoneSteps |= _all;
             Cue       = LessonCue.None;
         }
 
@@ -83,6 +100,24 @@ namespace Fenrir.Duel
                     break;
                 case DuelEventType.PlayerHeavyHit:
                     Finish(LessonStep.Heavy);
+                    break;
+                case DuelEventType.CastLanded:
+                    if (e.Detail == (int)Fenrir.Casting.CastShape.Sweep) Finish(LessonStep.Slash);
+                    break;
+                case DuelEventType.SpellLanded:
+                    if (e.Flag) Finish(LessonStep.Pour);     // Flag: it landed in an opening
+                    break;
+                case DuelEventType.ChannelStep:
+                    Finish(LessonStep.Draw);
+                    break;
+                case DuelEventType.OpeningEnded:
+                    // An opening shown for pouring or drawing and not used: after a few, the step is left behind.
+                    if (_caster && _openingCued && Active)
+                    {
+                        LessonStep now = Current;
+                        if ((now == LessonStep.Pour || now == LessonStep.Draw) && ++_holds[(int)now] >= GameConfig.LessonHoldsPerStep) Finish(now);
+                    }
+                    _openingCued = false;
                     break;
             }
 
@@ -111,6 +146,7 @@ namespace Fenrir.Duel
 
             LessonStep step = Current;
             Cue = CueFor(step);
+            if (_caster) return CasterTimeScale(engine, step);
 
             DuelEnemy striker = SoonestStriker(engine);
             if (striker == null)
@@ -147,11 +183,45 @@ namespace Fenrir.Duel
             return GameConfig.LessonHoldTimeScale;
         }
 
-        private static LessonCue CueFor(LessonStep step) => step switch
+        /// <summary>
+        /// A caster's lesson: the first blows are held for an evasion, the next come slowly so there
+        /// is time to flick into them, and the first broken guards run slowly for pouring and drawing.
+        /// </summary>
+        private float CasterTimeScale(DuelEngine engine, LessonStep step)
+        {
+            DuelEnemy striker = SoonestStriker(engine);
+            if (striker == null)
+            {
+                bool opening = (step == LessonStep.Pour || step == LessonStep.Draw) && engine.Front != null && engine.Front.IsOpen;
+                if (opening) _openingCued = true;
+                return opening ? GameConfig.LessonOpeningTimeScale : 1f;
+            }
+            if (striker.CurrentStrike.Feint) return GameConfig.LessonWindupTimeScale;
+            if (engine.IsDodging || engine.IsBlocking) return 1f;
+
+            if (step == LessonStep.Slash)
+            {
+                _holding = true;
+                _heldFor = LessonStep.Slash;
+                return GameConfig.LessonWindupTimeScale;
+            }
+            if (step != LessonStep.Dodge || !engine.CanDodge) return 1f;
+            if (striker.SecondsToImpact > GameConfig.LessonDodgeHoldSeconds) return GameConfig.LessonWindupTimeScale;
+
+            Cue      = LessonCue.DodgeNow;
+            HeldSide = striker.CurrentStrike.Side;
+            _holding = true;
+            _heldFor = LessonStep.Dodge;
+            return GameConfig.LessonHoldTimeScale;
+        }
+
+        private LessonCue CueFor(LessonStep step) => step switch
         {
             LessonStep.Dodge  => LessonCue.Watch,
             LessonStep.Strike => LessonCue.Strike,
-            LessonStep.Slash  => LessonCue.Slash,
+            LessonStep.Slash  => _caster ? LessonCue.Flick : LessonCue.Slash,
+            LessonStep.Pour   => LessonCue.Pour,
+            LessonStep.Draw   => LessonCue.Draw,
             LessonStep.Guard  => LessonCue.Guard,
             LessonStep.Parry  => LessonCue.Parry,
             LessonStep.Heavy  => LessonCue.Heavy,

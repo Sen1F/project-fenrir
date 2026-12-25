@@ -120,7 +120,7 @@ namespace Fenrir.Stage
             Look = ThrownLook.Wing, Whip = 1.25f, Slow = 1.12f, Loads = Pace.Swing,
             Wind    = B(V(-0.075f, -0.105f, 0.385f), V(-0.93f, 0.26f, 0.10f), V(-0.95f, 0.24f, 0f), V(-0.05f, -0.97f, -0.22f), FingerShape.Blade, V(-0.050f, 0.050f, 0f)),
             Through = B(V(0.080f, -0.090f, 0.560f), V(-0.34f, 0.22f, 0.91f), V(-0.30f, 0.16f, 0.94f), V(0.05f, -0.98f, 0.10f), FingerShape.Blade, V(-0.005f, 0.050f, 0.030f)),
-            Past    = B(V(0.245f, -0.078f, 0.600f), V(0.66f, 0.21f, 0.72f), V(0.88f, 0.08f, 0.47f), V(0.08f, -0.94f, 0.32f), FingerShape.Blade, V(0.055f, 0.065f, 0.060f)),
+            Past    = B(V(0.245f, -0.078f, 0.600f), V(0.66f, 0.21f, 0.72f), V(0.88f, 0.02f, 0.47f), V(0.12f, -0.75f, 0.65f), FingerShape.Blade, V(0.055f, 0.065f, 0.060f)),
             Hips = V(-0.6f, 4.0f, -1.2f), Weight = V(0.025f, -0.004f, 0.060f),
         };
         // The other wing: from a little higher, and down across.
@@ -129,7 +129,7 @@ namespace Fenrir.Stage
             Look = ThrownLook.Wing, Whip = 1.25f, Slow = 1.12f, Loads = Pace.Swing,
             Wind    = B(V(-0.070f, -0.085f, 0.390f), V(-0.91f, 0.32f, 0.12f), V(-0.94f, 0.26f, 0f), V(-0.05f, -0.97f, -0.22f), FingerShape.Blade, V(-0.050f, 0.055f, 0f)),
             Through = B(V(0.085f, -0.085f, 0.560f), V(-0.34f, 0.22f, 0.91f), V(-0.30f, 0.12f, 0.95f), V(0.05f, -0.98f, 0.10f), FingerShape.Blade, V(-0.005f, 0.050f, 0.030f)),
-            Past    = B(V(0.240f, -0.108f, 0.600f), V(0.66f, 0.16f, 0.73f), V(0.88f, 0.01f, 0.47f), V(0.08f, -0.96f, 0.25f), FingerShape.Blade, V(0.055f, 0.060f, 0.065f)),
+            Past    = B(V(0.240f, -0.108f, 0.600f), V(0.66f, 0.16f, 0.73f), V(0.88f, -0.05f, 0.47f), V(0.12f, -0.70f, 0.70f), FingerShape.Blade, V(0.055f, 0.060f, 0.065f)),
             Hips = V(0.8f, 3.8f, -1.2f), Weight = V(0.025f, -0.022f, 0.060f),
         };
 

@@ -480,7 +480,7 @@ namespace Fenrir.Stage
 
         private void Tail(in Shot shot, Vector3 cut, Vector3 sweep, float size)
             => Fx.Bodies.Span(shot.Tail, Arms[shot.Arm].Rig.Edge, 0.020f, cut + sweep * (size * TailReach), 0.050f);
-        private const float TailPower = 1.2f, TailReach = 0.55f, TailLasts = 0.12f, EdgeFlames = 3f, SheetAhead = 1.06f, LeastSheet = 0.11f, SheetBows = 0.35f;
+        private const float TailPower = 1.2f, TailReach = 0.55f, TailLasts = 0.12f, TailHolds = 4f / 60f, EdgeFlames = 3f, SheetAhead = 1.06f, LeastSheet = 0.11f, SheetBows = 0.35f;
 
         // From the knuckles to the enemy in one line. Its root lets go of the fist once its point is well on its way.
         private void Spear(in Shot shot, Vector3 point, float share)
@@ -536,6 +536,11 @@ namespace Fenrir.Stage
                     Fx.Bodies.Grow(shot.Body, share * 2.6f + 0.12f);
                 }
                 if (shot.Tail >= 0) Tail(shot, at, sweep, size);
+                if (shot.Tail >= 0 && shot.Age - shot.Held > TailHolds)
+                {
+                    Fx.Bodies.LetGo(shot.Tail, TailLasts);     // or it would hang there like a beam
+                    shot.Tail = -1;
+                }
                 every = shot.Look == ThrownLook.Wing ? WingFlameEvery : LashFlameEvery;
                 for (shot.Carry += far; shot.Carry > every; shot.Carry -= every)
                 {

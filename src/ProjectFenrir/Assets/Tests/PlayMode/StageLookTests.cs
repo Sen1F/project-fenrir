@@ -26,6 +26,8 @@ namespace Fenrir.Tests.PlayMode
         private const float  Tell           = 0.9f, BeforeContact = 0.12f, AfterHit = 0.16f, Ease = 1.5f;
         private const float  Near           = 0.5f, Flight = 0.15f, AfterStrike = 0.25f, StepsBefore = 0.20f;
         private const int    EvasionEvery   = 2;
+        private const int    ParryFrames    = 5;
+        private const float  MostLate       = 0.050f;    // seconds: later than that, two things no longer meet
         private static readonly Color Accent = new Color(1f, 0.45f, 0.12f);
 
         private readonly List<string> _errors = new();
@@ -118,6 +120,107 @@ namespace Fenrir.Tests.PlayMode
                     yield return null;
                     Shoot($"{name}_{i:00}");
                 }
+            }
+        }
+
+        /// <summary>
+        /// The hands where they meet the enemy's time: a claw is on the blade while the two stand still, a cast right
+        /// after it lands when the rules say, and a pour flows before its first step counts.
+        /// </summary>
+        [UnityTest, Timeout(TimeoutMs)]
+        public IEnumerator Parries_pours_and_winding_up_can_be_looked_at()
+        {
+            yield return Open();
+            DuelStage duel = _view.Duel;
+            duel.Restore(Accent);
+            duel.Begin(Near);
+            yield return Go(Ease);
+            var notes = new List<string>();
+
+            foreach (Blow blow in (Blow[])Enum.GetValues(typeof(Blow)))
+            {
+                Hand hand = blow == Blow.Left ? Hand.Left : Hand.Right;
+                duel.BlowStarted(blow, Tell, blow != Blow.Heavy);
+                yield return Go(Tell);
+                duel.KnockedAside(blow);
+                float until = 0f, landed = 0f;
+                for (int i = 1; i <= ParryFrames; i++)
+                {
+                    _view.Advance(Frame);
+                    if (until <= 0f && duel.Hands.Read(hand).Part == HandMotion.Stands) until = i * Frame;
+                    if (i == 1 || i == 2 || i == ParryFrames) { yield return null; Shoot($"parry_{blow}_{i:00}"); }
+                }
+                Assert.That(until, Is.InRange(Frame * 0.5f, MostLate), $"the claw on the blade after {blow}, in seconds");
+
+                int before = duel.Hands.Landed;
+                duel.CastThrown(hand, CastLook.Bolt, Slash.Up, Flight, null);
+                while (duel.Hands.Landed == before && landed < Flight * 3f) landed += _view.Advance(Frame);
+                Assert.AreEqual(Flight, landed, Frame * 1.5f, $"a cast right after the parry of {blow} lands when the rules say");
+                notes.Add(FormattableString.Invariant($"parry {blow}: on the blade after {until * 1000f:F0} ms, the answer lands after {landed * 1000f:F0} of {Flight * 1000f:F0} ms"));
+                yield return Go(Ease);
+            }
+
+            float step = Casting.CastingBook.Parse(File.ReadAllText(Path.Combine(Application.streamingAssetsPath, "Config", "Casting.json"))).KitFor(Element.Fire).Stream.Interval;
+            foreach (Hand hand in new[] { Hand.Left, Hand.Right })
+            {
+                // As the other hand's strike lands and stops the picture, which is as late as it gets.
+                duel.CastLanded(CastLook.Bolt, Slash.Up, open: false, staggers: true);
+                duel.Pours(hand, true);
+                float flows = 0f;
+                int frame = 0;
+                while (duel.Hands.Read(hand).Part == HandMotion.Drives || frame == 0)
+                {
+                    flows += _view.Advance(Frame);
+                    if (++frame % 2 == 0) { yield return null; Shoot($"pour_{hand}_{frame:00}"); }
+                }
+                Assert.Less(flows, step * 0.5f, "a pour is on its way long before its first step");
+                notes.Add(FormattableString.Invariant($"pour {hand}: flows after {flows * 1000f:F0} ms, the first step is at {step * 1000f:F0}"));
+                yield return Go(step - flows, null);
+                yield return Go(0f, $"pour_{hand}_step");
+                duel.Pours(hand, false);
+                yield return Go(Ease);
+            }
+
+            // Whatever the hands were at, a blow being wound up has to be seen past them.
+            duel.CasterIs(0.4f, 1, float.PositiveInfinity);
+            foreach ((string name, Action begin, Action end) in new (string, Action, Action)[]
+            {
+                ("jab",     () => duel.CastThrown(Hand.Left,  CastLook.Bolt, Slash.Up,    Flight, null), null),
+                ("hook",    () => duel.CastThrown(Hand.Right, CastLook.Lash, Slash.Left,  Flight, null), null),
+                ("wing",    () => duel.CastThrown(Hand.Right, CastLook.Lash, Slash.Right, Flight, null), null),
+                ("rising",  () => duel.CastThrown(Hand.Left,  CastLook.Lash, Slash.Up,    Flight, null), null),
+                ("coals",   () => duel.CastThrown(Hand.Right, CastLook.Lash, Slash.Down,  Flight, null), null),
+                ("drawing", () => duel.Draws(true),              () => duel.Draws(false)),
+                ("pouring", () => duel.Pours(Hand.Right, true),  () => duel.Pours(Hand.Right, false)),
+            })
+            {
+                begin();
+                yield return Go(Flight);
+                duel.BlowStarted(Blow.Low, Tell, canBeGuarded: true);
+                float fastest = 0f;
+                Vector3 left = duel.Hands.Read(Hand.Left).Wrist, right = duel.Hands.Read(Hand.Right).Wrist;
+                for (float t = 0f; t < Tell - StepsBefore; t += Frame)
+                {
+                    _view.Advance(Frame);
+                    Vector3 l = duel.Hands.Read(Hand.Left).Wrist, r = duel.Hands.Read(Hand.Right).Wrist;
+                    fastest = Mathf.Max(fastest, (l - left).magnitude, (r - right).magnitude);
+                    (left, right) = (l, r);
+                }
+                yield return Go(0f, $"windup_after_{name}");
+                notes.Add(FormattableString.Invariant($"wind-up after {name}: wrists at {left} and {right}, at most {fastest * 100f:F1} cm a frame"));
+                end?.Invoke();
+                duel.BlowPulled();
+                yield return Go(Ease);
+            }
+            File.WriteAllLines(Path.Combine(_folder, "hands.txt"), notes);
+            CollectionAssert.IsEmpty(_errors);
+
+            IEnumerator Go(float seconds, string name = null)
+            {
+                for (int frames = Mathf.Max(1, Mathf.RoundToInt(seconds / Frame)); frames > 0; frames--) _view.Advance(Frame);
+                if (name == null) yield break;
+                yield return null;
+                Shoot(name);
             }
         }
 

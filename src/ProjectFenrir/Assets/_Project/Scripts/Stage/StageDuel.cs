@@ -27,7 +27,9 @@ namespace Fenrir.Stage
         private const float FakeStretch = 1.7f;
 
         // Metres it keeps between its strings; it closes in with them.
-        public const float StalkMetres = 2.0f;
+        public const float StalkMetres = 1.6f;
+        // It sets out this many seconds before its string begins, so that the blow need not carry it all the way.
+        private const float SetsOut = 0.25f, RunsFor = 0.6f;
 
         // How hard a hit throws the enemy, 0..1.
         private const float JabWeight = 0.35f, TradeWeight = 0.5f, CounterWeight = 0.8f, SpellWeight = 1f;
@@ -69,6 +71,8 @@ namespace Fenrir.Stage
             }
 
             _stage.EnemyRange(StandsOff ? StalkMetres : 0f);
+            DuelEnemy rusher = _engine.Front;
+            if (rusher != null && rusher.State == EnemyState.Idle && rusher.Provoked == StringUse.Rush && rusher.StateTimer <= RunsFor) _stage.EnemyRuns();
             ShowCaster();
 
             bool guarding = _engine.IsBlocking;
@@ -83,7 +87,7 @@ namespace Fenrir.Stage
             {
                 DuelEnemy enemy = _engine.Front;
                 if (enemy == null) return false;
-                return _engine.IsCaster ? enemy.Movement == EnemyMovement.Stalking || enemy.Movement == EnemyMovement.DrawingOff
+                return _engine.IsCaster ? enemy.State == EnemyState.Idle && enemy.StateTimer > SetsOut
                                         : enemy.State == EnemyState.Idle;
             }
         }

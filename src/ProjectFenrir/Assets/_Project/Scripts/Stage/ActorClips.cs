@@ -148,7 +148,7 @@ namespace Fenrir.Stage
     {
         private const float SwingClip    = 0.30f;   // the last seconds of clip before contact are the swing
         private const float SwingShare   = 0.45f;   // of the way to contact, at most
-        private const float SwingSlowest = 0.90f, SwingFastest = 1.50f, SwingRushed = 2.2f;
+        private const float SwingSlowest = 0.90f, SwingFastest = 1.20f, SwingRushed = 1.6f;
         private const float SwingTimeMost = 0.60f;  // of the time allowed
         private const float WindSlowest  = 0.85f, WindFastest = 2.4f;
         private const float WindDraw     = 1.40f;   // it starts this much quicker than its average

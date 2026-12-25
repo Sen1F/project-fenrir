@@ -47,6 +47,9 @@ namespace Fenrir.Stage
         /// <summary>It throws something from where it stands, which meets the player this many seconds from now.</summary>
         void EnemyThrows(float untilContact) => BlowStarted(Blow.Thrust, untilContact, true);
 
+        /// <summary>It comes at a run, and its next blow comes out of that. May be said every frame.</summary>
+        void EnemyRuns() { }
+
         /// <summary>It is badly hurt, once in a fight, and burns higher for the rest of it.</summary>
         void EnemyChanges() { }
 

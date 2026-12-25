@@ -13,7 +13,8 @@ namespace Fenrir.Stage
         private const float LowBelow   = 0.03f, HighAbove = 0.055f;      // metres an ankle is above where it stands
         private const float StillBelow = 0.45f, LowFor    = 0.05f;       // metres per second, or seconds: then it has come down
         private const float StepAt     = 0.10f, StepAtOnce = 0.24f;      // metres off: the second does not wait for the other foot
-        private const float StepSeconds = 0.17f, StepLift  = 0.07f;
+        private const float StepSeconds = 0.17f, StepLift  = 0.08f, StepAhead = 0.35f;
+        private const float SkimLift = 0.025f, SkimMost = 0.07f, SkimRate = 30f, GoingRate = 20f;    // a foot carried along low is picked up, by its speed
         private const float LetGoSeconds = 0.10f;
         private const float DownSeconds  = 0.35f;                         // a falling body gives up its feet over this long
         private const float Straightest  = 0.999f;
@@ -21,9 +22,9 @@ namespace Fenrir.Stage
         private sealed class Leg
         {
             public Transform Thigh, Shin, Foot;
-            public float Rest, LowSince, Step = -1f;
+            public float Rest, LowSince, Step = -1f, Skim;
             public bool Planted;
-            public Vector3 At, From, Off, Wanted;
+            public Vector3 At, From, Off, Wanted, Going;
         }
 
         private readonly Leg[] _legs;
@@ -82,8 +83,11 @@ namespace Fenrir.Stage
             if (leg.Step >= 0f)
             {
                 leg.Step += seconds / StepSeconds;
-                float t = Mathf.SmoothStep(0f, 1f, leg.Step);
-                leg.At = Vector3.Lerp(leg.From, wanted, t) + Vector3.up * (StepLift * Mathf.Sin(t * Mathf.PI));
+                // Put down where the body will be by then.
+                if (seconds > 0f) leg.Going = Vector3.Lerp(leg.Going, Flat(wanted - leg.Wanted) / seconds, 1f - Mathf.Exp(-GoingRate * seconds));
+                Vector3 there = wanted + Vector3.ClampMagnitude(leg.Going * (Mathf.Clamp01(1f - leg.Step) * StepSeconds), StepAhead);
+                float share = Mathf.Clamp01(leg.Step);
+                leg.At = Vector3.Lerp(leg.From, there, Mathf.SmoothStep(0f, 1f, share)) + Vector3.up * (StepLift * Mathf.Sqrt(Mathf.Sin(share * Mathf.PI)));
                 if (leg.Step < 1f) return leg.At;
                 leg.Step    = -1f;
                 leg.Planted = high < HighAbove;
@@ -104,6 +108,7 @@ namespace Fenrir.Stage
                 {
                     leg.From = leg.At;
                     leg.Step = 0f;
+                    leg.Going = Vector3.zero;
                     return leg.At;
                 }
                 else
@@ -116,8 +121,10 @@ namespace Fenrir.Stage
             leg.Off *= Mathf.Exp(-seconds / (LetGoSeconds * 0.5f));
             leg.At   = wanted + leg.Off;
             float speed = seconds > 0f ? Flat(wanted - leg.Wanted).magnitude / seconds : 0f;
+            leg.Skim = Mathf.Lerp(leg.Skim, high < HighAbove && speed > StillBelow ? Mathf.Min(SkimMost, speed * SkimLift) : 0f, 1f - Mathf.Exp(-SkimRate * seconds));
+            leg.At.y += leg.Skim;
             leg.LowSince = high < LowBelow ? leg.LowSince + seconds : 0f;
-            if (high < LowBelow && (speed < StillBelow || leg.LowSince > LowFor)) leg.Planted = true;
+            if (seconds > 0f && high < LowBelow && (speed < StillBelow || leg.LowSince > LowFor)) leg.Planted = true;
             return leg.At;
         }
 

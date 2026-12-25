@@ -232,6 +232,8 @@ namespace Fenrir.Stage
             }
         }
 
+        public void EnemyRuns() => _enemy.Run();
+
         public void EnemyChanges()
         {
             _enemy.Kindle(ChangedBurns);

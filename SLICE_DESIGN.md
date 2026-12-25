@@ -70,59 +70,62 @@ No currency in the slice; it has no designed source yet. XP and levels last for 
 ## Duel rules
 
 `COMBAT_MODEL.md` is the full combat model (spells, levels, the difficulty scale, every
-number); this section is the short version. The rules are built and tested outside Unity; the
-duel screen has not yet been rebuilt for this input.
+number); this section is the short version. The rules are built, tested and simulated outside
+Unity and the duel screen shows them; the rebuilt fight has not yet been played.
 
-Defend, then punish. The enemy guards itself and attacks in short chains; the player earns an
-opening by answering those attacks well, then cuts into it. Swinging at a guarding enemy achieves
-almost nothing. Timings and energy values are the ones in `COMBAT_MODEL.md` and `GameConfig.cs`.
+Wear its guard down, break it, punish. The enemy's guard, a bar under its health, is the centre
+of the fight: every good answer to a blow wears it, so does pressing it, and when it breaks the
+enemy is open for a long time. The game is hard on purpose: a few mistakes kill.
 
-| Input (touch) | Key (Editor) | Action |
+| Intent | iPhone | Mac |
 | --- | --- | --- |
-| Tap | J | Jab: fast and light |
-| Swipe across the screen | Arrow keys | Slash in that direction. Also the parry (see below) |
-| Press and hold, release | K (hold) | Heavy attack: breaks an enemy's guard |
-| Dodge buttons, bottom left / right | A / D | Dodge to that side |
-| Guard button, bottom centre (hold) | S (hold) | Block |
-| Spell buttons, right edge | 1 / 2 / 3 | Cast a spell |
-| Ultimate button (appears after evolving) | 4 | Ultimate |
+| Jab | Tap the enemy | Click, or J |
+| Slash, and parry | Swipe | Flick the mouse with the button down, or the arrow keys |
+| Heavy attack | Press and hold, release | Hold the mouse button or K, release |
+| Sidestep left / right, duck, step back | Four buttons under the left thumb | A / D, S, W |
+| Guard (hold) | Guard button under the right thumb | Space |
+| Spells, ultimate | Buttons up the right edge | 1 2 3, and 4 |
+
+The scheme follows the platform and then the device last used. On Mac there are no buttons, only
+a line of key hints that fades once the fight is under way.
 
 ### The enemy's turn
 
-- Every strike is telegraphed: the enemy winds up, showing whether the strike comes from the
-  left, the right or overhead, then strikes. A chain is one to three strikes.
-- **Dodge:** any dodge is safe during its first 0.2 s. A dodge away from the strike's side is
-  safe for the whole 0.4 s. An overhead strike is avoided by either side during the
-  invincibility window only.
-- **Block:** 70% damage reduction (more against projectiles). A block raised within 0.2 s before
-  impact is a perfect block: no damage, enemy stunned 1.5 s.
-- **Parry:** a slash *toward* the incoming strike (swipe left against a strike from the left,
-  right against one from the right, up against an overhead) in the last 0.3 s before impact
-  turns the strike aside: no damage, the enemy is stunned 2 s and takes a light counter hit. A parry
-  that is early, late or in the wrong direction is just a slash at a guarding enemy, and the
-  strike lands in full.
-- **Unblockable strikes** (the Emberlord's Meteor Plunge) cannot be blocked or parried; dodge
-  them. They never deliver the killing blow.
-- At higher difficulty some strikes are delayed to bait an early parry.
+- An enemy attacks in **strings** of two to five blows: from the left, from the right, overhead,
+  low at the legs, and thrusts. Each blow has one clear tell and never less than 0.35 s of it.
+- Each blow is beaten by some answers and not others. A side blow: step to the other side, duck
+  or step back. Overhead and thrust: step to either side. A sweep at the legs: step back only.
+- **Guard:** 70% less damage (more against projectiles). Raised within 0.2 s of contact it stops
+  the blow whole and wears the enemy's guard.
+- **Parry:** a swipe against the blow in its last 0.3 s (left against left, right against right,
+  up against overhead, down against a sweep, sideways against a thrust) knocks it aside. No
+  damage, a light counter hit, the most wear, and the string goes on.
+- **Heavy blows**, shown in red, cannot be guarded or parried; move out of them. **Fakes** are
+  pulled, and the real blow follows.
+- An enemy answers what the player repeats, knows more strings at higher ratings and later in a
+  fight, and gets its guard back when left alone or when it lands a blow.
+- So far only the Ash Revenant has strings. The other creatures and the Emberlord keep their old
+  chains of one to three strikes and still open after a chain.
 
 ### The player's turn
 
-- An enemy is **open** while it is stunned, staggered, or recovering after its chain. If the
-  player took no clean hit during the chain, the recovery is a long opening; if they were hit, it
-  is brief.
-- **Jabs and slashes** into an open enemy do full damage. A jab is quicker and weaker than a
-  slash. What the player strings together matters: see Patterns.
-- A jab or slash into a **guarding** enemy (waiting or winding up) is deflected: a sliver of
-  damage, no energy, and a longer recovery that leaves the player exposed.
-- **Heavy attack:** hold to charge (0.5 s), release to strike. It breaks the guard: full damage
-  and the enemy is staggered, which is an opening. The player cannot block or parry while
-  charging, a dodge drops the charge and a clean hit interrupts it. An enemy cannot be staggered
-  again for a short while.
+- The player may attack at any moment. A cut on a standing guard wears it; the same cut again is
+  slipped; a third greedy attack is knocked away and answered at once. A cut early in a wind-up
+  trades a little damage for the blow that is coming.
+- An enemy is **open** when its guard breaks, when it is stunned or staggered, and briefly after
+  a string whose last blow was beaten. Jabs and slashes into an open enemy do full damage and
+  count up a combo; a slash or heavy attack at the very end of an opening is the **finisher**,
+  which hits harder, throws the enemy back and starts the next exchange.
+- **Heavy attack:** hold to charge (0.5 s), release to strike. It wears a standing guard the
+  most and staggers. The player cannot guard or parry while charging, a move drops the charge
+  and a clean hit interrupts it.
+- Input given a moment early is kept and done at the first chance, the latest one winning; a
+  move or the guard cuts a recovery short. A spell is a full commitment.
 - Energy starts each fight at 0 and is built by acting. It does not carry between fights.
 - Element passives (Fire, Water, Earth, Air) are listed in `COMBAT_MODEL.md`, "Level and build".
 - Health carries between fights. Waystones restore it.
 - In a pack fight every living enemy attacks on its own timer; the player's attacks hit the
-  front enemy, and a parry or perfect block answers whichever enemy struck.
+  front enemy, and a parry or perfect guard answers whichever enemy struck.
 
 ### Patterns
 
@@ -180,11 +183,13 @@ window and Burn are not in the slice.
 
 ### Onboarding
 
-A player's first fight teaches the controls by having them used, one short line at a time: dodge,
-strike while it glows pale, slash, guard, parry, heavy. A line goes away once the player has done
-the thing, and anything done early is not taught. While a step is open, wind-ups run slower and a
-strike is held just before impact until the player answers it (`DuelLesson`, driven by duel events;
-it scales the time step and changes no rule). A loss in that fight starts it over without counting,
+A player's first fight teaches the controls by having them used, one short line at a time, and
+it is short: stepping out of a blow, slashing, guarding, the parry. A line goes away once the
+player has done the thing, and anything done early is not taught. While a step is open, wind-ups
+run slower and a strike is held just before impact until the player answers it, but only for the
+first two blows of each step: after that the step is left behind, learnt or not, and the fight is
+the real one (`DuelLesson`, driven by duel events; it scales the time step and changes no rule).
+The lines name gestures on iPhone and keys on Mac. A loss in that fight starts it over without counting,
 and its wounds do not carry on. Steps left over go on into the next fights, except the boss. The
 lesson can be skipped, and once finished or skipped it never returns. Patterns, ratings and traits
 are never mentioned. A newly unlocked spell gets one line at the start of the next fight.

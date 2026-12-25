@@ -6,84 +6,145 @@ document is the full model and wins where the two differ. Where it changes `COMB
 this document wins.
 
 The rules are built in `Scripts/Duel` and `Scripts/Run`, and the numbers here are those in
-`GameConfig.cs`, `EnemyDefinitions.json` and `Spells.json`. The duel screen has not been rebuilt
-for them, and nothing has been run in the Unity Editor.
+`GameConfig.cs`, `EnemyDefinitions.json` and `Spells.json`. The duel screen shows them, but the
+rebuilt fight has only been compiled, unit-tested and simulated: it has not been played.
 
 ---
 
 ## 1. The loop
 
-Defend, then punish.
+Wear its guard down, break it, punish. Sections 1 to 4 were rewritten for this model; the Ash
+Revenant is the first enemy built for it. The other creatures and the Emberlord still attack in
+their old chains and still open after a chain (see "Enemies not yet rebuilt" below).
 
-1. The enemy **guards**. Attacks into a guard are deflected.
-2. The enemy attacks in a **chain** of one to three telegraphed strikes.
-3. The player answers each strike: **dodge**, **block** or **parry**.
-4. Answering well makes the enemy **open**. The player attacks into the opening with jabs,
-   slashes and patterns.
-5. The opening closes, the enemy guards again.
+1. The enemy has a **guard**, shown as a bar under its health. It is the centre of the fight.
+2. It attacks in **strings** of two to five blows: left, right, overhead, low (at the legs) and
+   thrust, some of them **heavy** (cannot be guarded), some of them **fakes**.
+3. Each blow has answers that beat it and answers that do not: **sidestep** left or right,
+   **duck**, **step back**, **guard**, or **parry** by cutting against it. Every good answer
+   wears the guard. A parry knocks the blow aside and the string goes on.
+4. The player may attack **at any moment**. A cut on a standing guard wears it; the same cut
+   twice is slipped; a third greedy attack is knocked away and answered at once.
+5. When the guard **breaks** the enemy is open for a long time. Cuts land in full, each a step
+   in a combo, and the last one before it recovers is the **finisher**: it throws the enemy back
+   and the next exchange begins.
+6. Left alone, the guard comes back. Being hit gives some of it back. Backing off costs ground.
 
-Two things break the rhythm on the player's side: a **heavy attack** breaks a guard by force,
-and **spells** work whether or not the enemy is guarding.
+Input is never swallowed: an attack, a move or a spell given up to 0.3 s early is kept and done
+at the first moment it can be, and the latest one wins. A move or the guard cuts a recovery
+short once its first 0.15 s have passed. A spell is a full commitment for its 0.4 s.
 
 ---
 
 ## 2. Inputs
 
-| Touch | Key (Editor) | Action |
-| --- | --- | --- |
-| Tap | J | Jab |
-| Swipe left / right / up / down | Arrow keys | Slash in that direction; also the parry |
-| Press and hold, release | K (hold) | Heavy attack |
-| Dodge buttons, bottom left and right | A / D | Dodge |
-| Guard button, bottom centre (hold) | S (hold) | Block |
-| Spell buttons, right edge | 1 / 2 / 3 | Cast that spell |
-| Ultimate button (appears after evolving) | 4 | Ultimate |
+One set of intents, two ways to give them. The platform picks the first; the device last used
+decides after that.
 
-Buttons for dodge and block, not swipes, so a swipe always means an attack or a parry and is
-never misread.
+| Intent | iPhone | Mac |
+| --- | --- | --- |
+| Jab | Tap the enemy | Click, or J |
+| Slash, and parry | Swipe left, right, up or down | Flick the mouse with the button down, or the arrow keys |
+| Heavy attack | Press and hold, release | Hold the mouse button or K, release |
+| Sidestep left / right | ‹ and › buttons, left thumb | A / D |
+| Duck | Duck button, between them | S |
+| Step back | Back button, above Duck | W |
+| Guard (hold) | Guard button, right thumb | Space |
+| Spells, ultimate | Buttons up the right edge | 1 2 3, and 4 |
+| Pause | Pause button | Esc |
+
+On iPhone the left thumb moves the body and the right thumb has the blade, the guard and the
+spells; nothing sits over the enemy. On Mac there are no buttons: one line of key hints along
+the bottom while the lesson runs and for the first seconds of a fight, and the spell tiles stay
+as gauges named by their number. The lesson's lines name gestures on iPhone and keys on Mac.
 
 ---
 
 ## 3. Defending
 
+Which answer beats which blow. The sides are the player's: a blow "from the left" comes from
+the left of the screen.
+
+| Blow | Sidestep left | Sidestep right | Duck | Step back | Parry with a swipe |
+| --- | --- | --- | --- | --- | --- |
+| From the left | hit | safe | safe | safe | left |
+| From the right | safe | hit | safe | safe | right |
+| Overhead | safe | safe | hit | hit | up |
+| Low, at the legs | hit | hit | hit | safe | down |
+| Thrust | safe | safe | hit | hit | left or right |
+
 | Answer | Rule | Result |
 | --- | --- | --- |
-| Dodge | Safe for its first 0.2 s (Air 0.25 s). A dodge away from the strike's side is safe for the whole 0.4 s. An overhead strike is only avoided inside the first window. Ready again 0.6 s after it ends | No damage |
-| Block | Held when the strike lands | 70% less damage (Earth and projectiles 80%) |
-| Perfect block | Block raised no more than 0.2 s before impact | No damage; enemy stunned 1.5 s |
-| Parry | A slash toward the strike (left against left, right against right, up against overhead) no more than 0.3 s before impact | No damage; enemy stunned 2 s and takes a light counter hit |
-| Nothing, or a mistimed answer | | Full damage; a charge is interrupted; the current pattern is lost |
+| A move | Begun before contact and still under way (0.4 s; Air 0.5 s) when the blow lands, and one that beats this blow. Another may begin 0.3 s after the last began | No damage; small wear on its guard. Stepping back gives it a little guard back |
+| Guard | Held when the blow lands | 70% less damage (Earth and projectiles 80%). Useless against a heavy blow |
+| Perfect guard | Raised no more than 0.2 s before contact | No damage; wears its guard |
+| Parry | The right swipe no more than 0.3 s before contact. Not possible against a heavy blow | No damage, a light counter hit, the most wear. The blow is knocked aside and the string goes on |
+| Nothing, the wrong move or a mistimed one | | Full damage; a charge is interrupted; the combo and anything kept in the buffer are lost; it gets some guard back |
 
-Unblockable strikes cannot be blocked or parried, and never deliver the killing blow: they
-leave at least 1 health. From difficulty 6 upward some strikes are **delayed**: the wind-up
-holds an extra 0.35 s to bait an early parry (each strike has a 30% chance).
+A **heavy** blow is shown in red and can only be moved out of. A **fake** is a wind-up that is
+pulled; the real blow follows at once with its own full tell. No blow, at any rating, gives less
+than 0.35 s from the start of its tell to contact.
 
-Risk and reward rise together: dodge is safest and earns least, parry is riskiest and earns most.
+An enemy **answers what the player repeats**: after the same kind of answer three times running
+it picks a string written against that habit (a heavy blow against a guard, a low sweep against
+a sidestep, a thrust against stepping back, a fake against a parry). It knows more strings at
+higher ratings and later in a fight.
 
 ---
 
 ## 4. Attacking
 
-An enemy is **open** while stunned, staggered, or recovering after its chain.
+### The guard
 
-| After the chain | Opening |
+| What wears it | Wear (of 100) |
 | --- | --- |
-| The player took no clean hit during it | 1.4 s |
-| The player took a clean hit | 0.4 s |
-| Stunned (perfect block, some spells) | 1.5 s |
-| Stunned by a parry | 2 s |
-| Staggered (heavy attack) | 0.8 s |
+| Parry | 25 |
+| Perfect guard | 15 |
+| A move that beats the blow | 6 |
+| Slash on a standing guard | 8 |
+| Jab on a standing guard | 5 |
+| Heavy attack on a standing guard | 30 |
+| A hit traded into a wind-up | 4 |
+
+1.5 s after it was last worn the guard recovers at 12 a second, more slowly the more hurt the
+enemy is (down to 40% of that rate). A clean hit on the player gives it 15 back, and a step
+back 6. At zero it **breaks**: the enemy is open for 2.4 s (Tempest 3.1 s) and stands again
+with a full guard.
+
+### Attacking a standing guard
+
+| When | What happens |
+| --- | --- |
+| It stands, first attack | Caught on its guard: no damage, wear, 0.35 s recovery |
+| The same attack again | It slips aside: nothing, 0.45 s recovery |
+| After two attacks caught or slipped | It is **braced** (its guard bar pulses). The next attack is knocked away: the player is thrown off for 0.5 s and its next string starts at once |
+| Early in its wind-up | A **trade**: 35% damage and a little wear, and the blow still comes |
+| In the last 0.3 s of its wind-up | The swipe is a parry attempt: the right one parries, the wrong one is caught and the blow lands |
+
+### Openings, combos and the finisher
+
+An enemy is **open** when its guard is broken, when it is stunned or staggered, and for 0.7 s
+after a string whose last blow was beaten with no clean hit taken in it.
 
 | Attack | Damage | Recovery | Energy | Notes |
 | --- | --- | --- | --- | --- |
 | Jab | 0.55 × slash | 0.20 s | +5 | |
 | Slash | 1.0 × slash | 0.30 s | +8 | Direction matters for patterns and parries |
-| Heavy | 2.3 × slash | 0.60 s | +15 | 0.5 s charge; breaks a guard and staggers; cannot block or parry while charging, and a dodge drops the charge |
-| Counter hit (from a parry) | 0.2 × slash | none | +25 | Automatic. Small on purpose: a parry is paid in opening time, so it is worth nothing to a player who does not attack |
+| Heavy | 2.3 × slash | 0.60 s | +15 | 0.5 s charge; staggers; cannot guard or parry while charging, and a move drops the charge |
+| Counter hit (from a parry) | 0.2 × slash | none | +25 | Automatic |
 
-Into a **guarding** enemy, a jab or slash is deflected: 10% damage, no energy, 0.45 s recovery.
-After a stagger the enemy cannot be staggered again for 2.5 s, and a heavy into its guard in
-that time is deflected too.
+Every hit in an opening is a step in a combo, counted for the screen. A slash or heavy attack
+landed in the last 0.4 s of an opening, after at least two hits in it, is the **finisher**:
+1.5 times the damage, the enemy is thrown back and the opening ends there. The blow that kills
+is raised as its own event, before the death, so it gets a moment of its own.
+
+### Enemies not yet rebuilt
+
+The wolf, sprite, stag, wisp and Emberlord have no strings yet. They keep their chains of one to
+three strikes from the left, the right and overhead, and still open after a chain (1.4 s if the
+player took no clean hit in it, 0.4 s if they did). Everything else here applies to them: the
+guard, attacking at any moment, the moves, the combo and the finisher. How the Emberlord speeds
+up between phases is unchanged and still open.
 
 ### Patterns
 
@@ -202,6 +263,36 @@ the enemy's numbers:
 - **Longest chain** caps a creature's chain, and a high rating can lengthen a short one by
   repeating it.
 
+### One difficulty, three dials
+
+The game has one difficulty, and it is hard: a few mistakes kill, greed is punished, and skill
+alone can win any even fight without being hit. Its three dials sit together in `GameConfig`:
+
+| Dial | Value | Multiplies |
+| --- | --- | --- |
+| `DifficultyEnemyDamage` | 1.5 | Every enemy strike. An even enemy now kills in four clean hits, not six |
+| `DifficultyTellLength` | 1 | Every wind-up, above the 0.35 s floor |
+| `DifficultyPlayerHealth` | 1 | The player's maximum health |
+
+What death costs in a run (waystones, retry health) is unchanged.
+
+The simulator's `tries` mode measures it: scripted players of a fixed sloppiness fight one enemy
+until they first win, and each defeat teaches them a little (their miss rate falls by a tenth of
+itself per defeat, down to half). The Ash Revenant at an even rating, 150 players each:
+
+| Player | Tries to a first win (median) | Wins first time |
+| --- | --- | --- |
+| Misses 35% of answers | 5 to 8 | 0 to 5% |
+| Misses 20% | 2 to 4 | 17 to 29% |
+| Misses 5% | 1 | 80 to 99% |
+| Misses nothing | 1, losing no health if it only moves or only parries | 100% |
+| Guards everything; only one move; taps without defending | never in 40 tries | 0% |
+| Swipes without defending | 12% of players win once in 40 tries | 0% |
+
+The ranges are across three styles: mixed answers, moves only, parries only. The strings an
+enemy has, with the ratings at which it learns them, are in `EnemyDefinitions.json` under
+`Strings`. A creature with strings ignores "Longest chain" above and waits 0.6 s between strings.
+
 "Reference build" means level only. Enemies keep pace with level, so grinding never trivialises
 a fight; what the build is good and bad at enters through the matchup, and what the player does
 with it is skill.
@@ -316,7 +407,7 @@ numbers in the rating table do not produce the targets, the table changes, not t
 Which signals exist and what they weigh is in `HIDDEN_TRAIT_SYSTEM.md`. A parry sends the
 counter signal. A spell sends the full-energy signal when cast from a full bar, or the
 low-energy signal when cast with 30% or less in hand. Dodging and the attack mix are judged once,
-when the fight is won. Jabs and slashes that land both count as light attacks; deflected attacks
+when the fight is won. Jabs and slashes that land, traded hits included, count as light attacks; attacks caught on a guard, slipped or knocked away
 count for nothing.
 
 ---
@@ -349,12 +440,16 @@ so Water Jet's short one is safe to cast at any time.
 | Bedrock | Earth, Endurance | Blocking a strike makes the enemy's next opening last 15% longer; a dodge gives no energy. | **Stoneskin** holds for three hits instead of two; it costs 50 instead of 40. | Holding ground with the guard against armoured enemies; dodging builds nothing. | `ExtendOpening` 0.15 on `StrikeBlocked` or `StrikePerfectBlocked`, keeping the larger of it and Faultline's; dodge energy 0. Stoneskin: `Shield` 0.7, 3 hits. |
 | Verdant Growth | Earth, Wandering | Every strike answered without losing health (a dodge, a perfect block or a parry) restores 1% of maximum health. | **Faultline** puts down roots: the next opening lasts 50% longer and the enemy's wind-ups take 30% longer for 5 s; it costs 60 instead of 50. | Long exchanges with many strikes, such as volleys; no gain in damage, and little against a brute's single charges. | `Heal` 0.01 (at once) on `StrikeDodged`, `StrikePerfectBlocked` and `StrikeParried`. Faultline: `ExtendOpening` 0.5, `Slow` 0.3 for 5 s. |
 | Seismic | Earth, Force | A heavy that breaks the guard leaves an aftershock: the next slash that lands deals double. | **Stone Slam** stuns for 1 s instead of 1.5 s, and the next slash that lands deals double. | Breaking guards, then cutting; nothing for heavy attacks alone. | `Empower` 1.0, 1 hit, on `EnemyStaggered`. Stone Slam: `Stun` 1.0, `Damage` 1.5, `Empower` 1.0, 1 hit. |
-| Galeform | Air, Wandering | Dodges come back twice as fast (0.3 s instead of 0.6 s), but blocks stop only 60% instead of 70% (projectiles still 80%). | **Wind Dash** lets strikes pass through for 1 s instead of 0.5 s, and hits for 1 × slash instead of 1.5. | Fast chains and volleys; blocking is weaker. | `DodgeCooldownSeconds` 0.3 and block reduction 0.6 for this form. Wind Dash: `Evade` 1.0, `Damage` 1.0. |
-| Tempest | Air, Force | A parry holds the enemy open 30% longer (2.6 s instead of 2 s), but the dodge loses Air's longer safe window (0.2 s, as for other elements). | **Tailwind** also empowers the next two slashes by 50%; it costs 40 instead of 30. | Meeting strikes head-on; dodging is less forgiving. | Parry stun 2.6 s instead of 2 s for this form; `DodgeInvincibilitySeconds` instead of Air's. Tailwind: `Haste` 0.4 for 5 s, `Empower` 0.5, 2 hits. |
+| Galeform | Air, Wandering | Moves follow each other sooner (0.2 s after the last began instead of 0.3 s), but blocks stop only 60% instead of 70% (projectiles still 80%). | **Wind Dash** lets strikes pass through for 1 s instead of 0.5 s, and hits for 1 × slash instead of 1.5. | Fast chains and volleys; blocking is weaker. | `DodgeCooldownSeconds` 0.3 and block reduction 0.6 for this form. Wind Dash: `Evade` 1.0, `Damage` 1.0. |
+| Tempest | Air, Force | A broken guard holds the enemy open 30% longer (3.1 s instead of 2.4 s), but a move loses Air's longer reach (0.4 s, as for other elements). | **Tailwind** also empowers the next two slashes by 50%; it costs 40 instead of 30. | Meeting strikes head-on; dodging is less forgiving. | Parry stun 2.6 s instead of 2 s for this form; `DodgeInvincibilitySeconds` instead of Air's. Tailwind: `Haste` 0.4 for 5 s, `Empower` 0.5, 2 hits. |
 | Whisper | Air, Insight | Until an enemy lands a clean hit on you, your slashes deal 20% more; the first clean hit ends this for the rest of the fight. | **Stillness** lingers: the enemy's wind-ups also take 30% longer for 4 s. | Flawless, patient play; nothing once hit. | A damage factor in the slash rule while no `StrikeHitPlayer` has fired this fight. Stillness: `Interrupt` (boss too), `Slow` 0.3 for 4 s. |
 
 Every passive asks for a correct read first: a long opening, a timed answer, a pattern or a guard
 break. None rewards a jab, a heavy alone, or blocking and casting.
+
+The measurements below were taken before the fight was rebuilt around the guard (sections 1 to
+4) and before the difficulty dials. They have not been repeated; treat them as history until the
+forms are measured again.
 
 ### What the simulator checks
 
@@ -433,6 +528,15 @@ the player feels the parry.
 | Dodge | The view leans away and the backdrop slides; if the strike comes, an ember streak cuts through the space just left. | A short rush of air; a missed strike hisses past. | None |
 | Clean hit taken | Strike frame; blood backdrop flash; large shake from the strike's side; that edge of the screen reddens; a blood claw mark; the health bar drops behind a lagging ghost. | A heavy, dull impact panned to the strike's side, with a brief ringing. | Heavy, one long pulse |
 | Attack deflected | The enemy braces (shrinks a little, body lightens, glow rises); dull grey sparks; a dull cut for a slash; a small shake, except during a wind-up, where it is drawn small. | A dull clank, stone rather than metal. | None |
+| Guard worn | Its guard bar flashes white and shortens. | A quieter clank for a cut caught on it; a parry and a perfect guard keep their own sounds. | None |
+| Guard broken | The enemy is thrown back and flares open; a long hit-stop; white backdrop flash; heavy shake; a wide white ring and sparks. | The crack of something giving way. | Medium |
+| Attack slipped | The enemy leans aside; a pale cut passes through where it was. | A hiss of air. | None |
+| Braced | Its guard bar pulses between bone and ember: the next attack will be knocked away. | None | None |
+| Attack knocked away | The enemy braces and lunges; white sparks; a short hit-stop and shake; the bottom of the screen flushes. | The parry's ring, pitched low. | Medium |
+| Fake | The wind-up is dropped and the next begins at once. | The wind-up sound stops short. | None |
+| Sweep at the legs, thrust | A low bar under the enemy, or a point on its chest, growing until contact; red if heavy. | The side wind-up pitched lower for a sweep, higher for a thrust. | None |
+| Finisher | The enemy is thrown the way of the cut; a crossing white cut and a ring; hit-stop; heavy shake. | A heavy cleaving cut. | Medium |
+| Killing blow | The longest hit-stop in the game; white flash; a wide white ring; then the death. | The death sound follows. | As for a death |
 | Jab | A short bone-coloured thrust; the enemy flinches; sparks; a brief hit-stop. | A quick, light cut. | None |
 | Slash | A bone-coloured cut in the swipe's direction; the enemy flinches that way; sparks; a brief hit-stop. | A cutting swish ending in a hit, pitch varied by direction. | None |
 | Heavy charge ready | A charge glow grows with the charge; once ready it turns the element colour and pulses. | A rising hum that locks into a steady note when ready. | Light, once when ready |
@@ -469,3 +573,12 @@ a cold hollow note when it stays silent, or a soft pulse when it has already ans
    each are first drafts (section 7, Matchup).
 5. **Drawing a shape to cast** instead of spell buttons. Recommended: buttons first; they are
    readable and fast to build.
+6. **The rebuilt fight.** Sections 1 to 4: the guard as the centre, five blows and their answers,
+   attacking at any moment, the finisher. Approve after playing the Ash Revenant, or say what to
+   change. The other creatures and the Emberlord then get strings of their own.
+7. **How hard.** The three dials in section 7 and the measured tries. Recommended: keep 1.5 for
+   enemy damage until the Revenant has been played by hand.
+8. **Winning health back** shortly after a hit by striking. Left out to keep the set small.
+   Recommended: decide after the first hands-on fight.
+9. **Touch layout.** Left thumb moves, right thumb cuts, guards and casts. Recommended: try it
+   on a device before changing it.

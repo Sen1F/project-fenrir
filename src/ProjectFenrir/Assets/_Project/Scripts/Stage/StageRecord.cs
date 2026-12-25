@@ -98,7 +98,7 @@ namespace Fenrir.Stage
             foreach (string kind in Pictures) Directory.CreateDirectory(Path.Combine(folder, kind));
             _motion = Table("motion.csv", "frame,time,fight,fight_time,state,clip,clip_time,clip_contact,to_contact,distance,"
                 + "root_x,root_y,root_z,hips_x,hips_y,hips_z,chest_x,chest_y,chest_z,foot_l_x,foot_l_y,foot_l_z,toe_l_x,toe_l_y,toe_l_z,"
-                + "foot_r_x,foot_r_y,foot_r_z,toe_r_x,toe_r_y,toe_r_z,sword_hand_x,sword_hand_y,sword_hand_z,blade_tip_x,blade_tip_y,blade_tip_z,events");
+                + "foot_r_x,foot_r_y,foot_r_z,toe_r_x,toe_r_y,toe_r_z,sword_hand_x,sword_hand_y,sword_hand_z,blade_tip_x,blade_tip_y,blade_tip_z,root_yaw,events");
             _events = Table("events.csv", "frame,fight,fight_time,event,side,amount,flag,detail,count,string,base,fake,words");
             _clips  = Table("clips.csv", "clip,time,chest_x,chest_y,chest_z,foot_l_x,foot_l_y,foot_l_z,toe_l_x,toe_l_y,toe_l_z,foot_r_x,foot_r_y,foot_r_z,toe_r_x,toe_r_y,toe_r_z");
             // The player mutes itself. What the renderer takes never reaches the loudspeaker.
@@ -184,7 +184,8 @@ namespace Fenrir.Stage
             Add(row, place, actor.transform);
             foreach (string name in new[] { "hips", "chest", "foot.l", "toe.l", "foot.r", "toe.r", "hand.r" }) Add(row, place, _joints[name]);
             Add(row, place, actor.Body.BladeTip);
-            row.Append(',').Append(_heard);
+            float yaw = (Quaternion.Inverse(place.rotation) * actor.transform.rotation).eulerAngles.y;
+            row.Append(',').Append(N(yaw)).Append(',').Append(_heard);
             _motion.WriteLine(row.ToString());
         }
 

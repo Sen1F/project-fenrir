@@ -3,6 +3,7 @@ using Fenrir.Config;
 using Fenrir.Duel;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 
 namespace Fenrir.Presentation
 {
@@ -18,17 +19,15 @@ namespace Fenrir.Presentation
     /// </summary>
     public sealed class DuelCasterInput
     {
-        private readonly bool[]    _down  = new bool[2];
-        private readonly bool[]    _mouse = new bool[2];   // the press on that hand came from the mouse
-        private readonly Vector2[] _from  = new Vector2[2];
+        private readonly HandGesture _left = new(Hand.Left), _right = new(Hand.Right);
         private bool _drawing;
 
         /// <summary>Lets go of everything, for a pause or the end of a fight.</summary>
         public void ReleaseAll(DuelEngine engine)
         {
             if (engine == null) return;
-            for (int i = 0; i < _down.Length; i++)
-                if (_down[i]) { _down[i] = false; engine.HandRelease((Hand)i); }
+            _left.LetGo(engine);
+            _right.LetGo(engine);
             if (_drawing) { _drawing = false; engine.Channel(false); }
             engine.SetBlock(false);
         }
@@ -56,10 +55,8 @@ namespace Fenrir.Presentation
                 if (_drawing && !keys.rKey.isPressed) { _drawing = false; engine.Channel(false); }
             }
 
-            bool left  = (keys != null && keys.jKey.isPressed) || (mouse != null && mouse.leftButton.isPressed);
-            bool right = (keys != null && keys.lKey.isPressed) || (mouse != null && mouse.rightButton.isPressed);
-            Track(engine, Hand.Left, left, mouse != null && mouse.leftButton.isPressed, mouse);
-            Track(engine, Hand.Right, right, mouse != null && mouse.rightButton.isPressed, mouse);
+            Track(engine, _left,  keys?.jKey, mouse?.leftButton,  mouse);
+            Track(engine, _right, keys?.lKey, mouse?.rightButton, mouse);
 
             if (keys == null) return;
             if (keys.leftArrowKey.wasPressedThisFrame)  Sweep(engine, CastWay.Left);
@@ -68,38 +65,16 @@ namespace Fenrir.Presentation
             if (keys.downArrowKey.wasPressedThisFrame)  Sweep(engine, CastWay.Falling);
         }
 
-        private void Track(DuelEngine engine, Hand hand, bool held, bool byMouse, Mouse mouse)
+        private static void Track(DuelEngine engine, HandGesture hand, ButtonControl key, ButtonControl button, Mouse mouse)
         {
-            int i = (int)hand;
-            if (held && !_down[i])
-            {
-                _down[i]  = true;
-                _mouse[i] = byMouse;
-                if (byMouse) _from[i] = mouse.position.ReadValue();
-                engine.HandPress(hand);
-            }
-            else if (!held && _down[i])
-            {
-                _down[i] = false;
-                engine.HandRelease(hand);
-            }
-            else if (held && _mouse[i] && byMouse)
-            {
-                // The fight itself refuses a flick once the press has become a hold.
-                Vector2 moved = mouse.position.ReadValue() - _from[i];
-                if (moved.magnitude < GameConfig.FlickScreenFraction * Screen.height) return;
-                _mouse[i] = false;
-                engine.HandFlick(hand, WayOf(moved));
-            }
+            bool keyed = key != null && (key.isPressed || key.wasPressedThisFrame), clicked = button != null && button.wasPressedThisFrame;
+            bool held  = key != null && key.isPressed || button != null && button.isPressed;
+            Vector2 at = mouse != null ? mouse.position.ReadValue() : Vector2.zero;
+            hand.Frame(engine, held, keyed || clicked, clicked, at.x, at.y, Screen.height);
         }
 
         /// <summary>An arrow key sweeps with the hand that is free, the right one first.</summary>
         private static void Sweep(DuelEngine engine, CastWay way)
             => engine.Sweep(way, engine.Hands.IsFree(Hand.Right) || !engine.Hands.IsFree(Hand.Left) ? Hand.Right : Hand.Left);
-
-        private static CastWay WayOf(Vector2 moved)
-            => Mathf.Abs(moved.x) >= Mathf.Abs(moved.y)
-                ? (moved.x < 0f ? CastWay.Left : CastWay.Right)
-                : (moved.y > 0f ? CastWay.Rising : CastWay.Falling);
     }
 }

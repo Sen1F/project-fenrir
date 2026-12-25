@@ -22,6 +22,12 @@ namespace Fenrir.Stage
             set => Write(LessonKey, value ? 1 : 0);
         }
 
+        internal static void Forget()
+        {
+            foreach (string key in new[] { TriesKey, LessonKey }) PlayerPrefs.DeleteKey(DevicePrefs.Key(key));
+            PlayerPrefs.Save();
+        }
+
         private static void Write(string key, int value)
         {
             PlayerPrefs.SetInt(DevicePrefs.Key(key), value);

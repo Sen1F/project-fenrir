@@ -18,6 +18,9 @@ namespace Fenrir.Presentation
         /// <summary>Every key used here, for the playthrough to clear its own copies of.</summary>
         internal static readonly string[] Keys = { LessonKey, SpellsKey, DeathsKey, ShrinesKey };
 
+        /// <summary>A fight outside any run is on: nothing it teaches or announces is kept, and it announces nothing.</summary>
+        internal static bool Paused;
+
         /// <summary>The lesson from where it was left, or null once it is finished or skipped.</summary>
         public static DuelLesson ResumeLesson()
         {
@@ -30,7 +33,7 @@ namespace Fenrir.Presentation
         /// <summary>The level up to which this run's spells have been announced.</summary>
         public static int SpellsToldLevel
         {
-            get => PlayerPrefs.GetInt(DevicePrefs.Key(SpellsKey), 0);
+            get => Paused ? int.MaxValue : PlayerPrefs.GetInt(DevicePrefs.Key(SpellsKey), 0);
             set => Write(SpellsKey, value);
         }
 
@@ -56,6 +59,7 @@ namespace Fenrir.Presentation
 
         private static void Write(string key, int value)
         {
+            if (Paused) return;
             PlayerPrefs.SetInt(DevicePrefs.Key(key), value);
             PlayerPrefs.Save();
         }

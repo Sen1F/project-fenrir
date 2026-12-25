@@ -104,6 +104,7 @@ namespace Fenrir.Presentation
                 _stage.Show(ShowTitle);
                 StageTour.Begin(_stage, StageTour.Asked);
             }
+            else if (StageWatch.Asked) StageWatch.Begin(_stage, () => _stage.Show(ShowTitle));
         }
 
         private static void LockToLandscape()

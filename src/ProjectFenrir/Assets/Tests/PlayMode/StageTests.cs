@@ -40,7 +40,7 @@ namespace Fenrir.Tests.PlayMode
             ("heavy begins", 1.05f), ("heavy misses", 0.02f),
             ("left parried", 0.05f), ("right parried", 0.12f), ("its guard breaks", 0.10f), ("its guard breaks", 0.6f),
             ("cut right", 0.05f), ("cut left", 0.05f), ("cut up", 0.06f), ("heavy cut down", 0.07f),
-            ("finisher", 0.35f), ("finisher", 0.58f), ("finisher", 1.6f), ("finisher", 2.9f), ("over", 0.0f),
+            ("finisher", 0.05f), ("finisher", 0.6f), ("it falls", 0.1f), ("it falls", 1.2f), ("it falls", 2.6f), ("over", 0.0f),
         };
 
         private string _folder;

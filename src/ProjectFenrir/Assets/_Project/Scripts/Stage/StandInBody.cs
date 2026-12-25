@@ -304,7 +304,7 @@ namespace Fenrir.Stage
         private void BuildSword()
         {
             Color steel = Paint(1f, 0.5f), edge = Paint(1f, 0f, 1f), dark = Paint(0.5f);
-            Part(_sword, _metal, 1f, m =>
+            Part(_sword, Skin.Blade, 1f, m =>
             {
                 // A long diamond section with a chipped, narrowing outline; the outer corners are the edge.
                 const int rows = 12;
@@ -322,7 +322,7 @@ namespace Fenrir.Stage
                 }
                 m.Paint((p, n, was) => Mathf.Abs(p.z) < 0.001f && p.y > BladeStart ? edge : steel);
             });
-            Part(_sword, _metal, 0.6f, m =>
+            Part(_sword, Skin.Blade, 0.6f, m =>
             {
                 var bar = new Ring(new Vector3(-0.21f, BladeStart - 0.045f, 0f), 0f, 0f) { Colour = Paint(0.8f), Square = 0.4f };
                 bar.Right   = new Vector3(0f, 0.018f, 0f);

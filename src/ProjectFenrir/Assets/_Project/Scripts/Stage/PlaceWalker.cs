@@ -43,7 +43,6 @@ namespace Fenrir.Stage
 
         private PlaceStage _place;
         private StageCamera _eyes;
-        private PlayerHands _hands;
         private Mesh _markMesh;
         private readonly List<Way> _ways = new();
 
@@ -52,6 +51,8 @@ namespace Fenrir.Stage
         private PlacePoint _from;
         private Quaternion _startAim;
 
+        /// <summary>What the player carries, which sways with the walk.</summary>
+        public PlayerHands Hands { private get; set; }
         public PlacePoint At { get; private set; }
         public bool Walking { get; private set; }
         public Way Hovered { get; set; }
@@ -65,7 +66,7 @@ namespace Fenrir.Stage
             var walker = root.AddComponent<PlaceWalker>();
             walker._place = place;
             walker._eyes  = eyes;
-            walker._hands = hands;
+            walker.Hands = hands;
             var maker = new MeshMaker();
             maker.Grid(2, 2, (c, r) => new Vector3(c - 0.5f, 0f, r - 0.5f), (c, r) => new Vector2(c, r));
             walker._markMesh = place.Materials.Own(maker.Build("Mark"));
@@ -82,8 +83,8 @@ namespace Fenrir.Stage
             _height = eye.y;
             _eyes.Place(eye, LookOf(At), At.FieldOfView);
             _eyes.Bob(Vector3.zero, 0f);
-            _hands.Walk(Vector3.zero);
-            _hands.Ready(At.HasEnemy);
+            Hands.Walk(Vector3.zero);
+            Hands.Ready(At.HasEnemy);
             MarkWays();
         }
 
@@ -235,7 +236,7 @@ namespace Fenrir.Stage
             _stride += speed * seconds / StrideLength * Mathf.PI;
             var bob = new Vector3(Mathf.Sin(_stride) * BobAside, (Mathf.Abs(Mathf.Cos(_stride)) - 0.6f) * BobHeight, 0f) * weight;
             _eyes.Bob(bob, Mathf.Sin(_stride) * BobRoll * weight);
-            _hands.Walk(new Vector3(-bob.x * 0.7f, -bob.y * 0.9f, 0f));
+            Hands.Walk(new Vector3(-bob.x * 0.7f, -bob.y * 0.9f, 0f));
 
             if (_walked < 1f) return;
             Stand(At.Id);

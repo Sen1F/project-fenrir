@@ -170,11 +170,11 @@ step_playthrough() {
 step_stage() {
   local mode=(-batchmode)
   (( windowed )) && mode=()
-  rm -rf "$OUT/stage"
-  FENRIR_VERIFY_OUT="$OUT" run_tests stage PlayMode Fenrir.Tests.PlayMode $STAGE_MINUTES $mode -testFilter StageTests
+  rm -rf "$OUT/stage" "$OUT/stage-fight"
+  FENRIR_VERIFY_OUT="$OUT" run_tests stage PlayMode Fenrir.Tests.PlayMode $STAGE_MINUTES $mode -testFilter "StageTests;StageFightTests"
   local code=$?
-  [[ -f "$OUT/stage/report.txt" ]] && sed 's/^/     /' "$OUT/stage/report.txt"
-  say "     pictures: ${OUT#$ROOT/}/stage"
+  for report in "$OUT"/stage/report.txt(N) "$OUT"/stage-fight/report.txt(N); do sed 's/^/     /' "$report"; done
+  say "     pictures: ${OUT#$ROOT/}/stage and stage-fight"
   return $code
 }
 

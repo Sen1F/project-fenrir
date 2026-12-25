@@ -32,6 +32,7 @@ namespace Fenrir.Presentation
         public event Action Requested;
         public event Action Left;
 
+        private readonly GameObject _button;
         private readonly RectTransform _panel;
         private readonly CanvasGroup _group;
         private float _resumeLeft;
@@ -39,6 +40,7 @@ namespace Fenrir.Presentation
         public DuelPause(Transform parent)
         {
             Button button = Ui.TextButton(parent, "Pause", "", () => Requested?.Invoke());
+            _button = button.gameObject;
             var buttonRect = (RectTransform)button.transform;
             Ui.Pin(buttonRect, Vector2.one, ButtonSize, ButtonOffset);
             foreach (float x in new[] { -BarOffset, BarOffset })
@@ -68,6 +70,13 @@ namespace Fenrir.Presentation
             _group.alpha = 1f;
             _group.blocksRaycasts = true;
             _panel.gameObject.SetActive(true);
+        }
+
+        /// <summary>For a fight whose pause belongs to the screen around it.</summary>
+        public void Remove()
+        {
+            Close();
+            _button.SetActive(false);
         }
 
         public void Close()

@@ -6,9 +6,10 @@ namespace Fenrir.Stage
     /// <summary>What became of a blow at the instant it was due.</summary>
     public enum BlowEnd
     {
-        Hit,        // it landed on the player
-        Guarded,    // the player's guard took it
-        Missed,     // the player was not there
+        Hit,                // it landed on the player
+        Guarded,            // the player's guard took it
+        GuardedPerfectly,   // the guard went up just in time and threw it off
+        Missed,             // the player was not there
     }
 
     /// <summary>The way the player's blade travels across the screen.</summary>
@@ -40,12 +41,29 @@ namespace Fenrir.Stage
         /// <summary>The blow is due: call at the instant given to <see cref="BlowStarted"/>.</summary>
         void BlowEnded(BlowEnd end);
 
+        /// <summary>The blow will not come after all: it was a fake, or something stopped it.</summary>
+        void BlowPulled() { }
+
         /// <summary>A parry: the player's blade meets the blow and throws it back the way it came.</summary>
         void KnockedAside(Blow blow);
 
         /// <summary>The enemy steps in, or shows contempt, between its blows.</summary>
         void Approaches();
         void Taunts();
+
+        /// <summary>
+        /// How far it keeps from the player: 0 where its blows land, more while it stalks. It walks
+        /// there in its own time; a blow closes what is left. May be called every frame.
+        /// </summary>
+        void EnemyRange(float metres) { }
+
+        /// <summary>It leans out of the way of an attack it has seen too often.</summary>
+        void EnemySlips() { }
+
+        /// <summary>Something of the player's lands on it, whatever it was and wherever it came from.</summary>
+        /// <param name="weight">0..1: how hard.</param>
+        /// <param name="staggers">False when it takes the hit and goes on with what it was doing.</param>
+        void EnemyStruck(Slash way, float weight, bool staggers) { }
 
         // ── Guards ────────────────────────────────────────────────────────────
 
@@ -63,6 +81,9 @@ namespace Fenrir.Stage
         void PlayerSteps(Step step, float seconds);
         void PlayerGuards(bool up);
 
+        /// <summary>The enemy beats the player's attack aside and is about to answer it.</summary>
+        void PlayerThrown() { }
+
         /// <summary>A cut that lands now. The blade is shown already on its way, so the hit is on the beat.</summary>
         void SlashLanded(Slash slash, bool heavy);
 
@@ -71,7 +92,7 @@ namespace Fenrir.Stage
 
         // ── Endings ───────────────────────────────────────────────────────────
 
-        /// <summary>The great cut that ends an opening.</summary>
+        /// <summary>The great blow that ends an opening, biting now.</summary>
         void Finisher(Slash slash);
         void EnemyDies();
         void PlayerDies();

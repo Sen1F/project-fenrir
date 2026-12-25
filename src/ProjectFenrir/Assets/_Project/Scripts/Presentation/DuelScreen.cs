@@ -6,6 +6,7 @@ using Fenrir.Config;
 using Fenrir.Core;
 using Fenrir.Duel;
 using Fenrir.Run;
+using Fenrir.Stage;
 using Fenrir.Traits;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -19,6 +20,9 @@ namespace Fenrir.Presentation
     ///
     /// Input (COMBAT_MODEL.md §2): over the enemy, tap = jab, swipe = slash (and parry), press,
     /// hold and release = heavy; buttons for dodge, guard, spells and the ultimate.
+    ///
+    /// The enemy and every blow are drawn here in 2D, unless the fight is begun on a 3D stage: then
+    /// <see cref="StageDuel"/> shows them, and only the bars, the controls and the words are drawn here.
     /// </summary>
     public sealed class DuelScreen : SliceScreen
     {
@@ -129,6 +133,8 @@ namespace Fenrir.Presentation
         // HUD anchors (fractions of the screen). Player top left, enemy top centre, opening bar under the enemy.
         private static readonly Rect HealthAnchors  = new Rect(0.03f, 0.935f, 0.24f, 0.016f);
         private static readonly Rect EnergyAnchors  = new Rect(0.03f, 0.912f, 0.24f, 0.012f);
+        // On the stage energy does not come back by itself, so it lies where the eyes already are: low, wide, between the hands.
+        private static readonly Rect StageEnergyAnchors = new Rect(0.36f, 0.105f, 0.28f, 0.016f);
         private static readonly Rect LevelAnchors   = new Rect(0.03f, 0.955f, 0.2f, 0.04f);
         private static readonly Rect StatusAnchors  = new Rect(0.03f, 0.855f, 0.3f, 0.05f);
         private static readonly Rect OpeningAnchors = new Rect(0.34f, 0.262f, 0.32f, 0.014f);
@@ -300,6 +306,16 @@ namespace Fenrir.Presentation
         private bool  _rendPending, _readPending;
         private readonly StringBuilder _statusText = new();
 
+        // ── On a 3D stage ─────────────────────────────────────────────────────
+        private StageDuel _onStage;       // null in the 2D game
+        private IDuelView _seen;
+        private Action<bool> _onDecided;
+        private bool _still;
+        private Color _stageAccent;
+        private float _entrance;          // seconds until the two are face to face and it begins
+
+        private Color Accent => _onStage != null ? _stageAccent : App.Accent;
+
         /// <summary>The fight on screen; read by the automated playthrough to time its touches.</summary>
         internal DuelEngine Engine => _engine;
 
@@ -319,6 +335,46 @@ namespace Fenrir.Presentation
             _coach.Begin(_engine, lesson, restarted);
             _pause.Close();
             App.Present(this);
+        }
+
+        /// <summary>
+        /// A fight in a 3D place, laid over the screen that shows it. Not one of the app's screens in turn:
+        /// it shows itself, and is taken away by <see cref="LeaveStage"/>. Pausing belongs to that screen too.
+        /// </summary>
+        /// <param name="entrance">Seconds the enemy takes to come up; nothing can be done until then.</param>
+        /// <param name="onDecided">Told at the deciding blow whether it was won.</param>
+        internal void BeginOnStage(DuelSetup setup, DuelLesson lesson, IDuelView seen, Color accent, float entrance, Action<bool> onDecided)
+        {
+            Unsubscribe();
+            _engine      = new DuelEngine(setup, _ => { });
+            _seen        = seen;
+            _onStage     = new StageDuel(seen.Stage, _engine);
+            _stageAccent = accent;
+            _entrance    = entrance;
+            _onDecided   = onDecided;
+            _stage.gameObject.SetActive(false);
+            Place((RectTransform)_energy.transform.parent, StageEnergyAnchors);
+            ResetFight();
+            _coach.Begin(_engine, lesson, false);
+            _pause.Remove();
+            gameObject.SetActive(true);
+            OnShown();
+        }
+
+        internal void LeaveStage()
+        {
+            OnHidden();
+            gameObject.SetActive(false);
+        }
+
+        /// <summary>Stops where it is: nothing moves, sounds or is held down.</summary>
+        internal void HoldStill(bool still)
+        {
+            if (_onStage == null || _still == still) return;
+            _still = still;
+            if (!still) return;
+            ReleaseInput();
+            _feedback.Frame(0f);
         }
 
         // ── Screen lifecycle ──────────────────────────────────────────────────
@@ -559,13 +615,14 @@ namespace Fenrir.Presentation
             foreach (Ring ring in _rings) { ring.Live = false; ring.Image.gameObject.SetActive(false); }
 
             IReadOnlyList<DuelEnemy> enemies = _engine.Enemies;
-            while (_views.Count < enemies.Count) _views.Add(new DuelEnemyView(_enemyLayer, _cueLayer, _views.Count));
+            int drawn = _onStage != null ? 0 : enemies.Count;
+            while (_views.Count < drawn) _views.Add(new DuelEnemyView(_enemyLayer, _cueLayer, _views.Count));
 
             Vector2 size = LayerSize();
             int back = 1;
             for (int i = 0; i < _views.Count; i++)
             {
-                if (i >= enemies.Count) { _views[i].Unbind(); continue; }
+                if (i >= drawn) { _views[i].Unbind(); continue; }
                 int rank = i == _engine.FrontIndex ? 0 : back++;
                 _views[i].Bind(enemies[i], rank, i * ViewSeedSpacing, size.x, size.y);
             }
@@ -612,6 +669,11 @@ namespace Fenrir.Presentation
             if (_engine == null) return;
 
             float frame = Time.deltaTime;
+            if (_onStage != null)
+            {
+                if (!_still) StageFrame(frame);
+                return;
+            }
             if (_pause.Holds(frame))
             {
                 _feedback.Frame(0f);
@@ -640,11 +702,37 @@ namespace Fenrir.Presentation
             Draw(frame, animDt);
         }
 
+        /// <summary>The stage says how much time passed: a hit-stop holds the rules and the picture alike.</summary>
+        private void StageFrame(float frame)
+        {
+            float step = Mathf.Min(frame, MaxTickSeconds);
+            if (_entrance > 0f) _entrance -= _seen.Advance(step);
+            else
+            {
+                if (!HandsOff)
+                {
+                    WatchDevices();
+                    ReadKeys();
+                    ReadHold();
+                }
+                float speed  = _coach.TimeScale();
+                float played = _seen.Advance(step * speed);
+                _engine.Tick(played);
+                _onStage.AfterTick();
+                _feedback.Frame(step > 0f ? played / step : 0f);
+            }
+            _clock += frame;
+            Draw(frame, frame);
+            if (_engine.Outcome == DuelOutcome.Ongoing || _deciding) return;
+            _deciding = true;
+            _onDecided?.Invoke(_engine.Outcome == DuelOutcome.Won);
+        }
+
         // ── Pause ─────────────────────────────────────────────────────────────
 
         private void Pause()
         {
-            if (!InputLive) return;
+            if (!InputLive || _onStage != null) return;
             ReleaseInput();
             _pause.Open();
         }
@@ -685,7 +773,10 @@ namespace Fenrir.Presentation
             _onFinished?.Invoke(_engine.Result);
         }
 
-        private bool InputLive => _engine != null && !_deciding && _engine.Outcome == DuelOutcome.Ongoing;
+        /// <summary>The fight is being played by a script; what the hands do is not read.</summary>
+        internal bool HandsOff { private get; set; }
+
+        private bool InputLive => !HandsOff && _engine != null && _entrance <= 0f && !_deciding && _engine.Outcome == DuelOutcome.Ongoing;
 
         private void ReadKeys()
         {
@@ -782,8 +873,14 @@ namespace Fenrir.Presentation
             _feedback.Handle(e);
             DuelEnemyView view = e.Enemy >= 0 && e.Enemy < _views.Count ? _views[e.Enemy] : null;
             DuelEnemy enemy = e.Enemy >= 0 && e.Enemy < _engine.Enemies.Count ? _engine.Enemies[e.Enemy] : null;
-            Color accent = App.Accent;
+            Color accent = Accent;
             _coach.On(e);
+            if (_onStage != null)
+            {
+                _onStage.Handle(e);
+                ShowOnBars(e);
+                return;
+            }
 
             switch (e.Type)
             {
@@ -1107,6 +1204,47 @@ namespace Fenrir.Presentation
             }
         }
 
+        /// <summary>What the bars and buttons make of an event when the stage shows the rest.</summary>
+        private void ShowOnBars(DuelEvent e)
+        {
+            switch (e.Type)
+            {
+                case DuelEventType.GuardWorn:
+                case DuelEventType.GuardBroken:
+                    _enemyGuardFlash = 1f;
+                    break;
+
+                case DuelEventType.StrikeHitPlayer:
+                case DuelEventType.StrikeBlocked:
+                    _ghostHold = GhostDelaySeconds;
+                    break;
+
+                case DuelEventType.PlayerJabHit:
+                case DuelEventType.PlayerSlashHit:
+                case DuelEventType.PlayerHeavyHit:
+                case DuelEventType.PlayerSpellHit:
+                case DuelEventType.CounterHit:
+                case DuelEventType.StrikeReflected:
+                    _enemyGhostHold = GhostDelaySeconds;
+                    break;
+
+                case DuelEventType.SpellCast:    _controls.Cast(e.Detail); break;
+                case DuelEventType.PlayerHealed: _healGlow = 1f; break;
+                case DuelEventType.ArmourBroken: _armourFlash = 1f; break;
+                case DuelEventType.FrontChanged: RefreshFrontHud(); break;
+
+                case DuelEventType.OpeningStarted:
+                    _openingTotal = e.Amount;
+                    _openingFlash = 1f;
+                    break;
+
+                case DuelEventType.PatternTriggered:
+                    if ((ComboPattern)e.Detail == ComboPattern.Feint) _energyFlash = 1f;
+                    else if ((ComboPattern)e.Detail == ComboPattern.Cleave) _openingFlash = 1f;
+                    break;
+            }
+        }
+
         /// <summary>
         /// A pattern shows only its effect, never a name. Rend and Read change the hit that follows
         /// this event; Feint feeds the energy bar; Cleave holds the opening bar open.
@@ -1270,7 +1408,7 @@ namespace Fenrir.Presentation
             DrawOpening(frame);
             DrawTell();
             DrawHud(frame);
-            _controls.Draw(_engine, _clock, frame, App.Accent, UnblockableWindup(), _coach.Teaching);
+            _controls.Draw(_engine, _clock, frame, Accent, UnblockableWindup(), _coach.Teaching);
         }
 
         private bool UnblockableWindup()
@@ -1311,9 +1449,9 @@ namespace Fenrir.Presentation
 
         private void DrawPlayerFeedback(float frame)
         {
-            Color accent = App.Accent;
+            Color accent = Accent;
 
-            float guardTarget = _engine.IsBlocking ? 1f : 0f;
+            float guardTarget = _engine.IsBlocking && _onStage == null ? 1f : 0f;
             _guardLevel += (guardTarget - _guardLevel) * (1f - Mathf.Exp(-GuardRate * frame));
             _guardFlash *= Mathf.Exp(-GuardFlashDecay * frame);
             _guard.color = Ui.WithAlpha(Color.Lerp(accent, HotWhite, _guardFlash),
@@ -1332,11 +1470,11 @@ namespace Fenrir.Presentation
                 float scale = Mathf.Lerp(ChargeBaseScale, 1f, p);
                 if (ready) scale *= 1f + ChargeReadyPulse * Mathf.Sin(_clock * ChargeReadyPulseRate);
                 _chargeGlow.rectTransform.localScale = new Vector3(scale, scale, 1f);
-                _chargeGlow.color = ready ? Ui.WithAlpha(accent, 1f) : Ui.WithAlpha(Ui.Bone, ChargeAlpha * p);
+                if (_onStage == null) _chargeGlow.color = ready ? Ui.WithAlpha(accent, 1f) : Ui.WithAlpha(Ui.Bone, ChargeAlpha * p);
                 _chargeFill.fillAmount = p;
                 _chargeFill.color = ready ? accent : Ui.WithAlpha(Ui.Bone, ChargeAlpha);
             }
-            else if (_chargeGlow.color.a > 0f)
+            else if (_chargeFill.color.a > 0f)
             {
                 _chargeGlow.color = Ui.Clear;
                 _chargeFill.color = Ui.Clear;
@@ -1367,7 +1505,7 @@ namespace Fenrir.Presentation
 
         private void DrawHud(float frame)
         {
-            Color accent = App.Accent;
+            Color accent = Accent;
 
             float hp = _engine.PlayerHp / _engine.PlayerMaxHp;
             _health.fillAmount = hp;

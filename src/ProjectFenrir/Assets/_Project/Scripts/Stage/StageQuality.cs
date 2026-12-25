@@ -21,7 +21,8 @@ namespace Fenrir.Stage
         public int    Antialiasing;       // samples
         public float  RenderScale;
         public float  MostPixels;         // drawn each frame, before it is scaled to the display
-        public int    BloomIterations;
+        public bool   BloomFromQuarter;   // begins at a quarter of the picture's size instead of half, which is most of its cost
+        public int    BloomIterations;    // each half the size of the last: the smallest is the widest glow
         public bool   FineBloom;
         public int    FrameRate;          // 0 follows the display
 
@@ -36,7 +37,7 @@ namespace Fenrir.Stage
         {
             Name = "mac", SurfaceTexture = 1024, GroundStep = 0.2f, WallStep = 0.5f, TrunkSides = 16, RockDetail = 3,
             Embers = 700, SparksPerBurst = 90, FogDensity = 1.1f, FogSheetsPerLayer = 2, Antialiasing = 4,
-            RenderScale = 1f, MostPixels = 3.7e6f, BloomIterations = 6, FineBloom = false, FrameRate = 0,
+            RenderScale = 1f, MostPixels = 3.7e6f, BloomFromQuarter = true, BloomIterations = 5, FineBloom = false, FrameRate = 0,
         };
 
         public static StageQuality ForThisMachine() => Application.isMobilePlatform ? Phone : Mac;

@@ -17,7 +17,7 @@ namespace Fenrir.Stage
     public sealed class StageBench : MonoBehaviour
     {
         private const string Argument = "-stageBench";
-        private const int    Settle = 20, Counted = 90;
+        private const int    Settle = 20, Counted = 90, FullBloom = 6;
         private const float  IntoTheFight = 2.4f, Patience = 60f;
         private static readonly float[] Scales = { 1f, 0.83f, 0.75f, 0.67f, 0.5f };
 
@@ -72,6 +72,13 @@ namespace Fenrir.Stage
             pipeline.renderScale = scale;
             foreach (int each in new[] { 1, 2 }) { pipeline.msaaSampleCount = each; yield return Measure($"{each} samples"); }
             pipeline.msaaSampleCount = samples;
+            var stage = eyes.GetComponent<StageCamera>();
+            if (stage != null)
+            {
+                stage.Bloom(fromQuarter: false, FullBloom);
+                yield return Measure("bloom from half the size");
+                stage.Bloom(StageQuality.Mac.BloomFromQuarter, StageQuality.Mac.BloomIterations);
+            }
             data.renderPostProcessing = false;
             yield return Measure("no finish (bloom, grading)");
             data.renderPostProcessing = true;

@@ -95,9 +95,10 @@ namespace Fenrir.Stage
             bloom.threshold.value      = BloomThreshold;
             bloom.intensity.value      = BloomIntensity;
             bloom.scatter.value        = BloomScatter;
-            bloom.maxIterations.value  = quality.BloomIterations;
             bloom.highQualityFiltering.value = quality.FineBloom;
             bloom.tint.value           = Color.white;
+            _bloom = bloom;
+            Bloom(quality.BloomFromQuarter, quality.BloomIterations);
 
             _profile.Add<Tonemapping>(true).mode.value = TonemappingMode.ACES;
             var grade = _profile.Add<ColorAdjustments>(true);
@@ -116,6 +117,13 @@ namespace Fenrir.Stage
             volume.priority = 1f;
             volume.sharedProfile = _profile;
         }
+
+        internal void Bloom(bool fromQuarter, int iterations)
+        {
+            _bloom.downscale.value     = fromQuarter ? BloomDownscaleMode.Quarter : BloomDownscaleMode.Half;
+            _bloom.maxIterations.value = iterations;
+        }
+        private Bloom _bloom;
 
         // ── Where it stands ───────────────────────────────────────────────────
 

@@ -12,13 +12,20 @@ provisionally, and the owner judges them by playing. All values stay configurabl
 | 2026-12-11 | Combat is defend, then punish (item 1) |
 | 2026-12-25 | Real 3D places seen by fixed cameras; tap to move and to choose a way |
 | 2026-12-25 | Duels are in first person; the enemy moves between range and close |
-| 2026-12-25 | Very hard but fair: "game should challenge ones ability and mastery of mechanics" |
+| 2026-12-25 | Very hard but fair: "Game should challenge one's ability and mastery of mechanics" |
 | 2026-12-25 | The player mostly casts, with two hands, any spell in either hand. No steel sword |
 | 2026-12-25 | Weapons are conjured for energy, have a limit, and are shattered for damage or dissipate |
 | 2026-12-25 | Energy does not come back in combat except by channelling while standing still; a dodge, an attack or a block ends it |
 | 2026-12-25 | One element, locked by the awakening, that evolves |
-| 2026-12-25 | Elements have different advantages, felt in combat; casting moves like elemental martial arts |
-| 2026-12-25 | A skill path where only the next three choices are seen and no choice can be undone |
+| 2026-12-25 | "elements have diff advantages", felt in combat: "way more nuanced in elemental play" |
+| 2026-12-25 | Casting moves like elemental martial arts; "spell casting will have a deep logic n system and dedicated engine" |
+| 2026-12-25 | A new look: "3D, hyperrealistic, first-person elemental combat" |
+| 2026-12-25 | Blocking shows a "flame construct shield", and the "shield should only appear when blocking" |
+| 2026-12-25 | "there has to be a power progression that makes sense" |
+| 2026-12-25 | "skill trees should be absurd, unique style where u only see next three possible paths after each selection, n u can only go down selected path no redos" |
+| 2026-12-25 | The skill path belongs to the character for good (item 17) |
+| 2026-12-25 | A door on the path may take a move away for good: at most one in three, from the seventh choice on, clearly marked |
+| 2026-12-25 | Only first victories and proven feats open a door, never repetition |
 | 2026-12-25 | First goal: one place (the burning ravine) and one duel (Fire against the Ash Revenant), played on a Mac |
 
 Item 15 (drawn or rendered 2D creature art) is closed by the move to 3D: enemies are animated models.
@@ -32,7 +39,7 @@ Item 15 (drawn or rendered 2D creature art) is closed by the move to 3D: enemies
 | 4 Thresholds | A: sized from simulated runs | Built provisionally |
 | 5 No matching form | A: finish the run unchanged | Built provisionally |
 | 6 Orientation | A: landscape only | Built provisionally |
-| 7 Old 3D code | Kept | Waiting |
+| 7 Old 3D code | Kept | Open |
 | 8 Shrine placement | A: first shrine after the Ashwood waystone, second before the boss | Built provisionally |
 | 9 XP | A: the same XP for every stage | Built provisionally |
 | 10 Forms in combat | A: the table in `COMBAT_MODEL.md` section 9 | Built for the sword rules; to be fitted to casting |
@@ -41,7 +48,6 @@ Item 15 (drawn or rendered 2D creature art) is closed by the move to 3D: enemies
 | 13 Run length | A: wait for the first playtest | Waiting |
 | 14 What dying costs | A: retry the same fight at the health it was entered with | Open |
 | 16 Rerolls | A: keep both rules | Built provisionally |
-| 17 Permanence of the skill path | Not built | Decided: A |
 | 18 Speed of boss phases | Only the gaps between chains speed up | Open |
 | 19 Full spell list | The twelve spells, four ultimates and twelve form variants | Open |
 
@@ -97,10 +103,13 @@ before the code turns it. Setting Player Settings to landscape only is the follo
 
 ## 7. The old 3D code
 
-The scripts and scene of the dropped 3D game are still in the repository and still compile.
+Much of the code of the dropped open-world game is unused, but not all of it: the death screen
+takes its message from an old helper that keeps a chain of old scripts compiled. The list is in
+`V1_TRACKER.md`, "The first 3D code".
 
-- **A (recommended):** delete them once the slice has been played in the Editor.
-- B: delete now.
+- **A (recommended):** after the verdict on the Fire duel, move the death message off
+  `CombatContext`, then delete everything that no live code holds, in one change of its own.
+- B: delete now the files that nothing refers to at all, and leave the rest.
 - C: keep.
 
 ## 8. Evolving comes too late to matter in a fight
@@ -211,18 +220,6 @@ again and again.
   accepts for the first release.
 - B: let a quit before finishing the awakening keep the rerolled element instead. This needs the
   rolled element saved in the Keychain too.
-
-## 17. Is the skill path permanent for a character
-
-The choices cannot be undone. Traits, level and forms reset each run.
-
-- **A (recommended):** the path belongs to the character and stays across runs; a new character
-  walks another one. About nine choices in a whole game.
-- B: the path starts over with each run.
-
-**Decided 2026-12-25: A.** Also decided: from the seventh choice on, at most one door in three may take
-a move away for good, clearly marked; and only first victories and proven feats open doors, never
-repetition (`PROGRESSION.md`).
 
 ## 18. Speed of the boss phases
 

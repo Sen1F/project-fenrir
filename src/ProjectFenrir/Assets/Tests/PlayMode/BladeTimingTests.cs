@@ -99,6 +99,7 @@ namespace Fenrir.Tests.PlayMode
             var contacts = new StagePlayerContacts();
             string before = "", clip = "";
             double summed = 0;
+            float pictured = 0f;
             int judged = 0, answered = 0, blow = 0;
 
             engine.OnEvent += e =>
@@ -108,8 +109,8 @@ namespace Fenrir.Tests.PlayMode
                                     or DuelEventType.StrikeParried or DuelEventType.StrikeHitPlayer or DuelEventType.StrikeReflected;
                 if (lands)
                 {
-                    // A throw is judged by the thing itself, which has just been moved to where the rules are now.
-                    if (stage.ThrownArrivesIn is float left) contacts.Gaps.Add(Math.Abs(left) * 1000.0);
+                    // A throw is judged by the thing itself, which stands where the end of this frame has it already.
+                    if (stage.ThrownArrivesIn is float left) contacts.Gaps.Add(Math.Abs(left + pictured - engine.Time) * 1000.0);
                     else contacts.Landed(engine.Time);
                     Assert.AreEqual(0, contacts.Unseen, $"{name}: a blow landed while {stage.Enemy.Clip} was shown.");
                     if (contacts.Gaps.Count > judged)
@@ -131,6 +132,7 @@ namespace Fenrir.Tests.PlayMode
             {
                 Respond(engine, pattern, answer, blow, ref answered);
                 float played = _view.Advance(frame);
+                pictured = engine.Time + played;
                 engine.Tick(played);
                 shown.AfterTick();
                 DuelActor actor = stage.Enemy;

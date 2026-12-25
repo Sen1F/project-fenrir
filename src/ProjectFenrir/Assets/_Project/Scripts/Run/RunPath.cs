@@ -106,6 +106,8 @@ namespace Fenrir.Run
 
             Fixed(ZoneAshwood, Waystone("waystone_ashwood")),
 
+            Fixed(ZoneAshwood, Shrine("shrine_ashwood", "The Ashwood Shrine")),
+
             Fork(ZoneEmberFields, "The light is going. Something bright drifts across the fields.",
                 new RunNode
                 {
@@ -158,8 +160,6 @@ namespace Fenrir.Run
                 Prompt = "The air is hot. There is no running from this.",
                 EnemyIds = new[] { BossId },
             }),
-
-            Fixed(ZoneSanctum, Shrine("shrine_sanctum", "The Sanctum Shrine")),
         };
 
         private static RunStage Fixed(string zone, RunNode node)

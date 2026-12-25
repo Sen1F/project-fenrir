@@ -8,7 +8,7 @@ namespace Fenrir.Save
     [Serializable]
     public class SaveData
     {
-        public const string CurrentVersion = "0.2.0";
+        public const string CurrentVersion = "0.3.0";
         public string       Version        = CurrentVersion;
         /// <summary>Unix timestamp (seconds). JsonUtility cannot serialize DateTime.</summary>
         public long         SavedAtUtc     = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -16,6 +16,21 @@ namespace Fenrir.Save
         public WorldState    World         = new();
         public RunData       Run           = new();
         public CodexData     Codex         = new();
+
+        /// <summary>
+        /// Brings a loaded save up to <see cref="CurrentVersion"/>. A run in progress is positions on
+        /// the path of the version that saved it, so it is dropped; the character, journal and codex stay.
+        /// </summary>
+        public void Upgrade()
+        {
+            if (Version == CurrentVersion) return;
+            Version = CurrentVersion;
+            if (!Run.Active) return;
+
+            Run = new RunData { Number = Run.Number };
+            Character.CurrentEvolution = "";
+            Character.Traits = TraitProfile.Neutral();
+        }
     }
 
     /// <summary>The run in progress. Reset when a new run starts.</summary>

@@ -109,8 +109,9 @@ namespace Fenrir.Save
                     Debug.LogWarning("[SaveManager] Save file is empty — starting fresh.");
                     return false;
                 }
+                Debug.Log($"[SaveManager] Loaded save v{loaded.Version}");
+                loaded.Upgrade();
                 Current = loaded;
-                Debug.Log($"[SaveManager] Loaded save v{Current.Version}");
                 return true;
             }
             catch (Exception ex)

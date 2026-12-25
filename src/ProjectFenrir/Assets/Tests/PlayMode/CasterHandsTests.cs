@@ -143,7 +143,7 @@ namespace Fenrir.Tests.PlayMode
 
         private const int   FilmWidth = 1280, FilmHeight = 800, HitStopFrames = 2;
         private const int   TapFrames = 8, SweepFrames = 10, PourFrames = 96, DrawFrames = 126, FarFrames = 22, StringFrames = 18;      // from the call until it lands; between two in a string
-        private const int   SwingFrames = 36, GuardMeets = 48, GuardFrames = 78, ReachFrames = 2, ParryStops = 4, GuardStops = 3;   // from the start of the enemy's blow to its contact; when a guard is hit and lowered; of the stops
+        private const int   SwingFrames = 36, GuardMeets = 48, GuardFrames = 78, GuardStops = 3;   // from the start of the enemy's blow to its contact; when a guard is hit and lowered; of its stop
         private const int   Before = 6, NearShown = 42, FarShown = 60, StringShown = 72, HoldShown = 24;
         private const int   Settles = 150, LeadsFor = 78, AfterStraight = 40;
         private const float HitStopPace = 0.05f, FarAway = 2.2f;
@@ -232,8 +232,9 @@ namespace Fenrir.Tests.PlayMode
             }
             if (Swung(blow.What))
             {
-                if (frame == 0) _view.Duel.BlowStarted(BlowIn(blow), SwingFrames * Frame, true);
+                if (frame == 0) { _view.Duel.BlowStarted(BlowIn(blow), SwingFrames * Frame, true); _hands.Brace(true); }
                 if (frame != SwingFrames) return;
+                _hands.Brace(false);
                 _view.Duel.KnockedAside(BlowIn(blow));
                 _hands.Deflect(blow.Hand, BlowIn(blow));
                 return;
@@ -289,11 +290,18 @@ namespace Fenrir.Tests.PlayMode
                     if (blow.Far) enemy.position = stands + Vector3.ProjectOnPlane(stands - head.position, Vector3.up).normalized * FarAway;
                     else enemy.position = stands;
                 }
-                void Go(float pace, float hands = -1f)
+                void Go(float pace)
                 {
                     _view.Advance(Frame * pace);
                     Put();
-                    _hands.Advance(Frame * (hands < 0f ? pace : hands));
+                    _hands.Advance(Frame * pace);
+                }
+                // The scene stops itself in a parry, and says what time its hands have meanwhile.
+                void GoAsTheFight()
+                {
+                    float rules = _view.Advance(Frame);
+                    Put();
+                    _hands.Advance(_view.Duel.HandsHad, rules);
                 }
                 for (int i = 0; i < Settles; i++) Go(1f);
                 if (blow.Leads)
@@ -316,9 +324,7 @@ namespace Fenrir.Tests.PlayMode
                 {
                     Do(blow, i, Target(), flight);
                     if (i == StringFrames && blow.What == 'c') striking = blow.Hand == Hand.Left ? Hand.Right : Hand.Left;
-                    // The scene stops itself in a parry; the hand still closes on the blade, then stands in the same stop.
-                    int met = i - SwingFrames;
-                    if (Swung(blow.What) && met >= 0) Go(1f, met >= ReachFrames && met < ParryStops ? HitStopPace : 1f);
+                    if (Swung(blow.What)) GoAsTheFight();
                     else if (blow.What == 'g' && i > GuardMeets && i <= GuardMeets + GuardStops) Go(HitStopPace);
                     else Go(stopped-- > 0 ? HitStopPace : 1f);
                     bool lands = _hands.Landed != landed, leaves = _hands.Loosed != loosed;

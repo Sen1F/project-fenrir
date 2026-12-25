@@ -26,7 +26,8 @@ namespace Fenrir.Tests.PlayMode
         private const float  Tell           = 0.9f, BeforeContact = 0.12f, AfterHit = 0.16f, Ease = 1.5f;
         private const float  Near           = 0.5f, Flight = 0.15f, AfterStrike = 0.25f, StepsBefore = 0.20f;
         private const int    EvasionEvery   = 2;
-        private const int    ParryFrames    = 5;
+        private const int    ParryFrames    = 5, PourCounts = 4;
+        private const float  StopsBefore    = 0.03f;     // seconds before a count
         private const float  MostLate       = 0.050f;    // seconds: later than that, two things no longer meet
         private static readonly Color Accent = new Color(1f, 0.45f, 0.12f);
 
@@ -175,9 +176,31 @@ namespace Fenrir.Tests.PlayMode
                 }
                 Assert.Less(flows, step * 0.5f, "a pour is on its way long before its first step");
                 notes.Add(FormattableString.Invariant($"pour {hand}: flows after {flows * 1000f:F0} ms, the first step is at {step * 1000f:F0}"));
-                yield return Go(step - flows, null);
-                yield return Go(0f, $"pour_{hand}_step");
                 duel.Pours(hand, false);
+                yield return Go(Ease);
+
+                // The whole of it, by the clock of the rules. The other hand's strike stops the picture just before each count.
+                duel.PourStep = step;
+                duel.Pours(hand, true);
+                float rules = 0f, furthest = 0f;
+                for (int count = 1; count <= PourCounts; count++)
+                {
+                    bool struck = false;
+                    while (rules < count * step)
+                    {
+                        if (!struck && rules >= count * step - StopsBefore) { duel.CastLanded(CastLook.Bolt, Slash.Up, open: false, staggers: true); struck = true; }
+                        rules += _view.Advance(Frame);
+                    }
+                    CasterHands.Reading read = duel.Hands.Read(hand);
+                    furthest = Mathf.Max(furthest, Mathf.Abs(read.Poured - rules));
+                    Assert.Less(Mathf.Abs(read.Poured - rules), Frame, $"the hand is with the rules at count {count}");
+                    duel.CastLanded(CastLook.Pour, Slash.Up, open: true, staggers: true);
+                    Assert.AreEqual(count, duel.Hands.Read(hand).Counted, "every count is shown once, as it counts");
+                    if (count == PourCounts) duel.Pours(hand, false);
+                    yield return Go(0f, $"pour_{hand}_count{count}");
+                    rules += Frame;
+                }
+                notes.Add(FormattableString.Invariant($"pour {hand}: at most {furthest * 1000f:F0} ms from the rules at a count"));
                 yield return Go(Ease);
             }
 

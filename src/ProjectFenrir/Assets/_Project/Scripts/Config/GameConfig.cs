@@ -149,6 +149,8 @@ namespace Fenrir.Config
         public const float StalkMaxSeconds        = 3f;
         /// <summary>At or below this distance (0 in reach, 1 stalking) an enemy counts as near: cuts reach it and casts fly their short flight.</summary>
         public const float NearDistance           = 0.5f;
+        /// <summary>Rounding allowed on it: a cast kept through a hit is let go on the very instant the enemy crosses that distance.</summary>
+        public const float NearTolerance          = 0.01f;
         /// <summary>How long an enemy takes to draw off to its stalking distance after an exchange.</summary>
         public const float DrawOffSeconds         = 0.6f;
 

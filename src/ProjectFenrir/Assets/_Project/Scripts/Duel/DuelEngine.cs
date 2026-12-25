@@ -29,7 +29,7 @@ namespace Fenrir.Duel
         private const int JabToken = -1;
         private const int NoDirection = -1;
 
-        private enum Intent { None, Jab, Slash, Evade, Spell, Charge }
+        private enum Intent { None, Jab, Slash, Evade, Spell, Charge, Conjure }
 
         private readonly Action<BehaviorEvent> _emit;
         private readonly Random _rng;
@@ -417,6 +417,7 @@ namespace Fenrir.Duel
                 remaining -= step;
                 // Every clock moves before anyone acts: a kept input that happens now must see how
                 // near the blow is now, not where it stood when the step began.
+                TickTemper(step);
                 foreach (DuelEnemy enemy in _enemies) AdvanceEnemy(enemy, step);
                 TickPlayer(step);
 
@@ -438,7 +439,8 @@ namespace Fenrir.Duel
         private float NextPlayerChangeIn()
         {
             // Freed by something other than a timer (a parry, a dropped charge): it happens at once.
-            if (_buffered == Intent.Evade ? CanDodge : _buffered != Intent.None && CanAct) return 0f;
+            // A caster's kept casts wait for a hand, not for the player: NextCastChangeIn knows when.
+            if (_buffered == Intent.Evade ? CanDodge : _buffered != Intent.None && CanAct && !(IsCaster && KeptForHands)) return 0f;
 
             float next = float.PositiveInfinity;
             if ((_action == PlayerAction.Recovering || _action == PlayerAction.HitStun) && _actionTimer > 0f)
@@ -490,6 +492,7 @@ namespace Fenrir.Duel
             RefreshBlock();
             TickCasting(dt);
             FlushBuffer();
+            BeginWantedDraw();
         }
 
         private void AdvanceEnemy(DuelEnemy enemy, float dt)

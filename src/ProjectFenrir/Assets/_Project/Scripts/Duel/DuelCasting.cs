@@ -28,6 +28,11 @@ namespace Fenrir.Duel
         private float  _answerIn = float.PositiveInfinity; // seconds until a wary enemy gets away from the punish it expected
         private int    _punish;                            // how the broken guard under way was first punished; 0 = not yet
         private readonly int[] _punished = new int[GameConfig.PunishesBeforeAnswer];   // the last broken guards, newest first
+        // A spell chosen while its hand still casts, by hand: kept like an input, beside the one other kept input.
+        private readonly int[]   _chosen   = { NotChosen, NotChosen };
+        private readonly float[] _chosenAt = new float[2];
+        private const int NotChosen = -1;
+        private bool   _drawWanted;                        // drawing is held but could not begin yet
         private CastShape _rowShape;                       // light casts of one shape landed in a row on the guard
         private int    _row;
 
@@ -85,11 +90,20 @@ namespace Fenrir.Duel
         public bool HandFlick(Hand hand, CastWay way)
         {
             if (!IsCaster || Outcome != DuelOutcome.Ongoing || way == CastWay.None) return false;
+            // Pouring or gathering, a drifting finger is not a flick, now or later.
+            if (_caster.HoldsLong(hand)) return false;
+            return SweepOrKeep(hand, way);
+        }
+
+        private bool SweepOrKeep(Hand hand, CastWay way)
+        {
             if (_caster.Flick(hand, way) || _caster.Begin(hand, CastShape.Sweep, way))
             {
                 ArmParry(way);
                 return true;
             }
+            // The waiting press is this flick: it must not also begin, or be let go, as a bolt.
+            _caster.SpendPress(hand);
             return Buffer(Intent.Slash, ((int)hand << HandShift) | (int)way);
         }
 
@@ -99,7 +113,14 @@ namespace Fenrir.Duel
             if (!IsCaster) return;
             bool pending = _caster.Pending(hand);
             _caster.Release(hand);
-            if (pending && Outcome == DuelOutcome.Ongoing) Buffer(Intent.Jab, (int)hand << HandShift);
+            // Letting go is not a newer wish than an evasion asked for after the press.
+            if (pending && Outcome == DuelOutcome.Ongoing && _buffered != Intent.Evade) Buffer(Intent.Jab, (int)hand << HandShift);
+        }
+
+        /// <summary>The press on a hand ends without meaning anything, as for a pause: it casts nothing and costs nothing.</summary>
+        public void HandForget(Hand hand)
+        {
+            if (IsCaster) _caster.Forget(hand);
         }
 
         /// <summary>A bolt in one go, as a key gives it.</summary>
@@ -110,12 +131,24 @@ namespace Fenrir.Duel
         }
 
         /// <summary>A sweep in one go, as an arrow key gives it.</summary>
-        public bool Sweep(CastWay way, Hand hand = Hand.Right) => HandFlick(hand, way);
+        public bool Sweep(CastWay way, Hand hand = Hand.Right)
+            => IsCaster && Outcome == DuelOutcome.Ongoing && way != CastWay.None && SweepOrKeep(hand, way);
 
-        /// <summary>Puts the spell of a slot into a hand, in the middle of the fight.</summary>
+        /// <summary>
+        /// Puts the spell of a slot into a hand, in the middle of the fight. True if it happened or is
+        /// kept for the moment the cast in that hand has left it.
+        /// </summary>
         public bool Choose(Hand hand, int slot)
         {
             if (!IsCaster || slot < 0 || slot >= Math.Min(SpellCount, Caster.Choices) || !IsSpellUnlocked(slot)) return false;
+            int h = hand == Hand.Left ? 0 : 1;
+            _chosen[h] = NotChosen;
+            if (_caster.CastsWith(hand) && !_caster.IsArmed(hand) && Outcome == DuelOutcome.Ongoing)
+            {
+                _chosen[h]   = slot;
+                _chosenAt[h] = Time;
+                return true;
+            }
             if (!_caster.Choose(hand, slot)) return false;
             Raise(new DuelEvent(DuelEventType.SpellChosen, FrontIndex, SideOf(hand), detail: slot));
             return true;
@@ -126,28 +159,67 @@ namespace Fenrir.Duel
         {
             if (!IsCaster) return false;
             int count = Math.Min(SpellCount, Caster.Choices);
+            int kept  = _chosen[hand == Hand.Left ? 0 : 1];
+            int from  = kept != NotChosen ? kept : _caster.ChoiceOf(hand);
             for (int step = 1; step < count; step++)
             {
-                int slot = (_caster.ChoiceOf(hand) + step) % count;
+                int slot = (from + step) % count;
                 if (IsSpellUnlocked(slot)) return Choose(hand, slot);
             }
             return false;
         }
 
-        /// <summary>Conjures the weapon of the element into a hand, or lets go of the one held.</summary>
+        private void FlushChoices()
+        {
+            for (int h = 0; h < _chosen.Length; h++)
+            {
+                if (_chosen[h] == NotChosen) continue;
+                if (Time - _chosenAt[h] > GameConfig.InputBufferSeconds) _chosen[h] = NotChosen;
+                else if (!_caster.CastsWith((Hand)h)) Choose((Hand)h, _chosen[h]);
+            }
+        }
+
+        /// <summary>
+        /// Conjures the weapon of the element into a hand, or lets go of the one held. True if it
+        /// happened or is kept for the first instant the hand is free.
+        /// </summary>
         public bool Conjure(Hand hand = Hand.Right)
-            => IsCaster && Outcome == DuelOutcome.Ongoing && _action == PlayerAction.Ready && _caster.ToggleWeapon(hand);
+        {
+            if (!IsCaster || Outcome != DuelOutcome.Ongoing) return false;
+            // Letting go concerns the hand that holds it, whichever was named.
+            if (_caster.IsArmed(Hand.Left)) hand = Hand.Left;
+            else if (_caster.IsArmed(Hand.Right)) hand = Hand.Right;
+            if (_action == PlayerAction.Ready && _caster.ToggleWeapon(hand)) return true;
+            // It is no answer to a blow, so it does not take the place of a kept evasion.
+            return !_caster.IsFree(hand) && _buffered != Intent.Evade && Buffer(Intent.Conjure, (int)hand << HandShift);
+        }
 
         /// <summary>
         /// Drawing energy in: held, standing still. It ends with any cast, evasion or guard, and
-        /// with being hit; what was drawn is kept.
+        /// with being hit; what was drawn is kept. Asked for too early, it begins at the first instant
+        /// it can while still held. True if it began or will.
         /// </summary>
         public bool Channel(bool held)
         {
             if (!IsCaster) return false;
+            _drawWanted = false;
             if (!held) return _caster.SetChannel(false);
-            if (Outcome != DuelOutcome.Ongoing || _action != PlayerAction.Ready || _blocking || IsDodging) return false;
-            return _caster.SetChannel(true);
+            if (Outcome != DuelOutcome.Ongoing) return false;
+            if (!CanDraw || !_caster.SetChannel(true)) _drawWanted = true;
+            return true;
+        }
+
+        /// <summary>Standing still with nothing raised: a guard still held counts, also while a cast has lowered it.</summary>
+        private bool CanDraw => _action == PlayerAction.Ready && !_blockHeld && !IsDodging && _caster.BothFree;
+
+        /// <summary>A drawing asked for too early waits for everything pressed besides it.</summary>
+        private bool WantedDrawCanBegin => _drawWanted && _buffered == Intent.None && CanDraw;
+
+        private void BeginWantedDraw()
+        {
+            if (!IsCaster || !WantedDrawCanBegin) return;
+            _drawWanted = false;
+            _caster.SetChannel(true);
         }
 
         private void ArmParry(CastWay way)
@@ -164,16 +236,21 @@ namespace Fenrir.Duel
             };
         }
 
-        /// <summary>A kept bolt or sweep happens if its hand is now free. True if the kept input was a cast.</summary>
+        /// <summary>The kept input is one for the hands, not an evasion.</summary>
+        private bool KeptForHands => _buffered == Intent.Jab || _buffered == Intent.Slash || _buffered == Intent.Conjure;
+
+        /// <summary>A kept input for the hands happens if they are now free for it. True if the kept input was one.</summary>
         private bool FlushCast()
         {
-            if (_buffered != Intent.Jab && _buffered != Intent.Slash) return false;
+            if (!KeptForHands) return false;
             if (Time - _bufferedAt > GameConfig.InputBufferSeconds) { _buffered = Intent.None; return true; }
 
+            Intent kept = _buffered;
             Hand hand   = (Hand)(_bufferedArg >> HandShift);
-            CastWay way = _buffered == Intent.Slash ? (CastWay)(_bufferedArg & ((1 << HandShift) - 1)) : CastWay.None;
+            CastWay way = kept == Intent.Slash ? (CastWay)(_bufferedArg & ((1 << HandShift) - 1)) : CastWay.None;
             if (!_caster.IsFree(hand)) return true;
             _buffered = Intent.None;
+            if (kept == Intent.Conjure) { _caster.ToggleWeapon(hand); return true; }
             if (_caster.Begin(hand, way == CastWay.None ? CastShape.Bolt : CastShape.Sweep, way) && way != CastWay.None) ArmParry(way);
             return true;
         }
@@ -185,7 +262,11 @@ namespace Fenrir.Duel
             float next = _caster.NextChangeIn;
             foreach (DuelEnemy enemy in _enemies)
                 if (!enemy.IsDead) next = Math.Min(next, enemy.Statuses.NextChangeIn);
-            if ((_buffered == Intent.Jab || _buffered == Intent.Slash) && _caster.IsFree((Hand)(_bufferedArg >> HandShift))) next = 0f;
+            if (KeptForHands && _caster.IsFree((Hand)(_bufferedArg >> HandShift))) next = 0f;
+            if (WantedDrawCanBegin) next = 0f;
+            for (int h = 0; h < _chosen.Length; h++)
+                if (_chosen[h] != NotChosen && !_caster.CastsWith((Hand)h)) next = 0f;
+            if (_drawWanted && IsDodging) next = Math.Min(next, _dodgeStart + GameConfig.DodgeDurationSeconds - Time);
             if (_temper != null) next = Math.Min(next, _temper.NextChangeIn);
             next = Math.Min(next, Math.Max(_answerIn, 0f));
             return next;
@@ -196,7 +277,16 @@ namespace Fenrir.Duel
             if (!IsCaster) return;
             TickAnswer(dt);
             _caster.Tick(dt);
+            FlushChoices();
             SyncCaster();
+        }
+
+        /// <summary>
+        /// Runs first in a step: whatever raises the temper does so at the step's end, and that
+        /// step's time must not count against it.
+        /// </summary>
+        private void TickTemper(float dt)
+        {
             if (_temper == null) return;
             _temper.Held = _holdsTemper && _empowerHits > 0;
             int before = _temper.Stage;
@@ -252,6 +342,7 @@ namespace Fenrir.Duel
             _drawBroken = false;
             SyncCaster();
             _row = 0;
+            _drawWanted = false;
             if (MarkKind is StatusKind kind && _enemies[attacker].Statuses.Take(kind, GameConfig.MarksLostOnHit) > 0)
                 Raise(new DuelEvent(DuelEventType.StatusChanged, attacker, detail: (int)kind, count: _enemies[attacker].Statuses.Stacks(kind)));
         }
@@ -460,6 +551,7 @@ namespace Fenrir.Duel
             if (how == null && _poured[h] > 0f && enemy != null && enemy.IsOpen && enemy.StateTimer <= GameConfig.PourBurstWindowSeconds)
             {
                 bool finisher = IsFinisher(enemy);
+                _blowDirection = NoDirection;
                 burst = DamageEnemy(target, _poured[h] * GameConfig.PourBurstFraction, landedInOpening: true);
                 Raise(new DuelEvent(DuelEventType.SpellLanded, target, SideOf(hand), burst, true, _caster.ChoiceOf(hand)));
                 if (finisher) Finish(target, burst, NoDirection);
@@ -550,6 +642,7 @@ namespace Fenrir.Duel
 
             SpellDefinition spell = _setup.Spells[slot];
             int steps = Math.Max(1, _setup.Kit.Stream.Count);
+            NoteAttackAttempt();
             if (index > 0)
             {
                 if (!((ICastHost)this).Spend(spell.Cost * CostScale / steps)) return false;
@@ -577,6 +670,7 @@ namespace Fenrir.Duel
             if (_empowerHits > 0) slashes *= 1f + _empowerBonus;
             if (_temper != null) slashes *= _temper.PourScale;
 
+            _blowDirection = NoDirection;
             float dealt = DamageEnemy(target, slashes * _slashDamage * ElementalMultiplier(_setup.PlayerElement, enemy.Definition.Element), open);
             _poured[hand == Hand.Left ? 0 : 1] += dealt;
             Raise(new DuelEvent(DuelEventType.SpellLanded, target, SideOf(hand), dealt, open, slot, index));

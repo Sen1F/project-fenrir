@@ -294,7 +294,7 @@ namespace Fenrir.Duel
         /// It has closed in. An enemy with strings stalks at a distance between them and closes in
         /// with the first blow; casts fly longer to a distant enemy. Others are always near.
         /// </summary>
-        public bool  Near         => Distance <= GameConfig.NearDistance;
+        public bool  Near         => Distance <= GameConfig.NearDistance + GameConfig.NearTolerance;
         /// <summary>0 in reach, 1 at the distance it stalks at, and everything between while it moves.</summary>
         public float Distance     { get; internal set; }
         public EnemyMovement Movement { get; internal set; } = EnemyMovement.InReach;

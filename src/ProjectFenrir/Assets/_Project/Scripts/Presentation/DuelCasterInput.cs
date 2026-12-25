@@ -23,12 +23,12 @@ namespace Fenrir.Presentation
         private readonly Vector2[] _from  = new Vector2[2];
         private bool _drawing;
 
-        /// <summary>Lets go of everything, for a pause or the end of a fight.</summary>
+        /// <summary>Lets go of everything, for a pause or the end of a fight. Nothing held is cast or paid for.</summary>
         public void ReleaseAll(DuelEngine engine)
         {
             if (engine == null) return;
             for (int i = 0; i < _down.Length; i++)
-                if (_down[i]) { _down[i] = false; engine.HandRelease((Hand)i); }
+                if (_down[i]) { _down[i] = false; engine.HandForget((Hand)i); }
             if (_drawing) { _drawing = false; engine.Channel(false); }
             engine.SetBlock(false);
         }
@@ -58,8 +58,11 @@ namespace Fenrir.Presentation
 
             bool left  = (keys != null && keys.jKey.isPressed) || (mouse != null && mouse.leftButton.isPressed);
             bool right = (keys != null && keys.lKey.isPressed) || (mouse != null && mouse.rightButton.isPressed);
-            Track(engine, Hand.Left, left, mouse != null && mouse.leftButton.isPressed, mouse);
-            Track(engine, Hand.Right, right, mouse != null && mouse.rightButton.isPressed, mouse);
+            // A trackpad's tap can begin and end inside one frame.
+            bool tapLeft  = (keys != null && keys.jKey.wasPressedThisFrame) || (mouse != null && mouse.leftButton.wasPressedThisFrame);
+            bool tapRight = (keys != null && keys.lKey.wasPressedThisFrame) || (mouse != null && mouse.rightButton.wasPressedThisFrame);
+            Track(engine, Hand.Left, left, tapLeft, mouse != null && mouse.leftButton.isPressed, mouse);
+            Track(engine, Hand.Right, right, tapRight, mouse != null && mouse.rightButton.isPressed, mouse);
 
             if (keys == null) return;
             if (keys.leftArrowKey.wasPressedThisFrame)  Sweep(engine, CastWay.Left);
@@ -68,7 +71,7 @@ namespace Fenrir.Presentation
             if (keys.downArrowKey.wasPressedThisFrame)  Sweep(engine, CastWay.Falling);
         }
 
-        private void Track(DuelEngine engine, Hand hand, bool held, bool byMouse, Mouse mouse)
+        private void Track(DuelEngine engine, Hand hand, bool held, bool tapped, bool byMouse, Mouse mouse)
         {
             int i = (int)hand;
             if (held && !_down[i])
@@ -80,17 +83,28 @@ namespace Fenrir.Presentation
             }
             else if (!held && _down[i])
             {
+                // A quick flick may cross the distance in the very frame it is let go.
+                ReadFlick(engine, hand, mouse);
                 _down[i] = false;
                 engine.HandRelease(hand);
             }
-            else if (held && _mouse[i] && byMouse)
+            else if (!held && tapped)
             {
-                // The fight itself refuses a flick once the press has become a hold.
-                Vector2 moved = mouse.position.ReadValue() - _from[i];
-                if (moved.magnitude < GameConfig.FlickScreenFraction * Screen.height) return;
-                _mouse[i] = false;
-                engine.HandFlick(hand, WayOf(moved));
+                engine.HandPress(hand);
+                engine.HandRelease(hand);
             }
+            else if (held && byMouse) ReadFlick(engine, hand, mouse);
+        }
+
+        private void ReadFlick(DuelEngine engine, Hand hand, Mouse mouse)
+        {
+            int i = (int)hand;
+            if (!_mouse[i] || mouse == null) return;
+            // The fight itself refuses a flick once the press has become a hold.
+            Vector2 moved = mouse.position.ReadValue() - _from[i];
+            if (moved.magnitude < GameConfig.FlickScreenFraction * Screen.height) return;
+            _mouse[i] = false;
+            engine.HandFlick(hand, WayOf(moved));
         }
 
         /// <summary>An arrow key sweeps with the hand that is free, the right one first.</summary>

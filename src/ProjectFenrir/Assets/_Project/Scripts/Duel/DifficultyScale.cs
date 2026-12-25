@@ -62,9 +62,11 @@ namespace Fenrir.Duel
 
         /// <summary>
         /// The form family's tags against the enemy's: weak against any of them +3, strong against
-        /// any −2; both on one enemy add up. Empty lists (an unevolved character) give 0.
+        /// any −2; both on one enemy add up. Against a boss weak counts only +1. Empty lists (an
+        /// unevolved character) give 0.
         /// </summary>
-        public static int FormTerm(EnemyTag[] enemyTags, IList<EnemyTag> strongAgainst, IList<EnemyTag> weakAgainst)
+        public static int FormTerm(EnemyTag[] enemyTags, IList<EnemyTag> strongAgainst, IList<EnemyTag> weakAgainst,
+                                   bool boss = false)
         {
             int strong = 0, weak = 0;
             foreach (EnemyTag tag in enemyTags)
@@ -73,12 +75,13 @@ namespace Fenrir.Duel
                 if (weakAgainst   != null && weakAgainst.Contains(tag))   weak++;
             }
 
-            return (strong > 0 ? GameConfig.MatchupFormStrong : 0) + (weak > 0 ? GameConfig.MatchupFormWeak : 0);
+            int weakTerm = boss ? GameConfig.MatchupFormWeakBoss : GameConfig.MatchupFormWeak;
+            return (strong > 0 ? GameConfig.MatchupFormStrong : 0) + (weak > 0 ? weakTerm : 0);
         }
 
         public static int Matchup(EnemyDefinition enemy, Element player, IList<EnemyTag> strongAgainst, IList<EnemyTag> weakAgainst)
         {
-            int sum = ElementTerm(player, enemy.Element) + FormTerm(enemy.Tags, strongAgainst, weakAgainst);
+            int sum = ElementTerm(player, enemy.Element) + FormTerm(enemy.Tags, strongAgainst, weakAgainst, enemy.IsBoss);
             return Math.Max(GameConfig.MatchupMin, Math.Min(GameConfig.MatchupMax, sum));
         }
 

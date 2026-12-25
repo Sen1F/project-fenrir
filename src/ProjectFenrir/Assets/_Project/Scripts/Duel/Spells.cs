@@ -37,7 +37,11 @@ namespace Fenrir.Duel
         public string  Id          = "";
         public string  Name        = "";
         public Element Element     = Element.Fire;
+        /// <summary>Set on a form's changed spell: it replaces the element's spell with the same unlock level.</summary>
+        public string  Form        = "";
         public float   Cost;
+        /// <summary>Share of maximum health paid on top of the energy; it never kills.</summary>
+        public float   HealthCost;
         public int     UnlockLevel = 1;
         public bool    IsUltimate;
         public SpellEffect[] Effects = Array.Empty<SpellEffect>();
@@ -47,18 +51,27 @@ namespace Fenrir.Duel
     public sealed class SpellBook
     {
         private readonly List<SpellDefinition> _spells = new();
+        private readonly Dictionary<string, SpellDefinition> _formSpells = new();
         private readonly Dictionary<Element, SpellDefinition> _ultimates = new();
 
+        /// <summary>The elements' own spells; a form's changed spells are counted apart.</summary>
         public int SpellCount    => _spells.Count;
+        public int FormSpellCount => _formSpells.Count;
         public int UltimateCount => _ultimates.Count;
 
-        /// <summary>The element's spells in slot order (by unlock level).</summary>
-        public List<SpellDefinition> ForElement(Element element)
+        /// <summary>The element's spells in slot order (by unlock level), with the form's changed spell in its slot.</summary>
+        public List<SpellDefinition> ForElement(Element element, string form = "")
         {
             var result = _spells.FindAll(s => s.Element == element);
+            if (FormSpell(form) is SpellDefinition changed && changed.Element == element)
+                result[result.FindIndex(s => s.UnlockLevel == changed.UnlockLevel)] = changed;
             result.Sort((a, b) => a.UnlockLevel.CompareTo(b.UnlockLevel));
             return result;
         }
+
+        /// <summary>The spell a form changes, or null.</summary>
+        public SpellDefinition FormSpell(string form)
+            => form != null && _formSpells.TryGetValue(form, out SpellDefinition spell) ? spell : null;
 
         public SpellDefinition UltimateFor(Element element)
             => _ultimates.TryGetValue(element, out SpellDefinition ultimate) ? ultimate : null;
@@ -73,10 +86,22 @@ namespace Fenrir.Duel
             foreach (object entry in ListOf(root, "Spells"))
             {
                 SpellDefinition spell = Read(entry, ultimate: false, ids);
+                if (spell.Form.Length > 0)
+                {
+                    if (book._formSpells.ContainsKey(spell.Form))
+                        throw new FormatException($"Spells: more than one changed spell for '{spell.Form}'.");
+                    book._formSpells[spell.Form] = spell;
+                    continue;
+                }
                 if (book._spells.Exists(s => s.Element == spell.Element && s.UnlockLevel == spell.UnlockLevel))
                     throw new FormatException($"Spells: two {spell.Element} spells unlock at level {spell.UnlockLevel}.");
                 book._spells.Add(spell);
             }
+            // After the loop, so a changed spell may stand before the one it replaces.
+            foreach (SpellDefinition spell in book._formSpells.Values)
+                if (!book._spells.Exists(s => s.Element == spell.Element && s.UnlockLevel == spell.UnlockLevel))
+                    throw new FormatException($"Spells: '{spell.Id}' replaces no {spell.Element} spell at level {spell.UnlockLevel}.");
+
             foreach (object entry in ListOf(root, "Ultimates"))
             {
                 SpellDefinition spell = Read(entry, ultimate: true, ids);
@@ -101,11 +126,16 @@ namespace Fenrir.Duel
             var spell = new SpellDefinition
             {
                 Id = id, Name = Text(map, "Name", id), Element = element, IsUltimate = ultimate,
-                Cost = Number(map, "Cost", id),
+                Form = map.ContainsKey("Form") ? Text(map, "Form", id) : "",
+                Cost = Number(map, "Cost", id), HealthCost = Optional(map, "HealthCost", id),
                 UnlockLevel = ultimate ? GameConfig.PlayerStartLevel : (int)Number(map, "UnlockLevel", id),
             };
             if (!(spell.Cost > 0f) || spell.Cost > GameConfig.EnergyMax)
                 throw new FormatException($"Spells: 'Cost' in '{id}' must be above 0 and at most {GameConfig.EnergyMax}.");
+            if (!(spell.HealthCost >= 0f) || spell.HealthCost >= 1f)
+                throw new FormatException($"Spells: 'HealthCost' in '{id}' must be at least 0 and below 1.");
+            if (map.ContainsKey("Form") && (ultimate || !FormTraits.IsForm(spell.Form)))
+                throw new FormatException($"Spells: '{id}' names " + (ultimate ? "a form, which an ultimate cannot." : $"an unknown form '{spell.Form}'."));
             if (spell.UnlockLevel < GameConfig.PlayerStartLevel)
                 throw new FormatException($"Spells: 'UnlockLevel' in '{id}' must be at least {GameConfig.PlayerStartLevel}.");
 

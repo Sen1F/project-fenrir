@@ -41,6 +41,7 @@ namespace Fenrir.Presentation
         private const string DodgeLeftCaption  = "‹  Dodge";
         private const string DodgeRightCaption = "Dodge  ›";
         private const string GuardCaption      = "Guard";
+        private const string HealthCostFormat  = "{0} + {1}% health";
         private const string UltimateCaption   = "Ultimate";
         private const string LockedFormat      = "Lv {0}";
 
@@ -175,7 +176,7 @@ namespace Fenrir.Presentation
                 if (lockState != _shownLock[i])
                 {
                     _shownLock[i] = lockState;
-                    _spells[i].Detail.text = unlocked ? Cost(spell.Cost) : string.Format(LockedFormat, spell.UnlockLevel);
+                    _spells[i].Detail.text = unlocked ? Cost(spell) : string.Format(LockedFormat, spell.UnlockLevel);
                 }
 
                 DrawSpell(_spells[i], unlocked, engine.CanCastSpell(i), engine.Energy / spell.Cost,
@@ -233,6 +234,9 @@ namespace Fenrir.Presentation
         }
 
         private static string Cost(float cost) => Mathf.RoundToInt(cost).ToString();
+        private static string Cost(SpellDefinition spell) => spell.HealthCost > 0f
+            ? string.Format(HealthCostFormat, Cost(spell.Cost), Mathf.RoundToInt(spell.HealthCost * 100f))
+            : Cost(spell.Cost);
 
         /// <summary>Energy fraction at which a cost is met, for marks on the energy bar.</summary>
         public static float CostMark(float cost) => Mathf.Clamp01(cost / GameConfig.EnergyMax);

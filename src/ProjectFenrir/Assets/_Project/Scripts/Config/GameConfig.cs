@@ -85,6 +85,26 @@ namespace Fenrir.Config
         public const float FeintEnergyMultiplier  = 3f;
         public const float CleaveExtraSeconds     = 0.5f;
 
+        // ── Duel: what each form adds (COMBAT_MODEL.md §9; the table is FormTraits.cs) ──
+        public const float InfernoLateSlashBonus  = 0.30f;
+        public const int   InfernoFreeSlashes     = 2;      // slashes in an opening before the bonus starts
+        public const float PhoenixHitHeal         = 0.03f;  // of maximum health, while under SacrificeHpThreshold
+        public const float PhoenixHeavyHeal       = 0.06f;
+        public const float PlasmaPatternEnergy    = 10f;
+        public const float AbyssalPatienceSlow    = 0.15f;
+        public const float TidalFullEnergySlashBonus = 0.25f;
+        public const float MirrorPerfectBlockThrow = 0.25f; // × slash; from 0.3 up, perfect blocks alone win fights
+        public const float BedrockBlockedOpeningBonus = 0.15f;  // draft: 0.30; with Stoneskin that gained too much
+        public const float VerdantAnsweredStrikeHeal = 0.01f;
+        public const float SeismicAftershockBonus = 1f;     // the slash deals double
+        public const int   SeismicAftershockHits  = 1;
+        public const float GaleformDodgeCooldownSeconds = 0.3f;
+        public const float GaleformBlockReduction = 0.40f;
+        public const float TempestCounterMultiplier = 3.0f; // draft: 3.45; parries alone then gained too much at rating 7
+        public const float WhisperUnhurtSlashBonus = 0.20f;
+        /// <summary>Health a spell's own health cost always leaves the player with.</summary>
+        public const float HealthCostSurvivalHp   = 1f;
+
         // ── Level and build (COMBAT_MODEL.md §6) ─────────────────────────────
         public const int   PlayerStartLevel       = 1;
         public const float SlashDamagePerLevel    = 0.06f;  // fraction of the base, per level above 1
@@ -107,6 +127,8 @@ namespace Fenrir.Config
         public const int   MatchupElementSame     = 1;
         public const int   MatchupFormStrong      = -2;
         public const int   MatchupFormWeak        = 3;    // flat, so a same-level enemy can reach 8
+        /// <summary>Against a boss the weakness shrinks, so no form walks into a near-certain loss; the strength does not.</summary>
+        public const int   MatchupFormWeakBoss    = 1;
         public const int   MatchupMin             = -2;
         public const int   MatchupMax             = 4;
         /// <summary>Slashes in the standard opening a reference build is assumed to land.</summary>

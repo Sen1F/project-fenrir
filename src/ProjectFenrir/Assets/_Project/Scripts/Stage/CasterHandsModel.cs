@@ -75,6 +75,30 @@ namespace Fenrir.Stage
                 _weights[i].weight3 = d / all;
             }
             for (int i = 0; i < indices; i++) _triangles[i] = r.ReadUInt16();
+            AddUpperArm();
+        }
+
+        // The model ends a hand's breadth beyond the elbow. What is there is drawn out into an upper arm, with a bone
+        // of its own after all the others.
+        private const float ElbowAt = -0.25f, LongerBeyond = 4.2f, Blend = 0.02f;
+        private const float SleeveFrom = -0.12f, SleeveWidth = 0.56f;      // of its width as modelled: a wide cuff would hide the fist
+
+        private void AddUpperArm()
+        {
+            for (int i = 0; i < _positions.Length; i++)
+            {
+                if (_colours[i].a > 127)
+                {
+                    float slim = Mathf.Lerp(1f, SleeveWidth, Mathf.InverseLerp(SleeveFrom, ElbowAt, _positions[i].y));
+                    _positions[i].x *= slim;
+                    _positions[i].z *= slim;
+                }
+                float beyond = ElbowAt - _positions[i].y;
+                if (beyond < -Blend) continue;
+                float share = Mathf.Clamp01((beyond + Blend) / (2f * Blend));
+                _weights[i] = new BoneWeight { boneIndex0 = Parents.Length, weight0 = share, boneIndex1 = 0, weight1 = 1f - share };
+                if (beyond > 0f) _positions[i].y = ElbowAt - beyond * LongerBeyond;
+            }
         }
 
         public Mesh Build(bool left)

@@ -8,19 +8,21 @@ namespace Fenrir.Stage
     internal enum ThrownLook { Plain, Cinder, Straight, Bloom, Wing, Hook, Wick, Coals }
 
     /// <summary>
-    /// One way a hand throws: where the blow is wound up, where the element leaves the hand, and where
-    /// the hand ends, which is also where its next one can begin. Written for the right hand.
+    /// One way a hand strikes: the chamber it is loaded in, what it passes over, and the shape it ends and
+    /// is held in. A straight blow goes from the first to the last by the shortest way. Written for the
+    /// right hand.
     /// </summary>
     internal sealed class HandTake
     {
         public HandPose Wind, Through, Past;
+        public bool     Straight;
         public ThrownLook Look;
-        public float Tilt;                            // of a sweep: 1 rises steeply, -1 falls
-        public float WindHz = 11f, ThroughHz = 12f, PastHz = 6.5f;
-        public float Slow = 1f;                       // against the usual moment of release
-        public float Stays = 0.30f;                   // seconds the hand hangs in its last pose
-        public Vector3 Hips = new Vector3(0f, -1f, 0.4f);    // degrees the body turns with it
-        public Vector3 Weight = new Vector3(0f, -0.006f, 0.030f);  // metres it moves
+        public float    Tilt;                         // of a sweep: 1 rises steeply, -1 falls
+        public float    Whip = 1.5f;                  // how far the wrist trails behind the elbow
+        public float    Slow = 1f;                    // against the usual moment of full reach
+        public float    Set  = 7f / 60f, Back = 7f / 60f;     // seconds it stands at full reach, and takes to come back
+        public Vector3  Hips = new Vector3(0f, -4f, 1.5f);           // degrees the view turns with the body
+        public Vector3  Weight = new Vector3(0f, -0.012f, 0.080f);   // metres the body goes with it
     }
 
     /// <summary>Something thrown, on its way.</summary>
@@ -34,6 +36,7 @@ namespace Fenrir.Stage
         public Slash    Way;
         public float    Age, Leaves, Lands, Power;    // seconds since the call
         public Vector3  From, Bend, Target, Last;
+        public Vector2  Line;                         // the way the hand went, across the view
         public float    Carry;
     }
 
@@ -61,8 +64,13 @@ namespace Fenrir.Stage
         /// <summary>How the hand is held when no move is under way, and how firmly.</summary>
         public abstract HandPose Rest(CasterHandsArm arm, in CasterStance stance, out float hz);
 
+        /// <summary>Where a hand waits for the next blow: out in front, or loaded at the ribs.</summary>
+        public abstract HandPose Waits(CasterHandsArm arm, bool leads);
+
         /// <summary>The move for a cast. Follows on from this hand's last one.</summary>
-        public abstract HandTake Throwing(CasterHandsArm arm, CastKind kind, Slash way);
+        public abstract HandTake Throwing(CasterHandsArm arm, CastKind kind, Slash way, in CasterStance stance);
+        /// <summary>What the other hand does while this one strikes: it is loaded for the next blow.</summary>
+        public abstract HandPose Loads(CasterHandsArm arm);
         public abstract HandTake Parry(CasterHandsArm arm, Blow blow);
 
         // ── The element ───────────────────────────────────────────────────────
@@ -91,6 +99,7 @@ namespace Fenrir.Stage
     internal struct CasterStance
     {
         public bool  Ready, Guarding, Drawing, Fallen;
+        public int   Lead;            // the hand held out before the other, which is chambered at the ribs
         public float Drawn;           // energy held while drawing, 0..1
         public float GuardJolt;       // what is left of the last blow on the guard, 0..1
         public float Clock, Breath;   // -1 out to 1 in

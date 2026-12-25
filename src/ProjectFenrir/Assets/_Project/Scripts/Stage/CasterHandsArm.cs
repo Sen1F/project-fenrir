@@ -26,6 +26,7 @@ namespace Fenrir.Stage
         public float   Guttered;               // 1 blown out, back to 0 as it catches again
         public float   Flare;                  // a moment of more fire after a cast
         public float   PourTime, SinceCast = 100f;
+        public float   Striking;               // seconds until its blow arrives
         public int     Chain = -1;
         public int     Jet = -1, Orb = -1;
         public float   FlameCarry, PalmCarry, PourCarry, OtherCarry;

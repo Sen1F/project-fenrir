@@ -14,7 +14,7 @@ namespace Fenrir.Stage
     /// </summary>
     internal sealed class SpellFxBodies
     {
-        private const int Orbs = 4, Crescents = 4, Wards = 2, Jets = 2, Rings = 1, ClawSets = 2;
+        private const int Orbs = 4, Crescents = 4, Wards = 2, Jets = 5, Rings = 1, ClawSets = 2;
         private const float Unculled = 100f;
         // Each shape is drawn once, faded out, as the fight is built: the graphics card prepares what it has
         // never drawn at first sight, and that must not happen in the middle of a cast.
@@ -23,7 +23,7 @@ namespace Fenrir.Stage
 
         private static class Id
         {
-            public static readonly int Shape = Shader.PropertyToID("_Shape"), Seed = Shader.PropertyToID("_Seed"), Grow = Shader.PropertyToID("_Grow"),
+            public static readonly int Shape = Shader.PropertyToID("_Shape"), Point = Shader.PropertyToID("_Point"), Seed = Shader.PropertyToID("_Seed"), Grow = Shader.PropertyToID("_Grow"),
                 Fade = Shader.PropertyToID("_Fade"), Power = Shader.PropertyToID("_Power"), From = Shader.PropertyToID("_From"), To = Shader.PropertyToID("_To"),
                 Hit = Shader.PropertyToID("_Hit"), Edge = Shader.PropertyToID("_EdgeColour"), Body = Shader.PropertyToID("_BodyColour"), Core = Shader.PropertyToID("_CoreColour");
         }
@@ -93,6 +93,7 @@ namespace Fenrir.Stage
             b.Look.SetFloat(Id.Fade, 0f);
             b.Look.SetFloat(Id.Grow, 1f);
             b.Look.SetFloat(Id.Power, 1f);
+            b.Look.SetFloat(Id.Point, 0f);
             b.Look.SetVector(Id.Hit, new Vector4(0f, 0f, 10f, 0f));
             return best;
         }
@@ -106,6 +107,8 @@ namespace Fenrir.Stage
 
         public void Grow(int body, float grow)   => _bodies[body].Look.SetFloat(Id.Grow, Mathf.Clamp01(grow));
         public void Power(int body, float power) => _bodies[body].Look.SetFloat(Id.Power, power);
+        /// <summary>1 makes a stream a straight spear that ends in a point.</summary>
+        public void Point(int body, float point) => _bodies[body].Look.SetFloat(Id.Point, point);
         public void Fade(int body, float fade)   => _bodies[body].Look.SetFloat(Id.Fade, Mathf.Clamp01(fade));
         public void Struck(int body, Vector2 where, float age, float weight) => _bodies[body].Look.SetVector(Id.Hit, new Vector4(where.x, where.y, age, weight));
 

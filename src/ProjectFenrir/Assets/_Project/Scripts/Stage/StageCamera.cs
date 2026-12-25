@@ -149,6 +149,17 @@ namespace Fenrir.Stage
             _shove.Push(metres);
         }
 
+        /// <summary>
+        /// The body's own movement in a blow, degrees and metres, given anew each frame: unlike a knock it is
+        /// not sprung, so it can stop dead.
+        /// </summary>
+        public void Carry(Vector3 degrees, Vector3 metres)
+        {
+            _carriedTurn = degrees;
+            _carried     = metres;
+        }
+        private Vector3 _carried, _carriedTurn;
+
         public void Shake(float amount) => _shake = Mathf.Max(_shake, amount);
 
         public void Hurt(float amount) => _hurt = Mathf.Max(_hurt, amount);
@@ -169,12 +180,12 @@ namespace Fenrir.Stage
 
             float breath = Mathf.Sin(_clock * 2f * Mathf.PI / BreathSeconds);
             Quaternion aim = Quaternion.LookRotation(_look - _position);
-            Vector3 offset = _step.Value + _shove.Value + _bob + new Vector3(0f, breath * BreathRise, 0f);
+            Vector3 offset = _step.Value + _shove.Value + _carried + _bob + new Vector3(0f, breath * BreathRise, 0f);
             // Turn with the step, so the enemy is still what the player looks at.
             Vector3 at = _position + Quaternion.Euler(0f, aim.eulerAngles.y, 0f) * offset;
             aim = Quaternion.Slerp(aim, Quaternion.LookRotation(_look - at), LookFollows);
 
-            Vector3 turn = _lean.Value + _kick.Value;
+            Vector3 turn = _lean.Value + _kick.Value + _carriedTurn;
             turn.x += breath * BreathTilt + Wander(0f) * DriftDegrees + Wander(ShakeSeed, ShakeRate) * _shake * ShakeDegrees;
             turn.y += Wander(5f) * DriftDegrees + Wander(ShakeSeed + 7f, ShakeRate) * _shake * ShakeDegrees;
             turn.z += _bobRoll + Wander(ShakeSeed + 13f, ShakeRate) * _shake * ShakeDegrees;

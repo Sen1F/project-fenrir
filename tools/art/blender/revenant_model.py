@@ -44,7 +44,7 @@ def _cape_point(u, t):
 # The coat is open at the front so that the legs can be read; strips 4 and 5 are the cloth between them.
 ROBE = [-155, -115, -75, -8, 8, 75, 115, 155]
 CAPE = [-1, -0.5, 0, 0.5, 1]
-HOOD = [(0, 0.0, 2.120), (0.026, 0.056, 2.245), (0.074, 0.118, 2.368)]
+HOOD = [(0.008, 0.0, 2.112), (0.076, 0.106, 2.098), (0.130, 0.155, 1.905)]
 LEGS = [(f"{a}.{s}", f"{b}.{s}", r) for s in "LR"
         for a, b, r in (("thigh", "shin", 0.125), ("shin", "foot", 0.095))]
 
@@ -266,6 +266,14 @@ def torso(b):
              for r, d in ((0.050, 0.0), (0.050, 0.012), (0.022, 0.026))], "hips", METAL)
 
 
+def lean_over(way, deg):
+    """The turn that tips something upright over towards a level direction."""
+    axis = np.cross(v3(0, 0, 1), way)
+    k = np.array(((0, -axis[2], axis[1]), (axis[2], 0, -axis[0]), (-axis[1], axis[0], 0)))
+    a = math.radians(deg)
+    return np.eye(3) + math.sin(a) * k + (1 - math.cos(a)) * (k @ k)
+
+
 def head(b):
     # A dark face set deep in the hood; only the eyes and an iron jaw come forward.
     rings = []
@@ -295,39 +303,67 @@ def head(b):
         rows.append(row)
     b.shell(rows, "head", METAL, thick=0.010)
 
-    # Hood: a heavy cone round the head, open at the face up to the brow and gathered at the nape. It
-    # is as deep as it is wide, so it keeps its bulk from every side; the empty point leans back and
-    # to one side and lags a little on two bones of its own.
-    # height, half width, half depth, centre across and back, half the opening in degrees, how gathered behind
-    level = [(1.772, 0.140, 0.146, 0.0, 0.004, 62, 0.0), (1.825, 0.134, 0.146, 0.0, -0.004, 48, 0.7), (1.880, 0.138, 0.150, 0.0, -0.010, 40, 1.0),
-             (1.940, 0.146, 0.154, 0.0, -0.012, 36, 0.5), (1.995, 0.146, 0.156, 0.0, -0.012, 34, 0.0), (2.045, 0.138, 0.154, 0.0, -0.014, 27, 0.0),
-             (2.088, 0.123, 0.144, 0.0, -0.012, 14, 0.0), (2.124, 0.104, 0.126, 0.002, -0.002, 0, 0.0), (2.162, 0.083, 0.099, 0.007, 0.016, 0, 0.0),
-             (2.204, 0.063, 0.072, 0.016, 0.038, 0, 0.0), (2.250, 0.047, 0.051, 0.027, 0.058, 0, 0.0), (2.296, 0.033, 0.035, 0.036, 0.074, 0, 0.0),
-             (2.338, 0.019, 0.020, 0.052, 0.094, 0, 0.0), (2.368, 0.004, 0.004, 0.074, 0.118, 0, 0.0)]
-    wob = [b.rnd.uniform(-1, 1) for _ in range(40)]
+    # Helm: a brow plate with a guard down the nose, and cheek plates, so there is iron in the shadow.
+    def skull(z, a, off):
+        r = max(0.80, math.sqrt(max(0.0, 1 - ((z - 1.985) / 0.150) ** 2)))
+        return v3(math.sin(a) * (0.092 * r + off), -0.005 - math.cos(a) * (0.108 * r + off), z)
+
     rows = []
-    for i, (z, rx, ry, cx, cy, gap, nape) in enumerate(level):
+    for t in np.linspace(0, 1, 4):
         row = []
-        for j, t in enumerate(np.linspace(-1, 1, 23)):
-            # Above the brow the two edges lap over one another.
-            a = math.radians(t * (180 - gap if gap else 187))
+        for u in np.linspace(-1, 1, 15):
+            nose = max(0.0, 1 - abs(u) * 7)
+            low = 2.030 + 0.020 * min(1.0, abs(u) * 2.2) - 0.052 * nose
+            row.append(skull(low + (2.118 - low) * t, u * math.radians(98), 0.013 + 0.016 * max(0.0, 1 - abs(u) * 5) + 0.010 * (t == 0)))
+        rows.append(row)
+    b.shell(rows, "head", METAL, thick=0.010)
+    for s in (1, -1):
+        rows = [[skull(z + 0.012 * u, s * math.radians(50 + 52 * u - 10 * (z < 1.90) * (1 - u)), 0.012 + 0.008 * (u == 0)) for u in np.linspace(0, 1, 5)]
+                for z in (1.984, 1.945, 1.905, 1.868)]
+        b.shell(rows, "head", METAL, thick=0.010)
+
+    # Hood: a heavy, torn cowl. It lies close over the crown, stands wide open round the helm, folds at
+    # the nape and spreads on to the shoulders. Its empty point has fallen over and hangs down behind,
+    # to one side, on two bones of its own.
+    # centre, half width, half depth, half the opening in degrees, how far the ring is tipped over
+    level = [((0.0, 0.014, 1.745), 0.218, 0.172, 66, 0), ((0.0, 0.006, 1.800), 0.178, 0.164, 60, 0), ((0.0, 0.004, 1.850), 0.156, 0.168, 56, 0),
+             ((0.0, -0.010, 1.895), 0.148, 0.148, 53, 0), ((0.0, -0.012, 1.945), 0.150, 0.156, 51, 0), ((0.0, -0.012, 1.995), 0.151, 0.160, 50, 0),
+             ((0.0, -0.014, 2.043), 0.146, 0.160, 45, 0), ((0.002, -0.014, 2.084), 0.134, 0.152, 30, 3), ((0.008, -0.004, 2.112), 0.117, 0.136, 0, 12),
+             ((0.022, 0.026, 2.130), 0.095, 0.104, 0, 32), ((0.046, 0.066, 2.128), 0.075, 0.077, 0, 64), ((0.076, 0.106, 2.098), 0.057, 0.056, 0, 104),
+             ((0.102, 0.136, 2.044), 0.043, 0.040, 0, 138), ((0.120, 0.150, 1.982), 0.029, 0.026, 0, 158), ((0.128, 0.154, 1.925), 0.014, 0.013, 0, 168),
+             ((0.132, 0.156, 1.885), 0.003, 0.003, 0, 172)]
+    side = unit(v3(0.60, 0.80, 0))  # the way the point has fallen
+    wob = [b.rnd.uniform(-1, 1) for _ in range(60)]
+    cols = 25
+    rows = []
+    for i, (c, rx, ry, gap, tip) in enumerate(level):
+        row = []
+        turn = lean_over(side, tip)
+        for j, t in enumerate(np.linspace(-1, 1, cols)):
+            edge = max(0.0, 1 - (1 - abs(t)) * 6)
+            torn = edge * (7 * wob[(7 * i + (t > 0)) % 60] + (5 if i % 2 else -5)) * (0 < i < 7)
+            a = math.radians(t * (180 - gap + torn if gap else 187))
             behind = max(0.0, math.cos(a))
-            # Folds run from the point down to the shoulders, deeper where the cloth is gathered.
-            fold = 1 + (0.05 + 0.05 * nape * behind) * math.sin(5 * a + 0.45 * i) + 0.035 * math.sin(9 * a - 0.7 * i) + 0.02 * wob[(3 * i + j) % 40]
+            fold = 1 + 0.05 * math.sin(5 * a + 0.45 * i) + 0.035 * math.sin(9 * a - 0.7 * i) + 0.03 * wob[(3 * i + j) % 60]
             fold += 0.05 * (not gap and j < 2)
-            # The brim stands off the face, and its middle dips to a point over the brow.
-            lip = max(0.0, 1 - (1 - abs(t)) * 6) * (1 <= i <= 7)
-            hem = 0.034 * lip * (1.0 if i < 5 else 1.25)
-            brow = 0.034 * max(0.0, 1 - (1 - abs(t)) * 5) * (5 <= i <= 7)
-            row.append(v3(cx + math.sin(a) * (rx * fold + 0.012 * lip), cy + math.cos(a) * (ry * fold - 0.022 * nape * behind) - hem,
-                          z - brow - 0.018 * behind * (i > 8)))
+            # A slack roll of cloth lies on the nape, with a deep crease above it.
+            fold += behind * (0.14 * (i == 2) + 0.06 * (i == 1) - 0.12 * (i == 3))
+            # The brim stands forward of the helm and sags over the brow, lower on one side.
+            hem = edge * (0.0, 0.020, 0.034, 0.044, 0.050, 0.054, 0.058, 0.060, 0.046)[i] if i < 9 else 0.0
+            sag = max(0.0, 1 - (1 - abs(t)) * 5) * (0.010 + 0.010 * wob[(5 * i + (t > 0)) % 60]) * (6 <= i <= 8)
+            rag = (0.030 * wob[(2 * j) % 60] - 0.022 * (j % 2)) * (i == 0)
+            p = v3(math.sin(a) * (rx * fold + 0.016 * edge * (gap > 0)), math.cos(a) * ry * fold, 0)
+            row.append(v3(*c) + turn @ p + v3(0, -hem, rag - sag))
         rows.append(row)
 
     def hw(i, j):
-        z, k = level[i][0], abs(np.linspace(-1, 1, 23)[j])
-        low = max(0.0, min(1.0, (1.93 - z) / 0.13)) * (0.75 - 0.35 * k)
-        k1, k2 = max(0.0, min(1.0, (z - 2.12) / 0.13)), max(0.0, min(1.0, (z - 2.23) / 0.10))
-        return {n: v for n, v in {"neck": low, "head": 1 - low - k1, "hood_1": k1 - k2, "hood_2": k2}.items() if v > 0.01}
+        z, k = level[i][0][2], abs(np.linspace(-1, 1, cols)[j])
+        if i < 8:
+            spread = max(0.0, min(1.0, (1.84 - z) / 0.10)) * (1 - 0.4 * k)
+            low = max(0.0, min(1.0, (1.96 - z) / 0.12)) * (0.8 - 0.35 * k) * (1 - spread)
+            return {n: v for n, v in {"chest": spread, "neck": low, "head": 1 - low - spread}.items() if v > 0.01}
+        k1, k2 = min(1.0, (i - 8) / 3), max(0.0, min(1.0, (i - 10) / 2))
+        return {n: v for n, v in {"head": 1 - k1, "hood_1": k1 - k2, "hood_2": k2}.items() if v > 0.01}
     b.shell(rows, hw, CLOTH, thick=0.014)
 
     # Cowl: the hood's skirt over collar and shoulders, torn to points front and back.

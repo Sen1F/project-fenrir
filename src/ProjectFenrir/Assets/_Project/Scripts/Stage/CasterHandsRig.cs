@@ -43,6 +43,12 @@ namespace Fenrir.Stage
         public Vector3 FingerWay => Hand.up;
         /// <summary>Out of the fist on the thumb's side: where a held weapon points.</summary>
         public Vector3 ThumbWay => Hand.right * -_side;
+        /// <summary>The front of a closed fist.</summary>
+        public Vector3 Front => (Joint(1, 0) + Joint(2, 0) + Joint(3, 0) + Joint(4, 0)) * 0.25f + FingerWay * FrontOfFist;
+        private const float FrontOfFist = 0.022f;
+        /// <summary>The middle of the hand's cutting edge, below the little finger, and the way it cuts.</summary>
+        public Vector3 Edge => Vector3.Lerp(Joint(4, 0), Tip(4), 0.4f);
+        public Vector3 EdgeWay => -ThumbWay;
         public Vector3 Tip(int finger) => _bones[FirstFinger + finger * PartsPerFinger + 2].TransformPoint(0f, TipReach, 0f);
         /// <summary>A place on the forearm: 0 at the elbow, 1 at the wrist.</summary>
         public Vector3 OnForearm(float along) => _bones[Fore].TransformPoint(0f, _foreArm * along, 0f);

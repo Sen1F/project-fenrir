@@ -17,16 +17,19 @@ namespace Fenrir.Stage
         private const float DriveSeconds = 4f / 60f, MostDriven = 0.80f;    // whatever time is left goes before it, in the chamber
         private const float LongChamber  = 0.075f, ChamberStands = 0.033f;  // with time to spare the loaded fist is seen to wait
         private const float ShortestFlight = 0.02f;  // of the fire itself
-        private const float CutBack = 0.36f, CutAhead = 0.12f;
-        private const float BodyBack    = 9f / 60f;
+        private const float CutsAfter = 0.5f / 60f;   // of the drive: from then on the edge draws its fire
+        private const float ViewHolds = 1f / 60f;     // before the view eases back, while the fist still stands
+        private const float GuardAfter = 4f / 60f, GuardSeconds = 7f / 60f;   // a jab ends at the ribs: when nothing follows it, the other fist comes up to lead
+        private const float BodyBack    = 11f / 60f;
         private const float HomeAfter   = 1.5f, HomeSeconds = 0.26f;     // still this long, the caster steps back into the first stance
         private const float FiresUp     = 0.7f;      // how much brighter the hand burns as it is loaded
-        private const float ParrySeconds = 0.030f;
+        private const float ParrySeconds = 2f / 60f;
         private const float FollowsAfter = 1f / 60f;  // the element leaves a frame after the hand has arrived
+        private const float BeforePalm   = 0.035f;
         private const float BendUp       = 0.05f, BendSide = 0.10f;
 
         private const float LagStiffness = 3.6f, LagDamping = 0.7f, LagPerMetre = 0.13f, LagPerDegree = 0.0035f;
-        private const float BreathSeconds = 4.4f, DrawBreathSeconds = 3.0f;
+        private const float BreathSeconds = 4.4f, DrawBreathSeconds = 0.5f;
         private const float GutterSeconds = 0.55f, FlareSeconds = 0.32f, JoltSeconds = 0.28f, HurtSeconds = 0.5f;
         private const float GlowEasing = 9f;
         private const float BraceHz = 3.2f, BraceDamping = 1f;
@@ -171,8 +174,20 @@ namespace Fenrir.Stage
             {
                 if (!Has(hand, i)) continue;
                 CasterHandsArm arm = _arms[i];
-                if (on && !arm.Pours) { arm.PourTime = 0f; arm.Motion.Stop(); arm.Flare = 1f; }
+                if (on && !arm.Pours)
+                {
+                    // Driven into place shut, and opened there as the fire comes: a palm that drifts up is a greeting.
+                    arm.PourTime = -PourAfter;
+                    arm.Motion.Script().Go(HandMotion.Drives, PourAfter + Frame, _style.Braces(arm), Pace.Drive, 1.2f, 0.45f);
+                    arm.Flare = 1f;
+                    _stance.Lead = i;
+                    _changes = 0f;
+                    CasterHandsArm other = _arms[1 - i];
+                    if (hand != Hand.Both && other.Free && other.Striking <= 0f) other.Motion.Script().Go(HandMotion.Return, BackSeconds, _style.Loads(other), Pace.Even);
+                }
+                bool ends = !on && arm.Pours;
                 arm.Pours  = on;
+                if (ends) Back(arm);
                 arm.PourAt = target;
             }
         }
@@ -204,7 +219,8 @@ namespace Fenrir.Stage
                 // Two hands throw one great fire: the right one carries it.
                 if (hand == Hand.Both && i == 0) continue;
                 Vector3 cut = Sided(arm, take.Past).At / take.Past.At.z - Sided(arm, take.Wind).At / take.Wind.At.z;     // as it is seen
-                Launch(new Shot { On = true, Kind = kind, Look = take.Look, Tilt = take.Tilt, Arm = i, Way = way, Line = cut, Target = target, Leaves = Mathf.Max(arrives, Mathf.Min(arrives + FollowsAfter, flight - ShortestFlight)), Lands = flight, Power = power, Body = -1, Tail = -1 });
+                float leaves = take.Sweeps ? arrives - drive + CutsAfter : Mathf.Max(arrives, Mathf.Min(arrives + FollowsAfter, flight - ShortestFlight));
+                Launch(new Shot { On = true, Kind = kind, Look = take.Look, Arm = i, Way = way, Line = cut, Target = target, Held = take.Sweeps ? arrives : 0f, Leaves = leaves, Lands = flight, Power = power, Body = -1, Tail = -1 });
             }
         }
 
@@ -215,18 +231,22 @@ namespace Fenrir.Stage
         {
             HandPose load = Sided(arm, take.Wind), past = Sided(arm, take.Past);
             float owed = Mathf.Min(arm.Motion.Owes, wind * 0.5f), waits = wind - owed > LongChamber ? ChamberStands : 0f;
-            float set  = Mathf.Max(take.Set, flies);
-            arm.Motion.Script().Hold(HandMotion.Stands, owed).Go(HandMotion.Chamber, wind - owed - waits, load, Pace.Snap).Hold(HandMotion.Chamber, waits);
-            if (take.Straight) arm.Motion.Go(HandMotion.Drives, drive, past, Pace.Drive, take.Whip);
-            else               arm.Motion.Arc(HandMotion.Drives, drive, Sided(arm, take.Through), past, Pace.Drive, take.Whip);
-            arm.Motion.Hold(HandMotion.Stands, set).Go(HandMotion.Return, take.Back, _style.Waits(arm, true), Pace.Even);
+            float set  = take.Home ? take.Set : Mathf.Max(take.Set, flies);     // a jab does not wait to see it land
+            if (waits > 0f) load.At += new Vector3(take.Draws.x * arm.Side, take.Draws.y, take.Draws.z);
+            arm.Motion.Script().Hold(HandMotion.Stands, owed).Go(HandMotion.Chamber, wind - owed - waits, load, take.Loads).Hold(HandMotion.Chamber, waits);
+            if (take.Straight) arm.Motion.Go(HandMotion.Drives, drive, past, take.Drives, take.Whip, take.Opens);
+            else               arm.Motion.Arc(HandMotion.Drives, drive, Sided(arm, take.Through), past, take.Drives, take.Whip, take.Opens);
+            arm.Motion.Hold(HandMotion.Stands, set);
+            if (take.Home) arm.Motion.Go(HandMotion.Return, take.Back, _style.Waits(arm, false), Pace.Snap).Hold(HandMotion.Chamber, GuardAfter);
+            else           arm.Motion.Go(HandMotion.Return, take.Back, _style.Waits(arm, true), Pace.Even);
             arm.Striking = wind + drive;
             arm.Glow += FiresUp;
 
             float side = alone ? arm.Side : 0f;
-            _body.Strike(new Vector3(take.Hips.x, take.Hips.y * side, take.Hips.z * side), new Vector3(take.Weight.x * side, take.Weight.y, take.Weight.z), wind, drive, Mathf.Min(set, take.Set), BodyBack);
+            _body.Strike(new Vector3(take.Hips.x, take.Hips.y * side, take.Hips.z * side), new Vector3(take.Weight.x * side, take.Weight.y, take.Weight.z), wind, drive, Mathf.Min(set, ViewHolds), BodyBack);
             if (!alone) return;
             _stance.Lead = arm.Index;
+            _changes = take.Home ? wind + drive + set + take.Back + GuardAfter : 0f;
             CasterHandsArm other = _arms[1 - arm.Index];
             if (other.Pours || other.Wards || other.Charge > 0f || other.Striking > 0f) return;
             float stands = Mathf.Max(wind, other.Motion.Owes);
@@ -239,7 +259,7 @@ namespace Fenrir.Stage
         /// <summary>One arm as it is now, in the camera's space: a blow is judged by these numbers.</summary>
         public readonly struct Reading
         {
-            public readonly Vector3 Wrist, Shoulder, Knuckles, FistWay;
+            public readonly Vector3 Wrist, Shoulder, Knuckles, FistWay, Palm, PalmWay, Edge, EdgeWay;
             public readonly float Elbow, Bend;     // degrees: at the elbow, and of the wrist against the forearm
             public readonly string Part;
             internal Reading(CasterHandsArm arm, Transform eye)
@@ -249,6 +269,10 @@ namespace Fenrir.Stage
                 Shoulder = eye.InverseTransformPoint(holder.TransformPoint(arm.Rig.ShoulderAt));
                 Knuckles = eye.InverseTransformPoint(arm.Rig.Joint(2, 0));
                 FistWay  = eye.InverseTransformDirection(arm.Rig.FingerWay);
+                Palm     = eye.InverseTransformPoint(arm.Rig.Palm);
+                PalmWay  = eye.InverseTransformDirection(arm.Rig.PalmWay);
+                Edge     = eye.InverseTransformPoint(arm.Rig.Edge);
+                EdgeWay  = eye.InverseTransformDirection(arm.Rig.EdgeWay);
                 Elbow    = arm.Rig.ElbowAngle;
                 Bend     = arm.Rig.WristBend;
                 Part     = arm.Motion.Part;
@@ -289,8 +313,19 @@ namespace Fenrir.Stage
                 if (up && !_stance.Guarding) _arms[i].Motion.Stop();
                 _arms[i].Wards = bears;
             }
+            bool ends = _stance.Guarding && !up;
             _stance.Guarding = _arms[0].Wards || _arms[1].Wards;
+            if (ends && !_stance.Guarding) foreach (CasterHandsArm arm in _arms) Back(arm);
         }
+
+        // Out of a hold and into the stance in one go, the fist shutting on the way.
+        private void Back(CasterHandsArm arm)
+        {
+            if (!_stance.Ready || _stance.Fallen || arm.Pours || arm.Striking > 0f || arm.Motion.Scripted) return;
+            arm.Motion.Script().Go(HandMotion.Return, BackSeconds, _style.Waits(arm, _stance.Lead == arm.Index), Pace.Even);
+        }
+        private const float Frame = 1f / 60f, BackSeconds = 8f / 60f, PourAfter = 4f / 60f;
+        private const float GripSeconds = 3f / 60f, RakeSeconds = 5f / 60f, ParryRests = 5f / 60f;
 
         public void WardStruck(float weight, bool perfect)
         {
@@ -320,12 +355,20 @@ namespace Fenrir.Stage
                 if (!Has(hand, i)) continue;
                 CasterHandsArm arm = _arms[i];
                 HandTake take = _style.Parry(arm, blow);
-                arm.Motion.Jump(Sided(arm, take.Through), 0.55f);
-                Play(arm, take, 0f, ParrySeconds, 0f, alone: hand != Hand.Both);
-                Pose(arm);
+                HandPose grips = Sided(arm, take.Through);
+                float side = hand == Hand.Both ? 0f : arm.Side;
+                arm.Motion.Script().Go(HandMotion.Drives, ParrySeconds, grips, Pace.Snap).Hold(HandMotion.Stands, GripSeconds)
+                   .Go(HandMotion.Return, RakeSeconds, Sided(arm, take.Past), Pace.Drive).Hold(HandMotion.Chamber, ParryRests).Go(HandMotion.Chamber, BackSeconds, _style.Waits(arm, true), Pace.Even);
+                arm.Glow += FiresUp;
+                _body.Strike(new Vector3(take.Hips.x, take.Hips.y * side, take.Hips.z * side), new Vector3(take.Weight.x * side, take.Weight.y, take.Weight.z), ParrySeconds + GripSeconds, RakeSeconds, ViewHolds, BodyBack);
+                _stance.Lead = i;
+                _changes = 0f;
+                // The answer is loaded while this hand still holds the blade.
+                CasterHandsArm other = _arms[1 - i];
+                if (hand != Hand.Both && other.Free) other.Motion.Script().Go(HandMotion.Return, RakeSeconds, _style.Loads(other), Pace.Snap);
                 Vector2 way  = travel == Vector2.zero ? new Vector2(-arm.Side, 0f) : travel;     // a thrust is swept aside
                 Vector3 clash = _fx.Eye.TransformPoint(-way.x * ClashAside, ClashUp - way.y * ClashOver, ClashAhead);
-                _style.Split(arm, Vector3.Lerp(arm.Rig.OnForearm(1.05f), clash, ClashNearness), _fx.Eye.TransformDirection(way));
+                _style.Split(arm, Vector3.Lerp(_fx.Eye.TransformPoint(grips.At), clash, ClashNearness), _fx.Eye.TransformDirection(way));
                 arm.SinceCast = 0f;
             }
         }
@@ -344,14 +387,16 @@ namespace Fenrir.Stage
         {
             if (on != _stance.Drawing)
             {
+                foreach (CasterHandsArm arm in _arms) if (!on && _stance.Drawn > DrawBreaks) arm.Flare = 1.2f;
+                _breathTime = on ? -DrawBreathSeconds * 0.25f : 0f;     // they reach out first
+                _stance.Drawing = on;
                 foreach (CasterHandsArm arm in _arms)
                 {
+                    if (!on && arm.Motion.Scripted) continue;     // a blow or a parry has ended the drawing: it goes on
                     arm.Motion.Stop();
-                    if (!on && _stance.Drawn > DrawBreaks) arm.Flare = 1.2f;
+                    if (!on) Back(arm);
                 }
-                _breathTime = 0f;
             }
-            _stance.Drawing = on;
             _stance.Drawn   = on ? Mathf.Clamp01(energy) : 0f;
         }
 
@@ -375,6 +420,7 @@ namespace Fenrir.Stage
         public void Throw(float weight)
         {
             _hurt = Mathf.Max(_hurt, Mathf.Clamp01(weight));
+            _changes = 0f;
             if (_fx.Shield.Up) _style.GuardBeaten();     // still up if the guard was lowered in this same frame
             _stance.Guarding = _stance.Drawing = false;
             _stance.Drawn = 0f;
@@ -425,6 +471,7 @@ namespace Fenrir.Stage
             _brace.Target = _braced && _stance.Ready ? Vector3.one : Vector3.zero;
             _brace.Advance(seconds);
             _eyes.Carry(_body.Degrees * ViewFollows, _body.Metres * ViewFollows);
+            if (_changes > 0f && (_changes -= seconds) <= 0f) ChangeLead();
             if (_stance.Lead != 0 && Still(_arms[0]) && Still(_arms[1]))
             {
                 _stance.Lead = 0;
@@ -477,17 +524,19 @@ namespace Fenrir.Stage
             {
                 CasterHandsArm arm = _arms[shot.Arm];
                 shot.Out  = true;
-                shot.From = shot.Last = arm.Rig.Palm + arm.Rig.FingerWay * 0.03f;      // the knuckles of a fist
+                shot.From = shot.Last = shot.Look == ThrownLook.Bloom ? arm.Rig.Palm + arm.Rig.PalmWay * BeforePalm : arm.Rig.Front;
                 shot.Bend = shot.Look == ThrownLook.Cinder || shot.Look == ThrownLook.Straight ? Vector3.zero : _fx.Eye.up * BendUp + _fx.Eye.right * (arm.Side * BendSide);
-                // A sweep's fire is where the hand has cut, not where it stopped.
-                if (shot.Look == ThrownLook.Wing) shot.From = shot.Last = arm.Rig.Palm - _fx.Eye.TransformDirection(shot.Line) * CutBack + _fx.Eye.forward * CutAhead;
+                if (shot.Held > 0f) shot.CutFrom = _fx.Eye.InverseTransformPoint(shot.Look == ThrownLook.Wing ? arm.Rig.Edge : arm.Rig.Front);
                 _style.Leave(ref shot);
                 Loosed++;
-                LooseWay = shot.Look == ThrownLook.Wing ? _fx.Eye.TransformDirection(shot.Line).normalized : (shot.Target - shot.From).normalized;
+                LooseWay = shot.Held > 0f ? _fx.Eye.TransformDirection(shot.Line).normalized : (shot.Target - shot.From).normalized;
             }
             if (!shot.Out) return;
+            if (shot.Age < shot.Held) { _style.Draw(ref shot, seconds); return; }
+            if (shot.Held > 0f && !shot.Let) { shot.Let = true; _style.Release(ref shot); }
+            float gone = Mathf.Max(shot.Leaves, shot.Held);
 
-            float share = Mathf.Clamp01((shot.Age - shot.Leaves) / Mathf.Max(1e-4f, shot.Lands - shot.Leaves));
+            float share = Mathf.Clamp01((shot.Age - gone) / Mathf.Max(1e-4f, shot.Lands - gone));
             Vector3 middle = (shot.From + shot.Target) * 0.5f + shot.Bend;
             Vector3 at = Vector3.Lerp(Vector3.Lerp(shot.From, middle, share), Vector3.Lerp(middle, shot.Target, share), share);
             _style.Fly(ref shot, at, share, seconds);
@@ -497,6 +546,15 @@ namespace Fenrir.Stage
             _style.Land(ref shot, shot.Target);
             Landed++;
         }
+
+        private void ChangeLead()
+        {
+            CasterHandsArm to = _arms[1 - _stance.Lead];
+            if (_stance.Fallen || _stance.Guarding || _stance.Drawing || to.Pours || to.Charge > 0f || to.Striking > 0f) return;
+            _stance.Lead = to.Index;
+            to.Motion.Script().Go(HandMotion.Chamber, GuardSeconds, _style.Waits(to, true), Pace.Even);
+        }
+        private float _changes;     // seconds until the fist at the ribs comes up to lead
 
         private bool Still(CasterHandsArm arm) => arm.Free && arm.SinceCast > HomeAfter && _stance.Ready;
 

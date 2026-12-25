@@ -15,7 +15,7 @@ Shader "Fenrir/Stage/SpellBody"
         _Fade ("How far it has come apart", Range(0, 1)) = 0
         _Power ("Power", Range(0, 2)) = 1
         _From ("Stream from, width there", Vector) = (0, 0, 0, 0.02)
-        _Point ("A stream that is a spear", Range(0, 1)) = 0
+        _Point ("A stream that is a spear; the end of a cut the hand still holds", Range(-1, 1)) = 0
         _To ("Stream to, width there", Vector) = (0, 0, 1, 0.1)
         _Hit ("Struck at xy, age, weight", Vector) = (0, 0, 10, 0)
     }
@@ -130,6 +130,7 @@ Shader "Fenrir/Stage/SpellBody"
                 half n = a.r * 0.55 + b.g * 0.45 - 0.5;
                 half painted = smoothstep(0.0, 0.10, _Grow * 1.12 - i.uv.x);
                 half ends = saturate(sin(i.uv.x * 3.14159) * 1.6);
+                ends = lerp(ends, saturate((_Point > 0.0 ? i.uv.x : 1.0 - i.uv.x) * 2.4), abs(_Point));     // full up to the hand
                 half v = (1.0 - i.uv.y) * 0.92 * ends + n * 1.9 * (0.22 + i.uv.y) - i.uv.y * 0.36 - (1.0 - ends) * 0.5 - _Fade * 1.3;
                 half cut = smoothstep(0.0, 0.26, v) * painted;
                 half lead = saturate(1.0 - i.uv.y * 9.0) * ends;

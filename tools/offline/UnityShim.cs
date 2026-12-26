@@ -27,6 +27,12 @@ namespace UnityEngine
         }
     }
 
+    public struct Vector2
+    {
+        public float x, y;
+        public Vector2(float x, float y) => (this.x, this.y) = (x, y);
+    }
+
     public struct Vector3
     {
         public float x, y, z;

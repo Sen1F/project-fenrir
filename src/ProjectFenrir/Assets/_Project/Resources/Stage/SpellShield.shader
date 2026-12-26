@@ -105,7 +105,7 @@ Shader "Fenrir/Stage/SpellShield"
                 {
                     // Short over the enemy, long only out at the sides, where nothing has to be read.
                     float s, c; sincos(v.at.x * 6.28318, s, c);
-                    float tall = (0.035 + 0.22 * smoothstep(0.62, 1.0, abs(c))) * lerp(0.5, 1.0, saturate(_Hot)), y = v.at.y;
+                    float tall = (0.035 + 0.22 * smoothstep(0.70, 1.0, abs(c))) * lerp(0.5, 1.0, saturate(_Hot)), y = v.at.y;
                     float2 q = float2(c, s);
                     world = TransformObjectToWorld(_Broken >= 0.0 ? 0.0 : OnPane(q * RIM) + float3(q * (tall * y * 0.75) + float2(0, tall * y * 0.6), 0) + _Trail.xyz * (y * y));
                 }

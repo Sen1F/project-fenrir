@@ -174,11 +174,13 @@ namespace Fenrir.Stage
                     if (!newborn) w.At += _handMoved[w.On - 1] * (GoesAlong * (1f - p.Age / w.Life));
                     Vector3 from = w.At - _hands[w.On - 1];
                     if (from.sqrMagnitude > Leash * Leash) p.Age += seconds * w.Life / LeftBehindSeconds;
-                    float hand = seconds > 1e-5f ? _handMoved[w.On - 1].magnitude / seconds : 0f;
-                    float aside = Vector3.Dot(from, eye.right), going = Vector3.Dot(w.Speed, eye.right);
-                    bool  off  = Mathf.Abs(aside) > Beside + hand * WiderBySpeed && aside * going > 0f;
-                    float most = hand + (off ? 0f : SidewaysLeast + SidewaysByRise * Mathf.Max(0f, w.Speed.y));
-                    if (Mathf.Abs(going) > most) w.Speed -= eye.right * (going - Mathf.Sign(going) * most);
+                    // Level with the ground in every direction: what drifts towards the eye is seen to drift outwards too.
+                    float hand = seconds > 1e-5f ? _handMoved[w.On - 1].magnitude / seconds : 0f, rise = w.Speed.y;
+                    Vector3 level = new Vector3(w.Speed.x, 0f, w.Speed.z), away = new Vector3(from.x, 0f, from.z);
+                    float most = hand + SidewaysLeast + SidewaysByRise * Mathf.Max(0f, rise), off = away.magnitude;
+                    if (off > Beside + hand * WiderBySpeed) level -= away * (Mathf.Max(0f, Vector3.Dot(level, away) / off - hand) / off);
+                    level = Vector3.ClampMagnitude(level, most);
+                    w.Speed = new Vector3(level.x, rise, level.z);
                 }
                 w.At += w.Speed * seconds;
                 if (w.At.y < ground + 0.01f) { w.At.y = ground + 0.01f; w.Speed.y = Mathf.Abs(w.Speed.y) * 0.3f; }

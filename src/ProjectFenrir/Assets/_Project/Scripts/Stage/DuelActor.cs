@@ -47,6 +47,8 @@ namespace Fenrir.Stage
         private const float HeatCooling   = 3.2f;     // per second
         private const float HeavyHeat     = 1.5f;
         private const float VeinsLent     = 0.45f;    // the share of the armour's fire that goes into the blade at full heat
+        private const float BladeDarkens  = 0.12f, BladeDarkest = 0.08f;     // seconds, and what is left of its cracks, while the other hand throws
+        private const float CheckedSeconds = 0.26f;   // how much of being knocked aside a blade shows that is only thrown back
         private const float HurtSeconds   = 0.45f;
         private const float DeathBurnsAfter   = 4.9f;
         private const float DeathBurnSeconds  = 2.4f;
@@ -75,11 +77,15 @@ namespace Fenrir.Stage
         private bool  _blowing;
         private BlowPacing _pacing;
         private float _blowElapsed, _blowUntil, _heatMost, _tense;
-        private float _heat, _hurt, _veins;
+        private float _heat, _hurt, _veins, _bladeVeins, _dark;
+        private bool  _throws;
+        private float _leaveAt = float.MaxValue;      // seconds into a clip that is not played to its end
 
         public IActorBody Body => _body;
         /// <summary>The hand without the sword, for what it throws.</summary>
         public Transform OffHand { get; private set; }
+        /// <summary>What it is doing is a throw, from the first moment of the warning on.</summary>
+        public bool Throwing => _blowing && _throws;
         public bool UsesModel => _body is ModelBody;
         public string Clip => _clip;
         public float ClipTime => _time;
@@ -99,6 +105,7 @@ namespace Fenrir.Stage
             if (actor._body.Has(ActorClips.Rush)) actor._rush = new Steps(actor._body, ActorClips.Rush, root.transform);
             foreach (Material m in actor._body.Skin.All) m.SetFloat(StageMaterials.Id.ShadowGround, at.y);
             actor._veins = actor._body.Skin.Metal.GetFloat(StageMaterials.Id.Veins);
+            actor._bladeVeins = actor._body.Skin.Blade.GetFloat(StageMaterials.Id.Veins);
             actor._feet = Footing.For(actor._body.Joints);
             actor.Advance(0f);
             return actor;
@@ -305,6 +312,7 @@ namespace Fenrir.Stage
             else if (_pulled) mainFrom = ReadyInClip;       // it is drawn back already
             Begin(lead, leadFrom, leadLasts, main ?? Take(ActorClips.For(blow)), mainFrom, join, untilContact);
             _blow     = blow;
+            _throws   = false;
             _heatMost = canBeGuarded ? 1f : HeavyHeat;
             _body.Skin.Blade.SetColor(StageMaterials.Id.HeatColor, canBeGuarded ? BlowHeat : HeavyHeatColour);
         }
@@ -316,6 +324,7 @@ namespace Fenrir.Stage
             if (clip == null) return false;
             Begin(null, 0f, 0f, clip, 0f, 0f, untilItLeaves);
             _heatMost = 0f;
+            _throws   = true;
             _closes   = false;
             return true;
         }
@@ -394,6 +403,13 @@ namespace Fenrir.Stage
             React(Take(ActorClips.Aside(blow)), ActorClips.Guard, 0f, same ? 0f : ReactBlend);
         }
 
+        /// <summary>Its blow bounces off a guard: the blade goes back too, but not far, and it has it in hand again at once.</summary>
+        public void Checked(Blow blow)
+        {
+            Aside(blow);
+            _leaveAt = CheckedSeconds;
+        }
+
         /// <summary>Marked by a hit that does not stop it.</summary>
         public void Flinch(float hurt) => _hurt = Mathf.Max(_hurt, hurt);
 
@@ -443,6 +459,7 @@ namespace Fenrir.Stage
             _clip   = clip;
             _time   = 0f;
             _stride = 1f;
+            _leaveAt = float.MaxValue;
             if (blend <= 0f) return;
             _blend.Change(ahead => _body.Pose(clip, ahead), blend, LongestJoin, ground);
             Settle();
@@ -515,7 +532,7 @@ namespace Fenrir.Stage
             }
 
             ClipTiming timing = _body.Timing(_clip);
-            Swinging = _clip == _main ? Mathf.Clamp01(1f - Mathf.Abs(_time - timing.Contact - SwingCentre) / SwingHalf) : 0f;
+            Swinging = _clip == _main && !_throws ? Mathf.Clamp01(1f - Mathf.Abs(_time - timing.Contact - SwingCentre) / SwingHalf) : 0f;
             if (_clip != _main || _time < timing.Length) return;
             _blowing = false;
             Swinging = 0f;
@@ -526,7 +543,7 @@ namespace Fenrir.Stage
         private void AdvanceClip(float seconds)
         {
             Swinging = 0f;
-            float from = _time, length = _body.Timing(_clip).Length;
+            float from = _time, length = Mathf.Min(_body.Timing(_clip).Length, _leaveAt);
             _time += seconds;
             Walked?.Invoke(_clip, from, _time < length ? _time : ActorClips.Loops(_clip) ? _time % length : length);
             if (_time < length) return;
@@ -560,6 +577,10 @@ namespace Fenrir.Stage
             }
             // A warning is read off the blade, so the cracks in the armour burn lower while it heats.
             _body.Skin.Metal.SetFloat(StageMaterials.Id.Veins, _veins * _kindled * (1f - VeinsLent * Mathf.Clamp01(_heat)));
+
+            // A throw is told by the hand that holds the fire; a sword that glows meanwhile would be taken for the blow.
+            _dark = Mathf.MoveTowards(_dark, Throwing ? 1f : 0f, seconds / BladeDarkens);
+            _body.Skin.Blade.SetFloat(StageMaterials.Id.Veins, _bladeVeins * Mathf.Lerp(1f, BladeDarkest, _dark));
 
             if (!_dead) return;
             _deadFor += seconds;

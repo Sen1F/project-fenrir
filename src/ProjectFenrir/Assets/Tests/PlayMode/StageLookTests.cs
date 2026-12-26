@@ -24,6 +24,8 @@ namespace Fenrir.Tests.PlayMode
         private const int    TimeoutMs      = 10 * 60 * 1000;
         private const int    Width = 2560, Height = 1600;
         private const float  Tell           = 0.9f, BeforeContact = 0.12f, AfterHit = 0.16f, Ease = 1.5f;
+        private const float  EarlyInThrow   = 0.20f;
+        private const int    CheckedPictures = 6;
         private const float  Near           = 0.5f, Flight = 0.15f, AfterStrike = 0.25f, StepsBefore = 0.20f;
         private const int    EvasionEvery   = 2;
         private const int    ParryFrames    = 5, PourCounts = 4;
@@ -244,6 +246,54 @@ namespace Fenrir.Tests.PlayMode
                 if (name == null) yield break;
                 yield return null;
                 Shoot(name);
+            }
+        }
+
+        /// <summary>A throw is told by its hand from the first moment on; a blade that meets a perfect guard goes back.</summary>
+        [UnityTest, Timeout(TimeoutMs)]
+        public IEnumerator What_tells_a_throw_and_a_perfect_guard_can_be_looked_at()
+        {
+            yield return Open();
+            DuelStage duel = _view.Duel;
+            Material blade = duel.Enemy.Body.Skin.Blade;
+            foreach (float metres in new[] { StageDuel.StalkMetres, 0f })
+            {
+                duel.Restore(Accent);
+                duel.Begin(metres);
+                yield return Go(Ease);
+                float lit = blade.GetFloat(StageMaterials.Id.Veins);
+                duel.EnemyThrows(Tell + Ease * 0.5f);
+                yield return Go(EarlyInThrow, $"throw_{metres:F0}_begins");
+                Assert.IsTrue(duel.Enemy.Throwing, "it should be throwing");
+                Assert.IsTrue(Array.Exists(duel.GetComponentsInChildren<FireBolt>(), b => !b.Flying && b.transform.GetChild(0).gameObject.activeSelf), "the fire should be in its hand");
+                Assert.Less(blade.GetFloat(StageMaterials.Id.Veins), lit * 0.5f, "its blade should have gone dark");
+                yield return Go(Ease * 0.4f, $"throw_{metres:F0}_later");
+            }
+            duel.BlowPulled();
+            yield return Go(Frame);
+            Assert.IsNull(duel.ThrownArrivesIn, "nothing should come of a throw that was broken off");
+
+            foreach (Blow blow in new[] { Blow.Left, Blow.Right })
+            {
+                duel.Restore(Accent);
+                duel.Begin(0f);
+                yield return Go(Ease);
+                duel.PlayerGuards(true);
+                duel.BlowStarted(blow, Tell, true);
+                yield return Go(Tell);
+                duel.BlowEnded(BlowEnd.GuardedPerfectly);
+                StringAssert.StartsWith(ActorClips.Aside(blow), duel.Enemy.Clip);
+                for (int i = 0; i < CheckedPictures; i++) yield return Go(AfterHit * 0.5f, $"checked_{blow}_{i}");
+                yield return Go(Ease * 0.5f);
+                Assert.AreEqual(ActorClips.Guard, duel.Enemy.Clip, "it should have its sword in hand again");
+            }
+            CollectionAssert.IsEmpty(_errors);
+
+            IEnumerator Go(float seconds, string name = null)
+            {
+                for (int frames = Mathf.Max(1, Mathf.RoundToInt(seconds / Frame)); frames > 0; frames--) _view.Advance(Frame);
+                yield return null;
+                if (name != null) Shoot(name);
             }
         }
 

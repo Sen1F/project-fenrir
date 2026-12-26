@@ -41,6 +41,7 @@ namespace Fenrir.Stage
         private const float DemoFlight = 0.05f;       // of a stroke that lands the moment it is asked for
         private const float CastSeen = 0.7f;          // seconds for which a cast still explains what lands
         private const float ShardFlight = 0.36f, ShardSize = 1.3f;     // what it throws: seconds in the air
+        private const float ShardLit = 0.10f, ShardAtFirst = 0.65f;     // seconds until the hand is alight, and how large the fire is then
         private const float DeathEmbersEvery = 0.22f, DeathEmbersFor = 2.8f, DeathEmbersFrom = 0.9f;
 
         private const float EnemyTrailStrength = 1.35f;
@@ -96,7 +97,7 @@ namespace Fenrir.Stage
             var disc = new MeshMaker();
             disc.Grid(2, 2, (c, r) => new Vector3(c - 0.5f, r - 0.5f, 0f), (c, r) => new Vector2(c, r));
             duel._disc  = place.Materials.Own(disc.Build("Disc"));
-            duel._shard = FireBolt.Create(root.transform, place.Materials, duel._disc, EmberSpark);
+            duel._shard = FireBolt.Create(root.transform, place.Materials, duel._disc, EmberSpark, duel._flame);
             duel._marks = EnemyMarks.Create(root.transform, place.Materials, duel._flame, duel._disc, accent);
             duel._enemy.Wait(duel._enemy.Furthest, onGuard: false);
             return duel;
@@ -250,15 +251,30 @@ namespace Fenrir.Stage
         /// <summary>For a blow that is thrown: seconds until it reaches the player, below nothing once it has. None for any other.</summary>
         public float? ThrownArrivesIn => !_throws ? null : _shardIn >= 0f ? _shardIn + ShardFlight : _shard.Left;
         private bool _throws;
+        private float _shardHeld;     // seconds it burns in the hand
 
+        // From the first moment of the warning the fire is in the hand, and grows until it leaves it.
         private void AdvanceShard(float seconds)
         {
+            if (_shardIn >= 0f && !_enemy.Throwing) DropShard();
             if (_shardIn >= 0f && (_shardIn -= seconds) < 0f)
             {
                 _shard.Throw(_enemy.OffHand.position, _eyes.Head.position + Vector3.down * 0.2f, Vector3.up * 0.3f, ShardSize, ShardFlight);
                 seconds = -_shardIn;      // it has been in the air only since it left the hand
             }
+            else if (_shardIn >= 0f)
+            {
+                float held = _shardHeld - _shardIn, grown = Mathf.Lerp(ShardAtFirst, 1f, held / Mathf.Max(_shardHeld, ShardLit));
+                _shard.Carry(_enemy.OffHand.position, ShardSize * grown * Mathf.Clamp01(held / ShardLit), _eyes.Head);
+            }
             _shard.Advance(seconds, _eyes.Head);
+        }
+
+        private void DropShard()
+        {
+            _shardIn = -1f;
+            _throws  = false;
+            _shard.Forget();
         }
 
         private void Hold(float seconds) => _stop = Mathf.Max(_stop, seconds);
@@ -303,6 +319,7 @@ namespace Fenrir.Stage
 
                 case BlowEnd.GuardedPerfectly:
                     _hands.WardStruck(0.35f, perfect: true);
+                    if (!_throws && _blow is Blow.Left or Blow.Right) _enemy.Checked(_blow);
                     _eyes.Knock(new Vector3(0.8f, way.x * 1.2f, -way.x), new Vector3(0f, 0f, 0.05f));
                     _eyes.Shake(0.35f);
                     Hold(StopPerfect);
@@ -330,7 +347,7 @@ namespace Fenrir.Stage
             _hands.Brace(true);
             untilContact += _behind;
             float leaves = Mathf.Max(0f, untilContact - ShardFlight);
-            if (_throws = _enemy.Throw(leaves)) _shardIn = leaves;
+            if (_throws = _enemy.Throw(leaves)) _shardIn = _shardHeld = leaves;
             else _enemy.Strike(Blow.Thrust, untilContact, canBeGuarded: true);
         }
 

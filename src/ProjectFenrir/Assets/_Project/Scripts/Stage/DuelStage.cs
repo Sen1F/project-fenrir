@@ -311,14 +311,14 @@ namespace Fenrir.Stage
                     break;
 
                 case BlowEnd.Guarded:
-                    _hands.WardStruck(1f, perfect: false);
+                    _hands.WardStruck(1f, perfect: false, _blow);
                     _eyes.Knock(new Vector3(-way.y * 2.4f + 1f, way.x * 2.6f, -way.x * 2f), new Vector3(way.x * 0.03f, way.y * 0.03f, -0.10f));
                     _eyes.Shake(0.45f);
                     Hold(StopGuarded);
                     break;
 
                 case BlowEnd.GuardedPerfectly:
-                    _hands.WardStruck(0.35f, perfect: true);
+                    _hands.WardStruck(0.35f, perfect: true, _blow);
                     if (!_throws && _blow is Blow.Left or Blow.Right) _enemy.Checked(_blow);
                     _eyes.Knock(new Vector3(0.8f, way.x * 1.2f, -way.x), new Vector3(0f, 0f, 0.05f));
                     _eyes.Shake(0.35f);

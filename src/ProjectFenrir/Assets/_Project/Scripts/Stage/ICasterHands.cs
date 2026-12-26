@@ -16,6 +16,8 @@ namespace Fenrir.Stage
         void Spell(Hand hand, string id, Vector3 target, float flight);
         void Ward(Hand hand, bool up);
         void WardStruck(float weight, bool perfect);
+        /// <summary>The same, met on the side this blow comes from.</summary>
+        void WardStruck(float weight, bool perfect, Blow blow);
         void Deflect(Hand hand, Blow blow);
         void Channel(bool on, float energy);
         void Conjure(Hand hand, bool held);

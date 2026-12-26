@@ -96,6 +96,9 @@ namespace Fenrir.Stage
         public static readonly FingerShape Brace   = new(new Vector4(-0.02f, -0.02f, 0f, 0.02f), new Vector4(0.42f, 0.40f, 0.42f, 0.46f), new Vector3(0.15f, 0.70f, 0.50f), 6f, new Vector2(14f, 5f));
         // Thrown apart, as far as they go.
         public static readonly FingerShape Flung   = new(new Vector4(-0.12f, -0.10f, -0.08f, -0.04f), new Vector4(0.10f, 0.08f, 0.09f, 0.14f), new Vector3(-0.25f, 0f, 0f), 18f);
+        // Held against a shield: open, with some give left in the fingers.
+        public static readonly FingerShape Warding = new(new Vector4(-0.10f, -0.06f, -0.03f, 0.02f), new Vector4(0.14f, 0.12f, 0.14f, 0.20f), new Vector3(-0.25f, 0.05f, 0.05f), 15f);
+        public static readonly FingerShape Bearing = new(new Vector4(-0.04f, 0.02f, 0.05f, 0.10f), new Vector4(0.24f, 0.20f, 0.24f, 0.30f), new Vector3(-0.15f, 0.10f, 0.15f), 12f);
         public static readonly FingerShape Cup     = new(new Vector4(0.12f, 0.16f, 0.20f, 0.24f), new Vector4(0.34f, 0.36f, 0.38f, 0.42f), new Vector3(-0.05f, 0.25f, 0.25f), 6f);
     }
 

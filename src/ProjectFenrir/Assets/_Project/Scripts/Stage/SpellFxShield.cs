@@ -1,66 +1,63 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace Fenrir.Stage
 {
     /// <summary>
-    /// The element held in the shape of a round shield before the forearm: plates of molten glass in three
-    /// depths with a wolf burnt into them, and a crown of flame. It catches at the fist and spirals
-    /// outwards; blows tip and crack its plates and knock some out for a while; let go, it is drawn back
-    /// into the fist; beaten, it goes dark and falls to the ground in pieces. The shader moves the plates.
+    /// The element held as a wide, shallow pane before the open hand: a burning edge round glass so thin that the
+    /// enemy is read through it, and a wolf's face glowing low in it. It spreads out of the hand; a blow bends its
+    /// edge and cracks it; let go, it is drawn back into the hand; beaten, it goes dark and falls in splinters.
+    /// The shader moves all of it.
     /// </summary>
     internal sealed class SpellFxShield
     {
         // The rules' guard counts from the press, so most of it is there within a few frames.
-        private const float FormSeconds = 0.12f, FormsFrom = 0.22f, LetGoSeconds = 0.15f, BrokenSeconds = 1.35f;
+        private const float FormSeconds = 0.12f, FormsFrom = 0.22f, LetGoSeconds = 0.10f, BrokenSeconds = 1.35f;
+        // Seconds of the rules, not of the picture: a stop must not keep the light in the way of the next warning.
+        private const float FlashSeconds = 0.10f;
         private const float TornByBlow = 0.42f, MendsPerSecond = 0.55f;
         private const float HeatEasing = 7f;
         private const float WarmSeconds = 0.10f;         // drawn once, unseen, as in SpellFxBodies
-        private const float LagSeconds = 0.05f, MostLag = 0.38f, LagEasing = 14f;
+        private const float LagSeconds = 0.05f, MostLag = 0.25f, LagEasing = 14f;
         private const float LongAgo = 10f;
         private const float Unculled = 60f;              // pieces fall far from where the shield was
+        private const float Deep = 0.10f;                // metres its middle stands before its edge
 
-        // Of the plates in each depth, from the one nearest the eye: how many, how far out, half their size.
-        private static readonly int[]   Plates  = { 13, 9, 6 };
-        private static readonly float[] Outwards = { 0.79f, 0.53f, 0.25f }, Broad = { 0.240f, 0.235f, 0.205f }, Long = { 0.240f, 0.235f, 0.215f };
-        private const int   CrownColumns = 72, CrownRows = 7, CrownSheets = 2;
-        private const float Chipped = 0.13f;
-
-        private static readonly Vector2[] Shard =
-        {
-            new Vector2(0f, 1.36f), new Vector2(0.60f, 0.62f), new Vector2(0.98f, -0.10f), new Vector2(0.60f, -0.90f),
-            new Vector2(-0.10f, -1.04f), new Vector2(-0.84f, -0.64f), new Vector2(-1.02f, 0.16f), new Vector2(-0.56f, 0.72f),
-        };
+        // Rings of splinters round the middle one. All corners lie on the same columns, so whole it has no seams.
+        private const int Columns = 96, RowsPerRing = 3;
+        private static readonly float[] Rings  = { 0f, 0.30f, 0.62f, 1.10f };     // a little past its edge, so that the light of a blow on it is drawn whole
+        private static readonly int[]   Pieces = { 5, 9, 14 };
+        private const float RingJitter = 0.05f, SideJitter = 0.5f;
+        // The flames stand on the part of the edge that is in view.
+        private const int   FlameColumns = 72, FlameRows = 5;
+        private const float FlamesFrom = -0.06f, FlamesTo = 0.56f;      // turns
 
         private static readonly int Seed = Id("_Seed"), Grow = Id("_Grow"), Gone = Id("_Gone"), Broken = Id("_Broken"), Torn = Id("_Torn"), Hot = Id("_Hot"),
-            Hit = Id("_Hit"), Perfect = Id("_Perfect"), Fist = Id("_Fist"), Trail = Id("_Trail"), Ground = Id("_Ground"), Over = Id("_Over"), Marks = Id("_Marks"), Face = Id("_WolfFace"),
+            Hit = Id("_Hit"), Flash = Id("_Flash"), Palm = Id("_Palm"), Trail = Id("_Trail"), Ground = Id("_Ground"), Face = Id("_WolfFace"),
             Edge = Id("_EdgeColour"), Body = Id("_BodyColour"), Core = Id("_CoreColour");
         private static int Id(string name) => Shader.PropertyToID(name);
 
-        private readonly MeshRenderer _view, _crown, _pieces;       // whole, the flames behind it, and the last one that broke
-        private readonly Material _look, _crownLook, _piecesLook;
-        private float _grown, _gone = 1f, _torn, _hot = 1f, _radius = 0.1f, _seed, _warm = WarmSeconds, _broken = LongAgo, _perfect = LongAgo;
-        private Vector4 _hit = new Vector4(0f, 0f, LongAgo, 0f);
-        private Vector3 _fist, _before, _lag;
+        private readonly MeshRenderer _view, _pieces;       // whole, and the last one that broke
+        private readonly Material _look, _piecesLook;
+        private float _grown, _gone = 1f, _torn, _hot = 1f, _seed, _warm = WarmSeconds, _broken = LongAgo, _flash;
+        private Vector4 _hit = new Vector4(0f, 1f, LongAgo, 0f);
+        private Vector3 _palm, _before, _lag;
 
         public bool Up { get; private set; }
         public float Grown => Up ? _grown : 0f;
         public Vector3 At => _view.transform.position;
-        public float Radius => _radius;
+        /// <summary>The middle of the edge that faces a blow from above.</summary>
+        public Vector3 Meets => At + ToEdge(Mathf.PI * 0.5f);
+        /// <summary>What is left of the light of a perfect block, 1 to 0.</summary>
+        public float Flashes => _flash;
 
         public SpellFxShield(Transform root, StageMaterials materials, float ground, in SpellColours colours)
         {
-            Mesh mesh = materials.Own(BuildPlates()), flames = materials.Own(BuildCrown());
+            Mesh mesh = materials.Own(Build());
             Texture2D face = materials.Own(WolfDrawing.FromFront());
             (_view, _look)         = Make(root, "Shield", mesh, materials, colours, face, ground);
             (_pieces, _piecesLook) = Make(root, "ShieldPieces", mesh, materials, colours, face, ground);
-            (_crown, _crownLook)   = Make(_view.transform, "ShieldCrown", flames, materials, colours, face, ground);
-            _crownLook.SetFloat(Over, (float)CompareFunction.Always);
-            _crownLook.SetFloat(Marks, (float)StencilOp.Keep);
-            _crownLook.renderQueue = _look.renderQueue - 1;
             _look.SetFloat(Gone, 1f);
-            _crownLook.SetFloat(Gone, 1f);
             _piecesLook.SetFloat(Broken, LongAgo);
         }
 
@@ -77,69 +74,79 @@ namespace Fenrir.Stage
 
         // ── Its mesh ──────────────────────────────────────────────────────────
 
-        private static Mesh BuildPlates()
+        private static Mesh Build()
         {
             var at = new List<Vector3>();
-            var plate = new List<Vector4>();
-            var shape = new List<Vector2>();
+            var cell = new List<Vector3>();
+            var lip = new List<Vector2>();
             var triangles = new List<int>();
             var random = new System.Random(7);
             float Any() => (float)random.NextDouble();
-            for (int ring = 0; ring < Plates.Length; ring++)
-            for (int i = 0; i < Plates[ring]; i++)
+
+            // Where each ring lies at each column. The outermost is the edge itself and stays round.
+            float Reach(int ring, int column)
             {
-                var own = new Vector4((i + 0.30f * (Any() - 0.5f)) / Plates[ring] * 2f * Mathf.PI, Outwards[ring] * (1f + 0.08f * (Any() - 0.5f)), Plates.Length - 1 - ring, Any());
-                var half = new Vector2(Broad[ring] * (0.92f + 0.2f * Any()), Long[ring] * (0.90f + 0.25f * Any()));
-                int middle = at.Count;
-                at.Add(Vector3.zero); plate.Add(own); shape.Add(new Vector2(0f, Any()));
-                for (int k = 0; k < Shard.Length; k++)
+                if (ring == 0 || ring == Rings.Length - 1) return Rings[ring];
+                float turn = column / (float)Columns * 2f * Mathf.PI;
+                return Rings[ring] + RingJitter * (Mathf.Sin(turn * 3f + ring) + 0.6f * Mathf.Sin(turn * 7f + ring * 2f));
+            }
+            Vector3 On(float reach, int column)
+            {
+                float turn = column / (float)Columns * 2f * Mathf.PI;
+                return new Vector3(Mathf.Cos(turn) * reach, Mathf.Sin(turn) * reach, 0f);
+            }
+
+            for (int ring = 0; ring < Pieces.Length; ring++)
+            {
+                int count = Pieces[ring];
+                var sides = new int[count + 1];
+                for (int k = 0; k < count; k++) sides[k] = Mathf.RoundToInt((k + SideJitter * (Any() - 0.5f)) * Columns / count);
+                sides[count] = sides[0] + Columns;
+                for (int k = 0; k < count; k++)
                 {
-                    at.Add(Vector2.Scale(Shard[k] + new Vector2(Any() - 0.5f, Any() - 0.5f) * (2f * Chipped), half));
-                    plate.Add(own);
-                    shape.Add(new Vector2(1f, Any()));
-                    triangles.AddRange(new[] { middle, middle + 1 + k, middle + 1 + (k + 1) % Shard.Length });
+                    int from = sides[k], to = sides[k + 1], middle = (from + to) / 2, first = at.Count;
+                    Vector3 centre = On((Reach(ring, middle) + Reach(ring + 1, middle)) * 0.5f, middle);
+                    centre.z = Any();
+                    for (int r = 0; r < RowsPerRing; r++)
+                    for (int c = from; c <= to; c++)
+                    {
+                        float share = r / (RowsPerRing - 1f);
+                        at.Add(On(Mathf.Lerp(Reach(ring, c), Reach(ring + 1, c), share), c));
+                        cell.Add(centre);
+                        lip.Add(new Vector2((c - from) / (float)(to - from) * 2f - 1f, share * 2f - 1f));
+                    }
+                    Weave(triangles, first, to - from + 1, RowsPerRing);
                 }
             }
-            return Finish("Shield", at, plate, shape, triangles);
-        }
 
-        // Two sheets of flame, one behind the other.
-        private static Mesh BuildCrown()
-        {
-            var at = new List<Vector3>();
-            var plate = new List<Vector4>();
-            var shape = new List<Vector2>();
-            var triangles = new List<int>();
-            for (int sheet = CrownSheets - 1; sheet >= 0; sheet--)
+            int flames = at.Count;
+            for (int r = 0; r < FlameRows; r++)
+            for (int c = 0; c < FlameColumns; c++)
             {
-                int first = at.Count;
-                for (int r = 0; r < CrownRows; r++)
-                for (int c = 0; c <= CrownColumns; c++)
-                {
-                    at.Add(new Vector3(c / (float)CrownColumns, r / (CrownRows - 1f), 0f));
-                    plate.Add(new Vector4(0f, 0f, Plates.Length + sheet, 0f));
-                    shape.Add(Vector2.zero);
-                }
-                for (int r = 0; r < CrownRows - 1; r++)
-                for (int c = 0; c < CrownColumns; c++)
-                {
-                    int a = first + r * (CrownColumns + 1) + c, b = a + CrownColumns + 1;
-                    triangles.AddRange(new[] { a, b, b + 1, a, b + 1, a + 1 });
-                }
+                at.Add(new Vector3(Mathf.Lerp(FlamesFrom, FlamesTo, c / (FlameColumns - 1f)), r / (FlameRows - 1f), 1f));
+                cell.Add(Vector3.zero);
+                lip.Add(Vector2.zero);
             }
-            return Finish("ShieldCrown", at, plate, shape, triangles);
-        }
+            Weave(triangles, flames, FlameColumns, FlameRows);
 
-        private static Mesh Finish(string name, List<Vector3> at, List<Vector4> plate, List<Vector2> shape, List<int> triangles)
-        {
-            var mesh = new Mesh { name = name };
+            var mesh = new Mesh { name = "Shield" };
             mesh.SetVertices(at);
-            mesh.SetUVs(0, plate);
-            mesh.SetUVs(1, shape);
+            mesh.SetUVs(0, cell);
+            mesh.SetUVs(1, lip);
             mesh.SetTriangles(triangles, 0);
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * Unculled);
             mesh.UploadMeshData(true);
             return mesh;
+        }
+
+        private static void Weave(List<int> triangles, int first, int columns, int rows)
+        {
+            for (int r = 0; r < rows - 1; r++)
+            for (int c = 0; c < columns - 1; c++)
+            {
+                int a = first + r * columns + c, b = a + columns;
+                triangles.AddRange(new[] { a, b, b + 1, a, b + 1, a + 1 });
+            }
         }
 
         // ── What happens to it ────────────────────────────────────────────────
@@ -149,8 +156,8 @@ namespace Fenrir.Stage
             if (Up) return;
             Up = true;
             _grown = FormsFrom;
-            _gone = _torn = 0f;
-            _hit.z = _perfect = LongAgo;
+            _gone = _torn = _flash = 0f;
+            _hit.z = LongAgo;
             _lag = Vector3.zero;
             _seed = Mathf.Repeat(_seed + 0.381966f, 1f);
         }
@@ -168,32 +175,37 @@ namespace Fenrir.Stage
             _piecesLook.SetFloat(Seed, _seed);
             _piecesLook.SetFloat(Hot, _hot);
             _piecesLook.SetVector(Hit, _hit);
+            _piecesLook.SetVector(Palm, _palm);
         }
 
-        /// <param name="where">On the disc, -1 to 1.</param>
-        public void Strike(Vector2 where, float weight, bool perfect)
+        /// <param name="turn">Where on its edge, in radians as the player sees it: 0 to the right, then upwards.</param>
+        public void Strike(float turn, float weight, bool perfect)
         {
-            if (perfect) { _torn = 0f; _perfect = 0f; return; }
-            _hit  = new Vector4(where.x, where.y, 0f, Mathf.Clamp(weight, 0.4f, 1.4f));
-            _torn = Mathf.Min(1f, _torn + TornByBlow * weight);
+            _hit = new Vector4(Mathf.Cos(turn) * Mathf.Sign(_view.transform.localScale.x), Mathf.Sin(turn), perfect ? LongAgo : 0f, perfect ? 0f : Mathf.Clamp(weight, 0.4f, 1.4f));
+            if (perfect) { _torn = 0f; _flash = 1f; }
+            else _torn = Mathf.Min(1f, _torn + TornByBlow * weight);
         }
 
-        public void Place(Vector3 at, Quaternion turn, float radius, Vector3 fist)
+        /// <summary>Off its middle to its edge, in the world, for a direction as in <see cref="Strike"/>.</summary>
+        public Vector3 ToEdge(float turn) => _view.transform.rotation * new Vector3(Mathf.Cos(turn) * Mathf.Abs(_view.transform.localScale.x), Mathf.Sin(turn) * _view.transform.localScale.y, 0f);
+
+        /// <param name="half">Half its width and height, metres. A width below 0 mirrors it, for the other hand.</param>
+        public void Place(Vector3 at, Quaternion turn, Vector2 half, Vector3 palm)
         {
-            _radius = radius;
-            _fist   = fist;
             _view.transform.SetPositionAndRotation(at, turn);
-            _view.transform.localScale = Vector3.one * radius;
+            _view.transform.localScale = new Vector3(half.x, half.y, Deep);
+            _palm = _view.transform.InverseTransformPoint(palm);
         }
 
+        /// <param name="rules">Seconds of the rules, which go on through a stop.</param>
         /// <param name="hot">0 embers, 1 fire, 2 white.</param>
-        public void Advance(float seconds, float hot)
+        public void Advance(float seconds, float rules, float hot)
         {
-            _hot     += (hot - _hot) * (1f - Mathf.Exp(-HeatEasing * seconds));
-            _hit.z   += seconds;
-            _perfect += seconds;
-            _broken  += seconds;
-            _torn     = Mathf.Max(0f, _torn - MendsPerSecond * seconds);
+            _hot    += (hot - _hot) * (1f - Mathf.Exp(-HeatEasing * seconds));
+            _hit.z  += seconds;
+            _broken += seconds;
+            _flash   = Mathf.Max(0f, _flash - rules / FlashSeconds);
+            _torn    = Mathf.Max(0f, _torn - MendsPerSecond * seconds);
             if (Up) _grown = Mathf.Min(1f, _grown + seconds * (1f - FormsFrom) / FormSeconds);
             else    _gone += seconds / LetGoSeconds;
             if (_warm > 0f) { _warm -= seconds; return; }
@@ -201,29 +213,23 @@ namespace Fenrir.Stage
             _pieces.enabled = _broken < BrokenSeconds;
             if (_pieces.enabled) _piecesLook.SetFloat(Broken, _broken);
 
-            _view.enabled = _crown.enabled = Up || _gone < 1f;
+            _view.enabled = Up || _gone < 1f;
             if (!_view.enabled) return;
             Transform view = _view.transform;
-            // The crown stays behind as the arm moves, and swings after it.
+            // The flames stay behind as the arm moves, and swing after it.
             Vector3 speed = _grown < 1f ? Vector3.zero : (view.position - _before) / Mathf.Max(1e-4f, seconds);
             _before = view.position;
             Vector3 lag = Vector3.ClampMagnitude(view.InverseTransformVector(speed) * -LagSeconds, MostLag);
             _lag += (lag - _lag) * (1f - Mathf.Exp(-LagEasing * seconds));
-            Tell(_look, view);
-            Tell(_crownLook, view);
-        }
-
-        private void Tell(Material look, Transform view)
-        {
-            look.SetFloat(Seed, _seed);
-            look.SetFloat(Grow, _grown);
-            look.SetFloat(Gone, Up ? 0f : Mathf.Clamp01(_gone));
-            look.SetFloat(Torn, _torn);
-            look.SetFloat(Hot, _hot);
-            look.SetFloat(Perfect, _perfect);
-            look.SetVector(Hit, _hit);
-            look.SetVector(Fist, view.InverseTransformPoint(_fist));
-            look.SetVector(Trail, _lag);
+            _look.SetFloat(Seed, _seed);
+            _look.SetFloat(Grow, _grown);
+            _look.SetFloat(Gone, Up ? 0f : Mathf.Clamp01(_gone));
+            _look.SetFloat(Torn, _torn);
+            _look.SetFloat(Hot, _hot);
+            _look.SetFloat(Flash, _flash);
+            _look.SetVector(Hit, _hit);
+            _look.SetVector(Palm, _palm);
+            _look.SetVector(Trail, _lag);
         }
     }
 }

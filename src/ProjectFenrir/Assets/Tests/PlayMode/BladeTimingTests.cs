@@ -25,14 +25,14 @@ namespace Fenrir.Tests.PlayMode
         private const float  FightSeconds  = 40f;
         private const int    MostFights    = 8, TimeoutMs = 15 * 60 * 1000;
         private const float  Endless       = 1e7f;      // health, so that nobody falls
-        private const float  FeetDownFor   = 0.08f;     // seconds before the contact
+        private const float  FeetDownFor   = 0.08f, AtContact = 0.018f;     // seconds before the contact
         private const float  AnswerAt      = 0.10f, GuardAt = 0.25f;
 
         private enum Answer { None, Guard, Step, Flick, Harry, InTurn }     // Harry: casts at it all the while, so that every landing stops the picture
 
         private PlaceView _view;
         private readonly Dictionary<string, (double worst, int seen)> _blows = new();
-        private readonly Dictionary<string, (int stepped, int seen)> _feet = new();     // blows, and those in which a foot was on a step of its own just before the contact
+        private readonly Dictionary<string, (int stepped, int late, int seen)> _feet = new();     // blows, those in which a foot was on a step of its own just before the contact, and those in which it still was then
 
         [TearDown]
         public void TearDown()
@@ -187,9 +187,11 @@ namespace Fenrir.Tests.PlayMode
                 stepping = -1;
                 return;
             }
-            _feet.TryGetValue(actor.Clip, out (int stepped, int seen) known);
+            _feet.TryGetValue(actor.Clip, out (int stepped, int late, int seen) known);
             if (stepping < 0) (known.seen, stepping) = (known.seen + 1, 0);
-            if (stepping == 0 && (actor.FootDoing(0) == "step" || actor.FootDoing(1) == "step")) (known.stepped, stepping) = (known.stepped + 1, 1);
+            bool steps = actor.FootDoing(0) == "step" || actor.FootDoing(1) == "step";
+            if (steps && stepping == 0) (known.stepped, stepping) = (known.stepped + 1, 1);
+            if (steps && stepping == 1 && untilContact <= AtContact) (known.late, stepping) = (known.late + 1, 2);
             _feet[actor.Clip] = known;
         }
 
@@ -205,7 +207,7 @@ namespace Fenrir.Tests.PlayMode
             File.WriteAllLines(Path.Combine(root, "stage-fight", $"blade_{framesPerSecond}.txt"), lines);
 
             lines.Clear();
-            foreach (KeyValuePair<string, (int stepped, int seen)> clip in _feet) lines.Add($"{clip.Key,-24} {clip.Value.stepped,4} of {clip.Value.seen,4} blows");
+            foreach (KeyValuePair<string, (int stepped, int late, int seen)> clip in _feet) lines.Add($"{clip.Key,-24} {clip.Value.stepped,4} just before the contact and {clip.Value.late,4} at it, of {clip.Value.seen,4} blows");
             lines.Sort(StringComparer.Ordinal);
             File.WriteAllLines(Path.Combine(root, "stage-fight", $"feet_{framesPerSecond}.txt"), lines);
         }

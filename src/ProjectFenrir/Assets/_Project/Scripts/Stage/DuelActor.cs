@@ -504,7 +504,7 @@ namespace Fenrir.Stage
             _body.Chest.rotation = Quaternion.Euler(flinch.z, 0f, -flinch.x) * _body.Chest.rotation;
             _player = player ?? _home + Vector3.back;
             Stand(seconds, _player);
-            _feet?.Advance(seconds, _dead, Struck);
+            _feet?.Advance(seconds, _dead, Struck, UntilContact);
             Colour(seconds);
         }
 

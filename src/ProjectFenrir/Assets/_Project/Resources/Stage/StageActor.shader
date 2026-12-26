@@ -179,7 +179,7 @@ Shader "Fenrir/Stage/Actor"
                 color += _StageEmberColor.rgb * half3(0.85, 0.36, 0.26) * _Glow * i.color.g * (0.8 + 0.4 * surface.r) * flicker;
 
                 half hot = _Edge * i.color.b;
-                color += _HeatColor.rgb * _Heat * (hot * 3.2 + _Edge * _HeatFlat * lerp(0.4, 1.0, surface.r));
+                color += _HeatColor.rgb * _Heat * (hot * 4.2 + _Edge * _HeatFlat * lerp(0.4, 1.0, surface.r));
                 color += _StageSunColor.rgb * hot * 0.22;
 
                 // Glowing lip of whatever is burning away.

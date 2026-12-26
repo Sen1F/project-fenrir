@@ -89,7 +89,7 @@ Shader "Fenrir/Stage/Glow"
                 half ends = saturate(min(uv.x, 1.0 - uv.x) * 4.0);
                 ends *= 2.0 - ends;
                 half foot = saturate((uv.y - tear * 0.06) * 16.0);
-                half tall = ends * lerp(0.30, 1.0, saturate(stand * 1.8 - 0.25)) * lerp(0.30, 1.0, beat);
+                half tall = ends * lerp(0.45, 1.0, saturate(stand * 1.8 - 0.25)) * lerp(0.50, 1.0, beat);
                 half body = tall * (0.25 + 0.75 * tongue) - uv.y + (tear - 0.45) * 0.5 * saturate(uv.y * 4.0) * tall;
                 half flame = saturate(body * 7.0) * foot * saturate((1.0 - uv.y) * 4.0);
 

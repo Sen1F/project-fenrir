@@ -517,7 +517,8 @@ namespace Fenrir.Stage
             // Behind a fist there is an arm, which would hide a cut that lies along it: it goes on past the knuckles.
             if (shot.Look != ThrownLook.Wing) b += Vector3.ProjectOnPlane(b - a, Fx.Eye.forward).normalized * PastFist;
             Vector3 line = Fx.Eye.InverseTransformDirection(b - a);
-            shot.Line = new Vector2(line.x, line.y);
+            // As it leaves, the hand is still where the cut begins: until it has gone some way, the cut runs as it was given.
+            if (line.x * line.x + line.y * line.y > LeastLine * LeastLine) shot.Line = new Vector2(line.x, line.y);
             shot.Size = Mathf.Max(LeastSheet, (b - a).magnitude * 0.5f);
             shot.From = shot.Last = (a + b) * 0.5f + Fx.Eye.forward * (shot.Size * SheetBows);
             PlaceCut(shot, shot.From, shot.Size);
@@ -545,7 +546,7 @@ namespace Fenrir.Stage
         private void Tail(in Shot shot, Vector3 cut, Vector3 sweep, float size)
             => Fx.Bodies.Span(shot.Tail, shot.Look == ThrownLook.Wing ? Arms[shot.Arm].Rig.Edge : Arms[shot.Arm].Rig.Front, 0.020f, cut + sweep * (size * TailReach), 0.050f);
         private const float PastFist = 0.050f, PastFistFull = 0.35f, BesideArm = 0.040f, BesideLeft = -0.010f, WickTall = 0.150f, WickRoot = 0.010f, WickWide = 0.034f, WickFollows = 0.55f, WickPoint = 0.5f, WickFlames = 6f, HookTall = 1.5f;
-        private const float TailPower = 1.2f, TailReach = 0.55f, TailLasts = 0.12f, TailHolds = 4f / 60f, EdgeFlames = 3f, SheetAhead = 1.06f, LeastSheet = 0.11f, SheetBows = 0.35f;
+        private const float TailPower = 1.2f, TailReach = 0.55f, TailLasts = 0.12f, TailHolds = 4f / 60f, EdgeFlames = 3f, SheetAhead = 1.06f, LeastSheet = 0.11f, LeastLine = 1e-3f, SheetBows = 0.35f;
 
         // From the knuckles to the enemy in one line. Its root lets go of the fist once its point is well on its way.
         private void Spear(in Shot shot, Vector3 point, float share)

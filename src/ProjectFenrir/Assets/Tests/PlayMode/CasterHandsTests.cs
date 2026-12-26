@@ -69,7 +69,9 @@ namespace Fenrir.Tests.PlayMode
 
         private void Listen(string message, string stack, LogType type)
         {
-            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) _errors.Add(message);
+            // A shape turned to no direction is only logged, not counted as a warning.
+            bool astray = message.StartsWith("Look rotation viewing vector is zero");
+            if (astray || type == LogType.Error || type == LogType.Exception || type == LogType.Assert) _errors.Add(message);
         }
 
         private void Build(StageQuality quality, int width, int height)

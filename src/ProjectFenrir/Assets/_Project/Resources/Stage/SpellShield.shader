@@ -1,5 +1,5 @@
 // A wide, shallow pane of the element, hung in front of an open hand and seen from behind. Only its edge
-// burns; the middle is thin glass with a few veins, and a wolf's face glows low in it. What is behind must stay
+// burns; the middle is thin glass, and its few veins run in the shape of a wolf's head. What is behind must stay
 // readable, so nothing in the middle is bright except for a moment where a blow meets the edge.
 // One mesh, one draw. Lengths are in shares of the pane: 1 is its edge; z points at the enemy.
 Shader "Fenrir/Stage/SpellShield"
@@ -17,6 +17,7 @@ Shader "Fenrir/Stage/SpellShield"
         _Hot ("0 embers, 1 fire, 2 white", Range(0, 2)) = 1
         _Hit ("Last blow: where, seconds ago, weight", Vector) = (0, 1, 10, 0)
         _Flash ("What is left of the light of a perfect block", Range(0, 1)) = 0
+        _Wakes ("How far the last blow has woken the wolf", Range(0, 1)) = 0
         _Palm ("Where the hand is", Vector) = (0, 0, 0, 0)
         _Trail ("What the flames lag behind by", Vector) = (0, 0, 0, 0)
         _Ground ("Height of the ground", Float) = 0
@@ -47,6 +48,7 @@ Shader "Fenrir/Stage/SpellShield"
                 float  _Broken;
                 float  _Ground;
                 half   _Flash;
+                half   _Wakes;
                 half   _Grow;
                 half   _Gone;
                 half   _Torn;
@@ -54,13 +56,17 @@ Shader "Fenrir/Stage/SpellShield"
                 half   _Glow;
             CBUFFER_END
 
-            TEXTURE2D(_WolfFace); SAMPLER(sampler_WolfFace);     // r strokes, g eyes: distance to their edge, a half on it
+            TEXTURE2D(_WolfVeins); SAMPLER(sampler_WolfVeins);   // r head, g lower jaw, b eyes: distance to their edge, a half on it
 
             #define TALL 0.85             // the pane's height against its width: distances on it are round
             #define RIM 0.982
             #define HOLDS 0.07            // it goes dark and stands a moment before it falls
-            #define FACE_AT float2(0.5625, 0.568)
-            #define FACE_SIZE float2(0.170, 0.200)
+            // As in WolfDrawing.cs; the way is the one its jaw opens, along the tilted head.
+            #define WOLF_FROM float2(-1.0, 0.10)
+            #define WOLF_SPAN float2(2.0, 1.0)
+            #define WOLF_REACH 0.08
+            #define WOLF_MIDDLE float2(0.350, 0.460)
+            #define JAW_WAY (float2(-0.4067, -0.9135) * 0.079)
             #define DENT 0.13
 
             struct Attributes
@@ -182,6 +188,8 @@ Shader "Fenrir/Stage/SpellShield"
                 half crack = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, q * 0.42 + bent + _Seed).g;
                 half vein  = saturate(1.0 - crack * (15.0 - 9.0 * m));
                 half palm  = exp(-length((q - _Palm.xy) * float2(1.0, TALL)) * 4.6);
+                float2 p = float2(q.x, q.y * TALL), offWolf = p - WOLF_MIDDLE;
+                vein *= 1.0 - 0.85 * exp(-dot(offWolf, offWolf) * 7.0);       // the head has veins of its own
                 half heat  = rim * 0.78 + soft * 0.20 + vein * vein * inside * (0.04 + 0.44 * palm + 0.34 * smoothstep(0.72, 1.0, r)) * smoothstep(0.30, 0.75, n)
                            + inside * (0.018 + 0.05 * n * n * smoothstep(0.45, 1.0, r));
 
@@ -204,15 +212,17 @@ Shader "Fenrir/Stage/SpellShield"
                 half cracked = saturate(1.2 - far * 1.7) * exp(-_Hit.z * 3.0) * _Hit.w + _Torn * 0.22 * smoothstep(0.4, 1.0, r);
                 if (cracked > 0.01) heat += saturate(1.0 - SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, q * 0.8 + bent + 0.3).g * 14.0) * cracked * inside * 0.75;
 
-                // The wolf: embers in its lines, coming and going, until a blow wakes it.
-                half wakes = max(flash, struck * 0.6), stroke = 0.0;
-                float2 f = (q - FACE_AT) / FACE_SIZE;
-                if (max(abs(f.x), abs(f.y)) < 1.0)
-                {
-                    half2 face = SAMPLE_TEXTURE2D_LOD(_WolfFace, sampler_WolfFace, f * 0.5 + 0.5, 0).rg - 0.5;
-                    stroke = smoothstep(-0.012, 0.05, face.x + (m - 0.5) * 0.16) * smoothstep(0.18, 0.62, m + 0.6 * wakes) * inside;
-                    heat += stroke * (0.19 + wakes) + smoothstep(-0.01, 0.04, face.y) * inside * (0.28 + 1.5 * wakes);
-                }
+                // The wolf: hardly brighter than the veins until a blow wakes its eyes and what lies nearest to the blow. The jaw
+                // opens a little at a perfect block and shuts with its light.
+                float2 at = (p + (half2(m, n) - 0.5) * 0.012 - WOLF_FROM) / WOLF_SPAN;
+                half3 wolf = SAMPLE_TEXTURE2D(_WolfVeins, sampler_WolfVeins, at).rgb;
+                if (_Flash > 0.0) wolf.g = SAMPLE_TEXTURE2D_LOD(_WolfVeins, sampler_WolfVeins, at - JAW_WAY * sqrt(_Flash) / WOLF_SPAN, 0).g;
+                wolf = (wolf - 0.5) * WOLF_REACH;
+                half ember = max(wolf.r, wolf.g), flickers = 0.25 + 0.95 * smoothstep(0.28, 0.66, m), wakes = _Wakes * exp(-far * far * 5.5);
+                half stroke = smoothstep(-0.0025, 0.0035, ember) * flickers;
+                half2 halo = saturate((exp(min(half2(ember, wolf.b), 0.0) * 60.0) - 0.10) / 0.9);
+                heat += inside * (stroke * (0.16 + wakes) + halo.x * (0.022 * flickers + 0.30 * wakes) + halo.y * (0.06 + 0.35 * _Wakes)
+                                + smoothstep(-0.003, 0.005, wolf.b) * (0.14 + 0.17 * m + saturate(wolf.b * 45.0) * 0.22 + 1.2 * _Wakes));
 
                 heat *= lerp(1.0, 0.62, cold);
                 half3 colour = Ramp(heat) * saturate(heat * 1.6) + half3(3.4, 3.0, 2.4) * saturate(spot + rim * white * 0.6);

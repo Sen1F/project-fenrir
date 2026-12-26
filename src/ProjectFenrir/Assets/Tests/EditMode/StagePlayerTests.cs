@@ -183,6 +183,75 @@ namespace Fenrir.Tests.EditMode
             Assert.AreEqual(PlayFate.Waiting, refused.Fate);
         }
 
+        [Test]
+        public void AnAnswer_IsCreditedToTheWishThatWasKept_NotToOneItReplaced()
+        {
+            static DuelEvent Ducked() => new(DuelEventType.PlayerDodged, side: StrikeSide.Center, detail: (int)Evasion.Duck);
+            var ledger = new StagePlayerLedger();
+            PlayInput Give(PlayMove move, float now, bool free)
+            {
+                PlayInput input = ledger.Begin(move, Hand.Right, false, now, free);
+                ledger.Count(input, now);
+                return input;
+            }
+            PlayInput replaced = Give(PlayMove.Duck, 0f, false);
+            Give(PlayMove.FlickDown, 0.17f, false);
+            PlayInput done = Give(PlayMove.Duck, 0.48f, true);
+            ledger.Hear(Ducked(), 0.50f);
+            Assert.AreEqual(PlayFate.Done, done.Fate);
+            Assert.AreEqual(PlayFate.Waiting, replaced.Fate);
+            Give(PlayMove.Duck, 0.88f, false);
+            ledger.Hear(Ducked(), 1.15f);
+            Assert.AreEqual(20.0, ledger.Lateness().Longest, 0.01);
+        }
+
+        [Test]
+        public void ADelayOfTheGames_IsStillFound()
+        {
+            var ledger = new StagePlayerLedger();
+            ledger.Count(ledger.Begin(PlayMove.Duck, Hand.Right, false, 0f, true), 0f);
+            ledger.Hear(new DuelEvent(DuelEventType.PlayerDodged, side: StrikeSide.Center, detail: (int)Evasion.Duck), 0.6f);
+            Assert.AreEqual(600.0, ledger.Lateness().Longest, 0.01);
+        }
+
+        [TestCase(PlayMove.Hold)]
+        [TestCase(PlayMove.Great)]
+        public void AHoldLetGoEarly_IsATap(PlayMove move)
+        {
+            (StagePlayerFingers fingers, StagePlayerLedger ledger) = Hands(PlayRig.Mouse);
+            fingers.Do(new PlayOrder(move, Hand.Right, 0.1f), 0f);
+            for (int i = 0; i < 12; i++) fingers.Step(i * Frame, Frame);
+            if (move == PlayMove.Great) ledger.Hear(Bolt(Hand.Left), 0.2f);
+            ledger.Hear(Bolt(Hand.Right), 0.2f);
+            Assert.AreEqual(0, ledger.Repeated);
+            Assert.AreEqual(1, ledger.CountOf(i => i.Move == PlayMove.Tap && i.Answered));
+        }
+
+        // A press on a busy hand is timed by the game from when that hand is free; on a free one it has no excuse.
+        [TestCase(false, 0)]
+        [TestCase(true, 1)]
+        public void ALongHoldReadAsATap_IsAFault_OnlyIfTheHandWasFree(bool free, int faults)
+        {
+            var ledger = new StagePlayerLedger();
+            ledger.Count(ledger.Begin(PlayMove.Hold, Hand.Right, false, 0f, free), 0.22f);
+            ledger.Hear(Bolt(Hand.Right), 0.5f);
+            Assert.AreEqual(faults, ledger.Repeated);
+        }
+
+        [Test]
+        public void ThePointer_StaysPut_InTheFrameAButtonComesUp()
+        {
+            StagePlayerFingers fingers = Hands(PlayRig.Mouse).fingers;
+            fingers.Rest(0.5f, 0.5f, atOnce: true);
+            fingers.Do(new PlayOrder(PlayMove.Tap, Hand.Right), 0f);
+            fingers.Rest(0.9f, 0.9f);
+            int i = 0;
+            do fingers.Step(i * Frame, Frame); while (fingers.Down.Count > 0 && ++i < 60);
+            Assert.AreEqual(0.5f, fingers.X, 1e-4f);
+            fingers.Step(++i * Frame, Frame);
+            Assert.IsTrue(fingers.X > 0.5f);
+        }
+
         // ── Contact ───────────────────────────────────────────────────────────
 
         [Test]
@@ -196,6 +265,19 @@ namespace Fenrir.Tests.EditMode
             contacts.Watch("idle", 0f, 0f, 0.6f);
             contacts.Landed(0.6f);
             Assert.AreEqual(1, contacts.Unseen);
+        }
+
+        [Test]
+        public void AThrowThatEndsTheFight_IsWaitedFor()
+        {
+            var contacts = new StagePlayerContacts();
+            contacts.ThrowLanded(4.49f);
+            Assert.IsTrue(contacts.ThrowDue);
+            contacts.ThrowArrived(4.50f);
+            Assert.IsFalse(contacts.ThrowDue);
+            contacts.Close();
+            Assert.AreEqual(1, contacts.Thrown);
+            Assert.AreEqual(0, contacts.NeverCame);
         }
 
         [Test]

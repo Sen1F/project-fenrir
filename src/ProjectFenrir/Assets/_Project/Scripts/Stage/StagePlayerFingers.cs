@@ -153,6 +153,7 @@ namespace Fenrir.Stage
         {
             // Each change falls on the frame nearest to its time, not on the first one after it.
             now += seconds * 0.5f;
+            bool pressed = _doing.Exists(d => d.Way.UsesMouse);
             for (int i = _doing.Count - 1; i >= 0; i--)
             {
                 Doing doing = _doing[i];
@@ -162,7 +163,7 @@ namespace Fenrir.Stage
                 // one to be seen in.
                 if (doing.Way.UsesMouse && !(doing.Way.IsFlick && doing.Frames == 0)) Move(doing, gone);
                 bool over = now >= doing.End && doing.Frames > 0 && (!doing.Way.IsFlick || doing.Seen);
-                CountIt(doing, over, now - seconds * 0.5f, gone);
+                CountIt(doing, over, now - seconds * 0.5f);
                 doing.Frames++;
                 doing.Seen |= Travelled(doing);
                 if (over) _doing.RemoveAt(i);
@@ -178,8 +179,9 @@ namespace Fenrir.Stage
                     Down.Add(doing.Touches[i]);
                 }
 
-            // Only with the buttons up, or going back would itself be a flick.
-            if (!_doing.Exists(d => d.Way.UsesMouse)) GoBack(PointerSpeed * seconds);
+            // Only with the buttons up, or going back would itself be a flick. The frame they come up in is still
+            // part of the press to the game: whoever moves within it has flicked.
+            if (!pressed && !_doing.Exists(d => d.Way.UsesMouse)) GoBack(PointerSpeed * seconds);
         }
 
         private void Move(Doing doing, float gone)
@@ -195,13 +197,16 @@ namespace Fenrir.Stage
         }
 
         /// <summary>The instant the game has all it needs to know which move this is.</summary>
-        private void CountIt(Doing doing, bool over, float now, float gone)
+        private void CountIt(Doing doing, bool over, float now)
         {
             if (doing.Input == null) return;
+            float held  = now - doing.Start;
+            bool longer = doing.Move == PlayMove.Hold || doing.Move == PlayMove.Great;
             bool known = doing.Way.IsFlick ? Travelled(doing)
-                       : doing.Move == PlayMove.Hold || doing.Move == PlayMove.Great ? gone >= GameConfig.StreamAfterSeconds + doing.Timing.Apart
+                       : longer ? held >= GameConfig.StreamAfterSeconds + doing.Timing.Apart
                        : false;
-            if (known || over) _ledger.Count(doing.Input, now, _gathers(doing.Move));
+            if (over && longer && !known) _ledger.CutShort(doing.Input, now, _gathers(PlayMove.Tap));
+            else if (known || over) _ledger.Count(doing.Input, now, _gathers(doing.Move));
         }
 
         private bool Travelled(Doing doing) => Math.Abs(X - doing.FromX) + Math.Abs(Y - doing.FromY) >= GameConfig.FlickScreenFraction;

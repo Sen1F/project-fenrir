@@ -36,6 +36,7 @@ namespace Fenrir.Stage
         public int   Repeats;        // further answers to this one input
 
         internal bool Free, Replaced, Interrupted;
+        internal PlayMove Meant;     // what it was begun as: a hold let go early is a tap
         internal int  FreeFrames;
 
         public bool Answered => Fate == PlayFate.Done || Fate == PlayFate.Kept;
@@ -68,7 +69,7 @@ namespace Fenrir.Stage
             bool watched = row.Shows != null || row.ByState;
             var input = new PlayInput
             {
-                Move = move, Hand = hand, AnyHand = anyHand, Begun = now, Free = free, Timed = true,
+                Move = move, Meant = move, Hand = hand, AnyHand = anyHand, Begun = now, Free = free, Timed = true,
                 Fate = watched ? PlayFate.Waiting : PlayFate.Unwatched,
             };
             _all.Add(input);
@@ -79,6 +80,7 @@ namespace Fenrir.Stage
         }
 
         private static bool IsCast(PlayMove move) => move <= PlayMove.Great;
+        private static bool IsLong(PlayMove move) => move == PlayMove.Hold || move == PlayMove.Great;
 
         /// <summary>The game has now been given all it needs to know which move this is.</summary>
         /// <param name="gathers">Seconds from the first touch that the rules themselves wait.</param>
@@ -90,6 +92,18 @@ namespace Fenrir.Stage
             if (!StagePlayerMoves.Of(input.Move).Kept) return;
             foreach (PlayInput older in _waiting)
                 if (older != input && StagePlayerMoves.Of(older.Move).Kept && older.Counts <= now && older.FreeFrames < FreeEnough) older.Replaced = true;
+        }
+
+        /// <summary>
+        /// A hold or a great cast was let go before the game could tell it from a tap: it is one, or one
+        /// with each hand, whatever was meant.
+        /// </summary>
+        public void CutShort(PlayInput input, float now, float gathers)
+        {
+            if (input == null || input.Counted || input.Fate != PlayFate.Waiting) return;
+            input.Move = PlayMove.Tap;
+            if (input.Hand == CastingHand.Both) input.AnyHand = true;
+            Count(input, now, gathers);
         }
 
         // ── The game's answers ────────────────────────────────────────────────
@@ -119,15 +133,24 @@ namespace Fenrir.Stage
 
         private void Shown(PlayRow row, CastingHand hand, float now)
         {
-            bool Fits(PlayInput i) => i.Move == row.Move && (!row.ByHand || i.AnyHand || i.Hand == hand);
+            // A press on a busy hand begins only once that is free, and is a hold only if it lasts long enough from there.
+            bool Waited(PlayInput i) => !i.Free && IsLong(i.Meant) && (row.Move == PlayMove.Tap || row.Move == PlayMove.Hold);
+            bool Fits(PlayInput i) => (i.Move == row.Move || i.Meant == row.Move || Waited(i)) && (!row.ByHand || i.AnyHand || i.Hand == hand || i.Hand == CastingHand.Both);
 
             // What is not kept has its only chance as it is given, so an older one was already turned down.
-            PlayInput input = row.Kept ? _waiting.Find(Fits) : _waiting.FindLast(Fits);
+            // Of those that are, the game keeps only the newest: one that was replaced or cut off since cannot
+            // be what is answered while there is another.
+            bool Alive(PlayInput i) => Fits(i) && !i.Replaced && !i.Interrupted;
+            PlayInput input = row.Kept ? _waiting.Find(Alive) : _waiting.FindLast(Alive);
+            bool alive = input != null;
+            input ??= _waiting.FindLast(Fits);
             if (input != null)
             {
-                input.Fate = input.Free ? PlayFate.Done : PlayFate.Kept;
+                input.Fate = input.Free && alive ? PlayFate.Done : PlayFate.Kept;
                 input.Late = input.Counted ? Math.Max(0f, now - input.Due) : 0f;
-                _waiting.Remove(input);
+                // Pressed with both hands: the other one may have an answer of its own.
+                if (row.ByHand && input.Hand == CastingHand.Both) (input.Hand, input.AnyHand) = (hand == CastingHand.Left ? CastingHand.Right : CastingHand.Left, false);
+                else _waiting.Remove(input);
                 return;
             }
             if (!row.Exact) return;
@@ -172,6 +195,7 @@ namespace Fenrir.Stage
 
         private void Settle(PlayInput input)
         {
+            if (input.Answered) { _waiting.Remove(input); return; }
             // What is not kept had its one chance as it was given.
             bool could = StagePlayerMoves.Of(input.Move).Kept ? input.FreeFrames >= FreeEnough : input.Free && input.FreeFrames > 0;
             input.Fate = input.Interrupted ? PlayFate.Interrupted
@@ -306,6 +330,9 @@ namespace Fenrir.Stage
                 Furthest = FormattableString.Invariant($"at {fight:F2} s of its fight, {_clip} stood at {shown:F3} s with its contact at {_contact:F3}, playing at {_rate:F2} of the fight's speed");
             Gaps.Add(gap);
         }
+
+        /// <summary>A throw has landed in the rules, and the picture has yet to show it arrive.</summary>
+        public bool ThrowDue => _landed >= 0f;
 
         // ── What it throws ────────────────────────────────────────────────────
 

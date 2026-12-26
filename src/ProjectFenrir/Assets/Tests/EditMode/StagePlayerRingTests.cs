@@ -195,6 +195,28 @@ namespace Fenrir.Tests.EditMode
             }
         }
 
+        // It gives a new order before the last is done with, so this is where an answer is most easily
+        // credited to the wrong one: a duck done in a frame, and booked as two thirds of a second late.
+        // By mouse, as in the app: with keys as well it would press the same hand's key and button at once.
+        [Test]
+        public void TheFranticPlayer_IsAnsweredAtOnce_AndOnlyForWhatItAsked()
+        {
+            int inputs = 0, unasked = 0;
+            double longest = 0;
+            string first = "";
+            for (int seed = 0; seed < Tries * 4; seed++)
+            {
+                StagePlayerLedger ledger = Play(PlayStyle.Wild, seed).bench.Ledger;
+                inputs  += ledger.All.Count;
+                unasked += ledger.Repeated;
+                longest  = Math.Max(longest, ledger.Lateness().Longest);
+                if (first.Length == 0 && ledger.Repeated > 0) first = $"seed {seed}: {string.Join(", ", ledger.Unasked)}";
+            }
+            string seen = $"{inputs} inputs, the latest answer after {longest:F0} ms, {unasked} answers nobody asked for ({first})";
+            Console.WriteLine(seen);
+            Assert.IsTrue(longest <= 2 * Frame * 1000.0 + 0.1 && unasked == 0, seen);
+        }
+
         [TestCase(PlayRig.Mouse, 60f)]
         [TestCase(PlayRig.Mouse, 120f)]
         [TestCase(PlayRig.Trackpad, 60f)]

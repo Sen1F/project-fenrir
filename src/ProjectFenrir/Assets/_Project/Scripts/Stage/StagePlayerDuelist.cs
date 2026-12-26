@@ -3,6 +3,7 @@ using System;
 using Fenrir.Casting;
 using Fenrir.Config;
 using Fenrir.Duel;
+using Fenrir.Presentation;
 
 namespace Fenrir.Stage
 {
@@ -171,6 +172,7 @@ namespace Fenrir.Stage
         private readonly System.Collections.Generic.HashSet<string> _was = new();
         private readonly bool[]  _held = new bool[2], _flicked = new bool[2];
         private readonly float[] _x = new float[2], _y = new float[2];
+        private readonly HandGesture[] _gestures = { new(CastingHand.Left), new(CastingHand.Right) };
         private float _clock;
 
         public readonly StagePlayerLedger Ledger = new();
@@ -231,17 +233,21 @@ namespace Fenrir.Stage
             int i = (int)hand;
             StagePlayerFingers fingers = Duelist.Fingers;
             bool mouse = fingers.Down.Contains(touches[0]), down = mouse || fingers.Down.Contains(touches[1]);
+            if (engine.IsCaster)
+            {
+                // Read by what reads it in the game: a click beside a key that is already held means nothing there.
+                _gestures[i].Frame(engine, down, Pressed(touches[0]) || Pressed(touches[1]), Pressed(touches[0]), fingers.X, fingers.Y, 1f);
+                return;
+            }
             if (down && !_held[i])
             {
                 _x[i] = fingers.X;
                 _y[i] = fingers.Y;
                 _flicked[i] = false;
-                if (engine.IsCaster) engine.HandPress(hand);
             }
             else if (!down && _held[i])
             {
-                if (engine.IsCaster) engine.HandRelease(hand);
-                else if (!_flicked[i]) engine.Jab();
+                if (!_flicked[i]) engine.Jab();
             }
             else if (down && mouse && !_flicked[i])
             {
@@ -258,7 +264,7 @@ namespace Fenrir.Stage
         // Without a kit the rules still know only the sword's intents.
         private static void Flick(DuelEngine engine, CastingHand hand, CastWay way)
         {
-            if (engine.IsCaster) engine.HandFlick(hand, way);
+            if (engine.IsCaster) engine.Sweep(way, hand);
             else engine.Slash((SlashDirection)(int)way);
         }
 

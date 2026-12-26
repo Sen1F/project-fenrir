@@ -3,24 +3,27 @@
 # time, every frame is saved, and the frames are cut into moments. Needs a development build. The app
 # opens a window behind the others and is silent; it keeps to a save folder and settings of its own.
 #
-#   tools/stage-record.sh [--app Fenrir.app] [--seeds "1 2 3"] [--poor-seed 1] [--hands mouse|trackpad]
+#   tools/stage-record.sh [--app Fenrir.app] [--seeds "5 19 14"] [--poor-seed 1] [--hands mouse|trackpad]
 #                         [--keep-raw]
 #
 # Everything goes to build/stage-record, which is emptied first:
 #   index.txt     what was found where, and what was not seen
-#   moments/      for each: frames/, sheet_*.jpg, motion.csv, hands.csv; three of them also side/ and side_sheet_*.jpg
-#   blind/        twenty warnings without names; blind-key.csv beside it holds the answers
+#   moments/      for each: frames/, sheet_*.jpg, motion.csv, hands.csv; the blows, the string and the stalk also side/ and side_sheet_*.jpg
+#   blind/        twenty warnings without names, a red one, two fakes, a throw and four that begin as a blow
+#                 is perfectly guarded among them; blind-key.csv beside it holds the answers
 #   film-…mp4     the won fight, uncut, with the game's sound. Made from the fixed steps: it is NOT a
 #                 recording in real time and hides every stutter. Those are in stage-play.sh's report
 #   play/         the scripted player's own report and story for each run (its frame times mean nothing)
 #
 # While the game runs it holds the lock that Unity runs under too, and waits for it first: see game-lock.sh.
+# Without --seeds it takes the three that stage-seeds.sh finds best, by the rules of this checkout: an app
+# of other rules needs seeds of its own.
 # It plays the good player with the first seed and the poor one, then further seeds only while moments are
 # missing. Leaves with 0 if everything was found, 1 if something is missing, 2 if it could not record,
 # as when the screen is locked.
 setopt no_unset pipe_fail
 SELF="$0"; ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP="$ROOT/build/macos/Fenrir.app"; SEEDS=(1 2 3); POOR=1; HANDS=mouse; KEEP=""
+APP="$ROOT/build/macos/Fenrir.app"; SEEDS=(); POOR=1; HANDS=mouse; KEEP=""
 OUT="$ROOT/build/stage-record"; TOOLS="$ROOT/tools/stage-record"
 OWNER_SAVE="$HOME/Library/Application Support/DefaultCompany/Fenrir/save.json"
 FIGHT_SECONDS=300       # of the game's time
@@ -43,7 +46,11 @@ while (( $# )); do
   esac
 done
 [[ "$HANDS" == (mouse|trackpad) ]] || sorry "Hands are 'mouse' or 'trackpad', not '$HANDS'."
-(( $#SEEDS )) || sorry "At least one seed is needed."
+if (( ! $#SEEDS )); then
+  SEEDS=(${=$("$ROOT/tools/stage-seeds.sh" 1 200 good best)})
+  (( $#SEEDS > 3 )) || sorry "No seeds were found. Name some with --seeds."
+  SEEDS=($SEEDS[1,3]); print -r -- "== seeds $SEEDS"
+fi
 for seed in $SEEDS $POOR; do [[ "$seed" == <-> ]] || sorry "'$seed' is not a seed: they are whole numbers."; done
 
 [[ -d "$APP" ]] || sorry "There is no app at $APP yet. Build it first, or name another with --app."

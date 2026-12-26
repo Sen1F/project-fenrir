@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Cuts recorded fights into what a reviewer needs: a folder for each moment with its pictures, contact
-sheets and motion table, the side view of three of them, a film, and a blind set of warnings.
+sheets and motion table, the side view of those that are judged by it, a film, and a blind set of warnings.
 
   cut.py out/raw/good-1 [out/raw/poor-1 ...] --out out --pictures path/to/the/picture/tool
 
@@ -24,6 +24,9 @@ LONGEST = 6 * RATE
 STALK = 3 * RATE
 ANSWER_TIME = 0.35           # seconds before contact at which a blind warning ends
 BLIND, BLIND_FRAMES = 20, 6
+# What must be among them, and how many of each: the rest is drawn from all the others.
+BLIND_ASKED = {"red": 1, "fake": 2, "thrown": 1, "after_perfect": 4}
+AFTER_PERFECT = 6            # frames between a perfect guard and the next warning that still make it "right after"
 
 # A foot should stand still while it is low in its clip and the clip itself does not move it.
 FOOT_LOW = 0.03              # metres above the lowest this foot gets
@@ -38,6 +41,8 @@ FALLING = ("death", "finisher")      # a body that goes down drags its feet, and
 FLINCH, FLINCH_FRAMES = 0.04, 4      # metres its chest moves within so many frames of a cast that lands
 MOST_UNMOVED = 0
 
+THROWN = 2                   # StringUse
+RED_STRING = "last_rites"    # it comes only after half health
 ANSWERS = {"StrikeHitPlayer", "StrikeBlocked", "StrikePerfectBlocked", "StrikeParried", "StrikeDodged"}
 
 
@@ -55,10 +60,13 @@ class Blow:
         self.start, self.fight = event["frame"], event["fight"]
         self.side, self.heavy, self.fake = event["side"].lower(), event["flag"], event["fake"]
         self.side = {"center": "overhead"}.get(self.side, self.side)
+        self.base = event["base"]
         self.string, self.index, self.of = string, event["detail"], event["count"]
         self.contact = None          # the frame it landed, was met or was avoided in
         self.answer = self.pulled = None
         self.evasion = None
+        self.thrown = False
+        self.after_perfect = False   # it begins as the one before is perfectly guarded, whose light may hide it
         self.end = None              # the first frame after which nothing of it is left
 
 
@@ -136,7 +144,7 @@ class Run:
         for e in self.events:
             kind = e["type"]
             if kind == "StringStarted":
-                string = {"start": e["frame"], "base": e["base"], "name": e["string"], "other": e["flag"], "count": e["count"], "blows": [], "end": None, "whole": False}
+                string = {"start": e["frame"], "base": e["base"], "name": e["string"], "other": e["flag"], "count": e["count"], "thrown": e["detail"] == THROWN, "blows": [], "end": None, "whole": False}
                 self.strings.append(string)
             elif kind == "TelegraphStarted":
                 blow = Blow(e, e["string"])
@@ -146,6 +154,7 @@ class Run:
                     string["other"] = string["other"] or e["string"] != string["base"]
                     string["name"] = e["string"]
                     string["blows"].append(blow)
+                    blow.thrown = string["thrown"]
             elif kind == "PlayerDodged":
                 evasion = ("left", "right", "duck", "back")[e["detail"]]
             elif kind in ANSWERS and blow and blow.contact is None:
@@ -155,6 +164,9 @@ class Run:
                 blow.pulled = e["frame"]
             elif kind == "StringEnded" and string:
                 string["end"], string["whole"] = e["frame"], True
+        for before, blow in zip(self.blows, self.blows[1:]):
+            blow.after_perfect = (before.fight == blow.fight and before.answer == "StrikePerfectBlocked"
+                                  and 0 <= blow.start - before.contact <= AFTER_PERFECT)
         for i, blow in enumerate(self.blows):
             following = next((b.start for b in self.blows[i + 1:] if b.fight == blow.fight), None)
             done = blow.contact if blow.contact is not None else blow.pulled if blow.pulled is not None else blow.start
@@ -276,9 +288,9 @@ def moments(run):
     for side in ("left", "right", "overhead", "low", "thrust"):
         for b in sorted((b for b in blows if b.side == side and not b.heavy), key=lambda b: (b.index != b.of - 1, b.answer == "StrikeParried")):
             yield f"blow_{side}", *window(b), [b.contact], f"the {side} blow, {b.answer}, blow {b.index + 1} of {b.of}"
-    for b in blows:
-        if b.heavy:
-            yield "blow_red", *window(b), [b.contact], f"a red {b.side} blow, {b.answer}"
+    # Of the string it keeps for after half health its other ending comes first.
+    for b in sorted((b for b in blows if b.heavy), key=lambda b: b.side != "overhead"):
+        yield "blow_red_late" if b.base == RED_STRING else "blow_red", *window(b), [b.contact], f"a red {b.side} blow, {b.answer}, blow {b.index + 1} of {b.of} of {b.string}"
     for b in run.blows:
         if b.fake and b.pulled is not None:
             yield "blow_fake", b.start, b.end + AFTER_RECOVERY, [b.pulled], f"the {b.side} blow as a fake; the mark is where it was pulled"
@@ -288,7 +300,7 @@ def moments(run):
         return s["start"], max(s["end"], s["blows"][-1].end) + AFTER_RECOVERY, [h for h in hits if h is not None]
 
     whole = [s for s in run.strings if s["whole"] and len(s["blows"]) == s["count"] and s["blows"]]
-    for s in whole:
+    for s in sorted(whole, key=lambda s: s["count"] != 3):
         if s["count"] >= 3:
             yield "string_of_three", *string(s), f"the string {s['name']}, {s['count']} blows"
     for s in whole:
@@ -362,11 +374,11 @@ def moments(run):
         yield "player_dies", e["frame"] - RATE, e["frame"] + 3 * RATE, [e["frame"]], "the player falls"
 
 
-WANTED = ["blow_left", "blow_right", "blow_overhead", "blow_low", "blow_thrust", "blow_red", "blow_fake", "string_of_three",
+WANTED = ["blow_left", "blow_right", "blow_overhead", "blow_low", "blow_thrust", "blow_red", "blow_red_late", "blow_fake", "string_of_three",
           "string_fork_usual", "string_fork_other", "parry", "guard", "clean_hit", "sidestep", "duck", "step_back",
           "tap_1", "tap_2", "tap_3", "flick_left", "flick_right", "flick_up", "flick_down", "guard_break", "pour_to_finisher",
           "draw_broken_off", "stalk_and_close_in", "half_health", "enemy_dies", "player_dies"]
-FROM_THE_SIDE = {"blow_overhead", "string_of_three", "stalk_and_close_in"}
+FROM_THE_SIDE = {"blow_left", "blow_right", "blow_overhead", "blow_low", "blow_thrust", "blow_red", "blow_red_late", "string_of_three", "stalk_and_close_in"}
 
 
 def choose(runs):
@@ -440,34 +452,71 @@ def write_moment(name, chosen, out):
     return jobs
 
 
+def seen_whole(name, run, first, last):
+    """How much of a moment the side view shows the whole body in, from its feet to its blade."""
+    if name not in FROM_THE_SIDE or "side_whole" not in run.rows[0]:
+        return ""
+    n = sum(run.rows[i]["side_whole"] == "1" for i in range(first, last + 1))
+    return f"; from the side, whole in {n} of {last - first + 1} frames"
+
+
 def blind_warnings(runs):
     pool = []
     for run in runs:
         for b in run.blows:
-            # A fake never lands: it is shown up to the moment it would have to be told apart, or was pulled.
             stop = b.contact if b.contact is not None else b.pulled
             if stop is None:
                 continue
-            shown = [i for i in range(b.start, stop) if run.rows[i]["to_contact"] and number(run.rows[i]["to_contact"]) >= ANSWER_TIME]
+            # A fake never lands, so nobody has to have answered it before it is pulled.
+            shown = [i for i in range(b.start, stop) if b.fake or run.rows[i]["to_contact"] and number(run.rows[i]["to_contact"]) >= ANSWER_TIME]
             if len(shown) >= BLIND_FRAMES:
                 pool.append((run, b, shown[-BLIND_FRAMES:]))
     return pool
 
 
-def write_blind(runs, out, chance):
-    pool = blind_warnings(runs)
+def kinds(b):
+    """Which of the asked kinds a warning is of."""
+    return {kind for kind, is_so in (("red", b.heavy), ("fake", b.fake), ("thrown", b.thrown), ("after_perfect", b.after_perfect)) if is_so}
+
+
+def blind_lacks(warnings):
+    """The asked kinds there are too few of, as names for what is missing."""
+    lacks = ["blind_set"] if len(warnings) < BLIND else []
+    return lacks + ["blind_" + kind for kind, asked in BLIND_ASKED.items() if sum(kind in kinds(b) for _, b, _ in warnings) < asked]
+
+
+def pick_blind(pool, chance):
+    pool = list(pool)
     chance.shuffle(pool)
-    groups = defaultdict(list)
-    for item in pool:
-        b = item[1]
-        groups["fake" if b.fake else "red" if b.heavy else b.side].append(item)
     picked = []
-    # Turn by turn, so that the rare ones are among them however few there were.
-    while len(picked) < BLIND and any(groups.values()):
-        for name in sorted(groups):
-            if groups[name] and len(picked) < BLIND:
-                picked.append(groups[name].pop())
+
+    def take(item):
+        pool.remove(item)
+        picked.append(item)
+
+    def rarest(items):
+        # Of the blow there is least of so far; the shuffle decides between equals.
+        return min(items, key=lambda item: sum(p[1].side == item[1].side for p in picked))
+
+    # The asked kinds first, and of a fake or a throw no more than asked: more would give the answers a pattern.
+    for kind, asked in BLIND_ASKED.items():
+        while sum(kind in kinds(p[1]) for p in picked) < asked:
+            of_it = [item for item in pool if kind in kinds(item[1])]
+            if not of_it:
+                break
+            # One that is of no other kind, where there is one, so that each stands for itself.
+            take(rarest([item for item in of_it if len(kinds(item[1])) == 1] or of_it))
+    while len(picked) < BLIND:
+        rest = [item for item in pool if not kinds(item[1]) & {"fake", "thrown"}] or pool
+        if not rest:
+            break
+        take(rarest(rest))
     chance.shuffle(picked)
+    return picked
+
+
+def write_blind(runs, out, chance):
+    picked = pick_blind(blind_warnings(runs), chance)
     folder = os.path.join(out, "blind")
     os.makedirs(folder)
     jobs, key = [], []
@@ -477,13 +526,13 @@ def write_blind(runs, out, chance):
             shutil.copyfile(frame(run, "main", i), os.path.join(folder, f"{n:02d}", f"{k}.jpg"))
         jobs.append({"kind": "sheet", "out": os.path.join(folder, f"{n:02d}.jpg"), "columns": 3, "rows": 2, "wide": 640,
                      "cells": [{"file": frame(run, "main", i), "text": str(k)} for k, i in enumerate(frames, 1)]})
-        key.append([f"{n:02d}", b.side, "red" if b.heavy else "", "fake" if b.fake else "", b.string, f"{b.index + 1} of {b.of}", run.name, frames[0], frames[-1],
+        key.append([f"{n:02d}", b.side, "red" if b.heavy else "", "fake" if b.fake else "", "thrown" if b.thrown else "", "after a perfect guard" if b.after_perfect else "", b.string, f"{b.index + 1} of {b.of}", run.name, frames[0], frames[-1],
                     f"{number(run.rows[frames[-1]]['to_contact']):.3f}", f"{(frames[-1] - b.start) / RATE:.3f}"])
     with open(os.path.join(out, "blind-key.csv"), "w", newline="") as f:
         table = csv.writer(f)
-        table.writerow(["warning", "blow", "red", "fake", "string", "place", "run", "first_frame", "last_frame", "seconds_to_contact", "seconds_of_warning_seen"])
+        table.writerow(["warning", "blow", "red", "fake", "thrown", "after", "string", "place", "run", "first_frame", "last_frame", "seconds_to_contact", "seconds_of_warning_seen"])
         table.writerows(key)
-    return jobs, len(picked), {name: sum(1 for k in key if (k[3] or k[2] or k[1]) == name) for name in ("fake", "red")}
+    return jobs, picked
 
 
 def cull(runs):
@@ -546,8 +595,7 @@ def main():
         return 0
     if asked.missing:
         lacking = missing(chosen)
-        if len(blind_warnings(runs)) < BLIND:
-            lacking.append("blind_set")
+        lacking += blind_lacks(blind_warnings(runs))
         print(" ".join(lacking))
         return 0
 
@@ -559,7 +607,7 @@ def main():
             break
     for name in sorted(chosen):
         jobs += write_moment(name, chosen[name], asked.out)
-    blind, count, rare = write_blind(runs, asked.out, random.Random(asked.shuffle) if asked.shuffle is not None else random.SystemRandom())
+    blind, picked = write_blind(runs, asked.out, random.Random(asked.shuffle) if asked.shuffle is not None else random.SystemRandom())
     jobs += blind
     with open(os.path.join(asked.out, "index.txt"), "w") as f:
         for run in runs:
@@ -572,10 +620,12 @@ def main():
         for name in WANTED + sorted(set(chosen) - set(WANTED)):
             if name in chosen:
                 run, first, last, marks, what = chosen[name]
-                f.write(f"{name:20} {run.name:10} frames {first}-{last}, {(last - first + 1) / RATE:.1f} s: {what}\n")
+                f.write(f"{name:20} {run.name:10} frames {first}-{last}, {(last - first + 1) / RATE:.1f} s: {what}{seen_whole(name, run, first, last)}\n")
             else:
                 f.write(f"{name:20} NOT SEEN in these runs\n")
-        f.write(f"\nblind: {count} warnings, {rare['fake']} fakes and {rare['red']} red ones among them. The answers are in blind-key.csv.\n")
+        among = ", ".join(f"{sum(kind in kinds(b) for _, b, _ in picked)} {kind.replace('_', ' ')} (asked: {asked})" for kind, asked in BLIND_ASKED.items())
+        f.write(f"\nblind: {len(picked)} warnings, among them {among}. The answers are in blind-key.csv.\n")
+        f.write(f"Each ends {ANSWER_TIME} s before the blow lands. A fake is shown until it is pulled: nothing lands, so there is that long to see it.\n")
     with open(os.path.join(asked.out, "body.txt"), "w") as f:
         f.write("\n".join(measures(runs)[0]) + "\n")
     todo = os.path.join(asked.out, "jobs.json")

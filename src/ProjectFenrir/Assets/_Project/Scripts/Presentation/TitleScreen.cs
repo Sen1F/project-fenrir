@@ -45,8 +45,8 @@ namespace Fenrir.Presentation
         private const float HaloXMax          = 0.75f;
         private const float HaloYMin          = 0.50f;
         private const float HaloYMax          = 0.98f;
-        private const float HaloAlphaLow      = 0.10f;
-        private const float HaloAlphaHigh     = 0.20f;
+        private const float HaloAlphaLow      = 0.03f;
+        private const float HaloAlphaHigh     = 0.07f;
         private const float HaloBreathSeconds = 6f;
 
         private const float ButtonXMin        = 0.34f;

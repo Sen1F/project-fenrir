@@ -99,8 +99,19 @@ namespace Fenrir.Presentation
             EmberBright = 0.8f, Rim = 0f, Vignette = 0.90f,
         };
 
+        /// <summary>Not a part of the forest a run goes through: the night the ravine lies in, behind the title.</summary>
+        public const string ZoneTitle = "title";
+
         private static readonly Look[] Zones =
         {
+            new Look // Cold, dark blue, with a last glow behind the ground.
+            {
+                Zone = ZoneTitle, SkyTop = C(0.022f, 0.032f, 0.058f), SkyLow = C(0.110f, 0.160f, 0.240f),
+                Glow = C(1.00f, 0.40f, 0.12f), GlowStrength = 0.30f, GlowY = 0.05f,
+                Far = C(0.062f, 0.088f, 0.135f), Mid = C(0.026f, 0.034f, 0.050f), Near = C(0.012f, 0.014f, 0.020f),
+                Ember = C(1.00f, 0.50f, 0.18f), EmberRate = 3f, EmberSpeed = 0.8f, EmberSpread = 1f,
+                EmberBright = 1f, Rim = 0f, Vignette = 0.85f,
+            },
             new Look // Edge of the forest at dusk: grey-violet, a thin ember line low down.
             {
                 Zone = RunPath.ZoneThreshold, SkyTop = C(0.10f, 0.09f, 0.15f), SkyLow = C(0.30f, 0.22f, 0.30f),

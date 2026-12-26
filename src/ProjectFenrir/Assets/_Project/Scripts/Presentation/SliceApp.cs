@@ -220,7 +220,7 @@ namespace Fenrir.Presentation
         {
             Art.Hold(System.Array.Empty<string>());
             Feedback.Ambience(SoundCue.AmbienceForest);
-            Backdrop.SetZone(RunPath.ZoneThreshold, night: false);
+            Backdrop.SetZone(Backdrop.ZoneTitle, night: false);
             Backdrop.SetAccent(Accent);
             Backdrop.SetDim(TitleDim, DimChangeSeconds);
 

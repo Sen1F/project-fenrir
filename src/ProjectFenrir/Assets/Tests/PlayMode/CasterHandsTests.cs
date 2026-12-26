@@ -614,7 +614,7 @@ namespace Fenrir.Tests.PlayMode
         private static readonly int[] LinkPictures = { 1, 4, 6, 9, 12, 16 };
 
         /// <summary>The blows that follow a blocked one in the Revenant's strings, with their shortest warning as written and the shortest the rules can make of it.</summary>
-        private static List<(Blow first, Blow then, float written, float shortest)> Links()
+        internal static List<(Blow first, Blow then, float written, float shortest)> Links()
         {
             EnemyDefinition enemy = EnemyRoster.Parse(File.ReadAllText(Path.Combine(Application.streamingAssetsPath, "Config/EnemyDefinitions.json"))).Get("ash_revenant");
             float quickest = Mathf.Min(GameConfig.WindupScaleByRating) * GameConfig.DifficultyTellLength / enemy.TempoFactor;

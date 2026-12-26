@@ -18,7 +18,7 @@ namespace Fenrir.Stage
         private const float SkimLift = 0.025f, SkimMost = 0.07f, SkimRate = 30f, GoingRate = 20f;    // a foot carried along low is picked up, by its speed
         private const float LetGoSeconds = 0.10f;
         private const float CarriedAbove = 1.0f, HoldsFor = 0.10f;       // while a blow comes: metres per second at which its movement moves the foot, and the seconds before the contact in which both stand
-        private const float QuickestStep = 0.05f, DownBefore = 0.03f;
+        private const float QuickestStep = 0.05f, DownBefore = 0.04f;
         private const float DownSeconds  = 0.35f;                         // a falling body gives up its feet over this long
         private const float Straightest  = 0.999f;
 
@@ -119,7 +119,9 @@ namespace Fenrir.Stage
             if (leg.Planted)
             {
                 Vector3 off = Flat(wanted - leg.At);
-                if (high > HighAbove || carried)
+                // In the lunge the foot behind is drawn after the body on its toes. A step would take it off the ground as the blow lands.
+                bool drawn = _untilContact < HoldsFor && OutOfReach(leg);
+                if (high > HighAbove || carried || drawn)
                 {
                     leg.Planted = false;
                     leg.Off     = -off;

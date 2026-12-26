@@ -26,6 +26,7 @@ namespace Fenrir.Tests.PlayMode
         private const int    MostFights    = 8, TimeoutMs = 15 * 60 * 1000;
         private const float  Endless       = 1e7f;      // health, so that nobody falls
         private const float  FeetDownFor   = 0.08f, AtContact = 0.018f;     // seconds before the contact
+        private const float  StepsAllowed  = 0.02f;     // of the blows of one kind: a body that was shoved just before may have to
         private const float  AnswerAt      = 0.10f, GuardAt = 0.25f;
 
         private enum Answer { None, Guard, Step, Flick, Harry, InTurn }     // Harry: casts at it all the while, so that every landing stops the picture
@@ -72,6 +73,9 @@ namespace Fenrir.Tests.PlayMode
             }
             Write(framesPerSecond);
             Assert.IsEmpty(late, "Off the rules' time: " + string.Join("; ", late));
+            foreach (KeyValuePair<string, (int stepped, int late, int seen)> clip in _feet)
+                if (clip.Value.late > clip.Value.seen * StepsAllowed) late.Add($"{clip.Key} in {clip.Value.late} of {clip.Value.seen}");
+            Assert.IsEmpty(late, "A foot was still on a step of its own as the blow landed: " + string.Join("; ", late));
         }
 
         // ── One fight with one string ─────────────────────────────────────────
@@ -182,7 +186,7 @@ namespace Fenrir.Tests.PlayMode
         // The clips have both feet down by then, so a foot that is lifted there is lifted by the footing alone.
         private void WatchFeet(DuelActor actor, float untilContact, ref int stepping)
         {
-            if (!(untilContact >= 0f && untilContact <= FeetDownFor))
+            if (actor.Body.Timing(actor.Clip).Contact <= 0f || !(untilContact >= 0f && untilContact <= FeetDownFor))
             {
                 stepping = -1;
                 return;
@@ -195,21 +199,82 @@ namespace Fenrir.Tests.PlayMode
             _feet[actor.Clip] = known;
         }
 
-        private void Write(int framesPerSecond)
+        /// <summary>
+        /// Every two blows that follow each other in the strings, the first one blocked: the second starts late in its own
+        /// clip, past the steps it is made of, and both feet must be down all the same when it lands.
+        /// </summary>
+        [UnityTest, Timeout(TimeoutMs)]
+        public IEnumerator Feet_are_down_when_a_blow_follows_a_blocked_one([Values(30, 60)] int framesPerSecond)
+        {
+            _view = PlaceView.Create(null, PlaceId, StageQuality.Mac, Color.red);
+            yield return null;
+            DuelStage duel = _view.Duel;
+            float frame = 1f / framesPerSecond;
+            var up    = new List<string>();
+            var lines = new List<string>();
+            var links = CasterHandsTests.Links();
+            Assert.IsNotEmpty(links);
+
+            void Go(float seconds) { for (float t = 0f; t < seconds; t += frame) _view.Advance(frame); }
+
+            foreach ((Blow first, Blow then, float written, float shortest) in links)
+            {
+                foreach (float tell in new[] { written, shortest })
+                foreach (BlowEnd end in new[] { BlowEnd.Guarded, BlowEnd.GuardedPerfectly })
+                {
+                    duel.Restore(Color.red);
+                    duel.Begin(0f);
+                    Go(RestsFor);
+                    duel.PlayerGuards(true);
+                    Go(GuardUpFor);
+                    duel.BlowStarted(first, FirstTell, true);
+                    for (int i = 0; i < MostFrames && duel.Enemy.UntilContact > frame * 0.5f; i++) _view.Advance(frame);
+                    duel.BlowEnded(end);
+                    duel.BlowStarted(then, tell, then != Blow.Heavy);
+
+                    int steps = 0, frames = 0;
+                    string left = "", right = "";
+                    // The last picture before it lands is the one that is seen to land.
+                    for (int i = 0; i < MostFrames && !float.IsPositiveInfinity(duel.Enemy.UntilContact); i++)
+                    {
+                        (left, right) = (duel.Enemy.FootDoing(0), duel.Enemy.FootDoing(1));
+                        _view.Advance(frame);
+                        frames++;
+                        if (left == "step" || right == "step") steps++;
+                    }
+                    string which = $"{first} then {then} in {tell:F2} s, {end}";
+                    lines.Add($"{which,-52} left {left,-5} right {right,-5} at the contact; a foot stepped in {steps,3} of {frames,3} frames");
+                    if (left == "step" || right == "step") up.Add(which);
+                    duel.PlayerGuards(false);
+                }
+                yield return null;
+            }
+            Save($"feet_after_block_{framesPerSecond}.txt", lines);
+            Assert.IsEmpty(up, "A foot was still on a step of its own as the blow landed: " + string.Join("; ", up));
+        }
+        private const float RestsFor = 1.5f, GuardUpFor = 0.4f, FirstTell = 0.7f;
+        private const int   MostFrames = 300;
+
+        private static void Save(string name, List<string> lines)
         {
             string root = Environment.GetEnvironmentVariable("FENRIR_VERIFY_OUT");
             if (string.IsNullOrEmpty(root)) return;
             Directory.CreateDirectory(Path.Combine(root, "stage-fight"));
+            File.WriteAllLines(Path.Combine(root, "stage-fight", name), lines);
+        }
+
+        private void Write(int framesPerSecond)
+        {
             var lines = new List<string>();
             foreach (KeyValuePair<string, (double worst, int seen)> blow in _blows) lines.Add($"{blow.Value.worst,7:F1} ms  {blow.Value.seen,4}x  {blow.Key}");
             lines.Sort(StringComparer.Ordinal);
             lines.Reverse();
-            File.WriteAllLines(Path.Combine(root, "stage-fight", $"blade_{framesPerSecond}.txt"), lines);
+            Save($"blade_{framesPerSecond}.txt", lines);
 
             lines.Clear();
             foreach (KeyValuePair<string, (int stepped, int late, int seen)> clip in _feet) lines.Add($"{clip.Key,-24} {clip.Value.stepped,4} just before the contact and {clip.Value.late,4} at it, of {clip.Value.seen,4} blows");
             lines.Sort(StringComparer.Ordinal);
-            File.WriteAllLines(Path.Combine(root, "stage-fight", $"feet_{framesPerSecond}.txt"), lines);
+            Save($"feet_{framesPerSecond}.txt", lines);
         }
     }
 }

@@ -140,7 +140,13 @@ Shader "Fenrir/Stage/Actor"
                 half2 slope = (surface.ba - 0.5) * 2.0;
                 n = normalize(n + (across * slope.x + upward * slope.y) * _Bump);
 
-                half shade = i.color.r * lerp(0.6, 1.15, surface.r);
+                half3 rust = SAMPLE_TEXTURE2D(_Rust, sampler_Rust, i.uv).rgb;
+                // Only bare iron is polished: rust is far redder than it, and soot far darker.
+                half bare = saturate(rust.b / max(rust.r, 0.01) * 2.6 - 1.4) * saturate(rust.g * 8.0 - 0.45);
+                half worn = lerp(0.12, 1.0, bare) * lerp(0.45, 1.1, surface.r);
+                rust *= lerp(half3(1.30, 0.86, 0.62), 1.0, bare);
+
+                half shade = i.color.r * lerp(0.45, 1.25, surface.r);
                 half sun = dot(n, _StageSunDir.xyz);
                 half facing = SheetFacing(saturate(dot(n, toEye)), i.positionWS, toEye);
                 half flicker = StageFlickerAt(i.positionWS);
@@ -150,28 +156,27 @@ Shader "Fenrir/Stage/Actor"
                 light += _StageSunColor.rgb * saturate(sun);
                 light += StagePocketLight(i.positionWS, n) * 0.30 * flicker;
                 light += SpellLight(i.positionWS, n);
-                half3 rust = SAMPLE_TEXTURE2D(_Rust, sampler_Rust, i.uv).rgb;
                 half3 color = _Base.rgb * rust * light * shade;
 
                 // The light behind catches every edge. This is what draws the figure.
                 half edge = 1.0 - facing;
                 half rim = edge * edge * edge * saturate(sun * 0.7 + 0.75);
-                color += _StageSunColor.rgb * rim * _Rim * lerp(0.5, 1.2, surface.r);
+                color += _StageSunColor.rgb * rim * _Rim * lerp(0.35, 1.0, bare) * lerp(0.5, 1.2, surface.r);
 
                 half3 half0 = normalize(toEye + _StageSunDir.xyz + half3(0, 0.6, 0));
                 half shine = pow(saturate(dot(n, half0)), lerp(8.0, 60.0, _Gloss)) * _Gloss;
                 half3 half1 = normalize(toEye + half3(-0.6, 0.8, 0));
                 half cool = pow(saturate(dot(n, half1)), lerp(6.0, 40.0, _Gloss)) * _Gloss;
-                color += (_StageSunColor.rgb * shine + _StageKeyColor.rgb * cool * 2.2) * shade;
+                color += (_StageSunColor.rgb * shine + _StageKeyColor.rgb * cool * 1.9) * shade * worn;
                 // What makes it iron and not stone: it shows the place it stands in.
                 half polish = _Gloss * _Gloss;
-                color += StageMirrored(i.positionWS, reflect(-toEye, n)) * rust * polish * (0.35 + 0.65 * edge) * shade * lerp(0.25, 1.0, surface.r);
+                color += StageMirrored(i.positionWS, reflect(-toEye, n)) * polish * (0.10 + 0.40 * edge) * shade * worn;
 
                 half ember = saturate(i.color.g * _Ember + _Hurt * 0.5);
                 half3 cracks = _Veins > 0.0 ? Veins(surface.g, ember, i.uv, i.positionWS, flicker) * _Veins
                                             : StageEmbers(surface.g, ember, surface.r, i.positionWS, flicker);
                 color += cracks * (1.0 + _Hurt * 2.0);
-                color += _StageEmberColor.rgb * _Glow * i.color.g * (0.8 + 0.4 * surface.r) * flicker;
+                color += _StageEmberColor.rgb * half3(1.0, 0.60, 0.45) * _Glow * i.color.g * (0.8 + 0.4 * surface.r) * flicker;
 
                 half hot = _Edge * i.color.b;
                 color += _HeatColor.rgb * _Heat * (hot * 3.2 + _Edge * _HeatFlat * lerp(0.4, 1.0, surface.r));

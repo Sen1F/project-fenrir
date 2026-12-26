@@ -27,11 +27,11 @@ namespace Fenrir.Stage
         public static ActorSkin Revenant(StageMaterials materials, Texture plate = null, Texture rust = null)
         {
             Material body = materials.Make("StageActor");
-            Set(body, new Color(0.105f, 0.105f, 0.125f), scale: 1.5f, bump: 0.75f, gloss: 0.42f, rim: 1.15f);
+            Set(body, new Color(0.105f, 0.105f, 0.125f), scale: 1.5f, bump: 0.75f, gloss: 0.36f, rim: 0.75f);
             body.SetFloat(StageMaterials.Id.Ember, 0.55f);
 
             Material cloth = materials.Make("StageActor");
-            Set(cloth, new Color(0.085f, 0.072f, 0.075f), scale: 2.2f, bump: 0.5f, gloss: 0.04f, rim: 0.95f);
+            Set(cloth, new Color(0.085f, 0.072f, 0.075f), scale: 2.2f, bump: 0.5f, gloss: 0.04f, rim: 0.60f);
             cloth.SetFloat(StageMaterials.Id.Ember, 0.6f);
             cloth.SetFloat(StageMaterials.Id.Sway, 1f);
             cloth.SetFloat(StageMaterials.Id.Sheet, 1f);
@@ -40,7 +40,7 @@ namespace Fenrir.Stage
             Material metal = materials.Make("StageActor");
             bool painted = plate != null && rust != null;
             // The painted colour is itself about a fifth, which the material's own makes up for.
-            Set(metal, painted ? new Color(0.51f, 0.52f, 0.57f) : new Color(0.23f, 0.235f, 0.26f), scale: 1.1f, bump: 0.35f, gloss: 0.72f, rim: 1.4f);
+            Set(metal, painted ? new Color(0.40f, 0.39f, 0.40f) : new Color(0.18f, 0.18f, 0.19f), scale: 1.1f, bump: 0.55f, gloss: 0.60f, rim: 0.85f);
             metal.SetFloat(StageMaterials.Id.Edge, 1f);
             metal.SetFloat(StageMaterials.Id.Ember, painted ? 1f : 0.25f);
             if (painted)

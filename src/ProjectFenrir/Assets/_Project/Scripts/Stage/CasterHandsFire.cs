@@ -20,7 +20,7 @@ namespace Fenrir.Stage
 
         // ── On the hands: pieces a second ─────────────────────────────────────
         private const float FingerFlames = 115f, FlamesPerSpeed = 9f, FastestCounted = 4f, PalmFlames = 30f;
-        private const float WalkShare = 0.40f, GuardShare = 0.30f;   // the fire of a guarding hand is in its shield
+        private const float WalkShare = 0.40f, GuardShare = 0.12f;   // the fire of a guarding hand is in its shield
         private const float ColdSmaller = 0.40f, ColdDuller = 0.62f, ColdFewer = 0.60f, WhiteTighter = 0.12f, WhiteHotter = 0.60f, WhiteMore = 0.25f;
         private const float Dragged = 0.25f;          // of the hand's own speed, thrown on by the flame it carries
         private const float DraggedInABlow = 0.7f, FewerInABlow = 0.4f;     // or it would leave drops of fire hanging in its path
@@ -63,7 +63,7 @@ namespace Fenrir.Stage
                 hz = 4f;
                 live = 0.4f;
             }
-            else if (stance.Guarding) { pose = CasterHandsFireMoves.Waits(false); hz = 5.0f; live = 0.4f; }
+            else if (stance.Guarding) { pose = CasterHandsFireMoves.Waits(false, left); hz = 5.0f; live = 0.4f; }
             else if (stance.Drawing)
             {
                 HandPose open = left ? CasterHandsFireMoves.LeftDraw : CasterHandsFireMoves.RightDraw;
@@ -72,12 +72,11 @@ namespace Fenrir.Stage
                 hz = 4.5f;
                 live = 0.3f;
             }
-            else if (stance.Ready)  { pose = CasterHandsFireMoves.Waits(stance.Lead == arm.Index); hz = 5.0f; live = 0.4f; }
+            else if (stance.Ready)  { pose = CasterHandsFireMoves.Waits(stance.Lead == arm.Index, left); hz = 5.0f; live = 0.4f; }
             else                    { pose = left ? CasterHandsFireMoves.LeftWalk : CasterHandsFireMoves.RightWalk; hz = 1.8f; }
 
             if (arm.Side < 0f) pose = pose.Mirror();
             Breathe(ref pose, arm, stance, live);
-            if (arm.Wards) pose.At += new Vector3(0f, -0.030f, -0.075f) * stance.GuardJolt;
             return pose;
         }
 
@@ -107,7 +106,7 @@ namespace Fenrir.Stage
 
         public override HandPose Waits(CasterHandsArm arm, bool leads)
         {
-            HandPose pose = CasterHandsFireMoves.Waits(leads);
+            HandPose pose = CasterHandsFireMoves.Waits(leads, arm.Index == 0);
             return arm.Side < 0f ? pose.Mirror() : pose;
         }
 
@@ -289,7 +288,8 @@ namespace Fenrir.Stage
         }
         private const float SwellsBefore = 0.125f, JetDies = 3f / 60f;     // gone before the hand that poured it shuts
 
-        // The shield hangs before the forearm that bears it and leans with it. Embers fall from its rim.
+        // The shield hangs before the open hand, square to the eyes, so wide that only its upper edge is in view: low
+        // enough for the enemy's chest and head to be seen over it. A blow on it carries it back with the hand.
         private void Guard(in CasterStance stance, float seconds)
         {
             SpellFxShield shield = Fx.Shield;
@@ -300,43 +300,38 @@ namespace Fenrir.Stage
                 shield.LetGo();
                 return;
             }
-            Vector3 ahead = Fx.Eye.forward;
-            Vector3 out0  = (ahead - bearer.Rig.PalmWay * ShieldLean).normalized;
-            Vector3 fist  = bearer.Rig.Joint(2, 0);
-            shield.Place(bearer.Rig.OnForearm(ShieldAlong) + ahead * ShieldAhead + Fx.Eye.TransformVector(ShieldOff.x * bearer.Side, ShieldOff.y, 0f), Quaternion.LookRotation(out0, Fx.Eye.up), ShieldRadius, fist);
+            Vector3 at = new Vector3(ShieldAt.x * bearer.Side, ShieldAt.y, ShieldAt.z) + stance.Carried;
+            shield.Place(Fx.Eye.TransformPoint(at), Fx.Eye.rotation, new Vector2(ShieldHalf.x * -bearer.Side, ShieldHalf.y), bearer.Rig.Palm);
             shield.Raise();
             _bearer = bearer;
             SpellFxSwarm swarm = Fx.Swarm;
-            for (int n = swarm.Due(ref _guardCarry, (10f + 12f * Mathf.Min(1.5f, Fx.Hot)) * shield.Grown, seconds); n > 0; n--)
+            for (int n = swarm.Due(ref _guardCarry, (3f + 6f * Mathf.Min(1.5f, Fx.Hot)) * shield.Grown, seconds); n > 0; n--)
             {
-                Vector3 off = OnRim(swarm.Random01());
-                Vector3 at = shield.At + off * (shield.Radius * RimShare);
-                if (swarm.Random01() < 0.55f * Fx.Hot) Flame(at, (off * 0.35f + Fx.Eye.up * 0.5f) * swarm.Range(0.2f, 0.7f), swarm.Range(0.16f, 0.32f), 0.010f, swarm.Range(0.013f, 0.022f), swarm.Range(0.7f, 1.0f), 2.6f, 1.2f);
-                else Ember(at, off * 0.25f + swarm.Within() * 0.2f, swarm.Range(0.4f, 0.9f), swarm.Range(0.0012f, 0.0024f), 1.2f, -0.5f);
+                Vector3 off = shield.ToEdge(AtTheSides());
+                Ember(shield.At + off, off.normalized * swarm.Range(0.1f, 0.4f) + swarm.Within() * 0.2f, swarm.Range(0.3f, 0.6f), swarm.Range(0.0012f, 0.0024f), 1.2f, -0.8f);
             }
-            Fx.Light.Shine(bearer.Index, shield.At, Palette.Light, 0.30f + 0.45f * Fx.Hot + 0.5f * stance.GuardJolt, HandLightRange);
+            Fx.Light.Shine(bearer.Index, shield.Meets, Palette.Light, 0.30f + 0.45f * Fx.Hot + 0.5f * stance.GuardJolt + 0.4f * shield.Flashes, HandLightRange);
         }
 
-        private Vector3 OnRim(float share)
+        // What leaves the edge does so where it does not rise over the enemy.
+        private float AtTheSides()
         {
-            float turn = share * 2f * Mathf.PI;
-            return Fx.Eye.right * Mathf.Cos(turn) + Fx.Eye.up * Mathf.Sin(turn);
+            float turn = Fx.Swarm.Range(SideFrom, SideTo);
+            return Fx.Swarm.Random01() < 0.5f ? turn : Mathf.PI - turn;
         }
-        private const float ShieldAlong = 1.02f, ShieldAhead = 0.095f, ShieldRadius = 0.150f, ShieldLean = 0.45f, RimShare = 0.92f;
-        private static readonly Vector2 ShieldOff = new Vector2(0.050f, 0.050f);
+        private const float SideFrom = 0.32f, SideTo = 0.80f;      // radians
+        private static readonly Vector3 ShieldAt = new Vector3(0.114f, -0.424f, 0.690f);
+        private static readonly Vector2 ShieldHalf = new Vector2(0.386f, 0.328f);
         private CasterHandsArm _bearer;
 
-        // Let go, it runs back into the fist as sparks.
+        // Let go, it runs back into the hand as sparks, and is gone before the next thing has to be read.
         private void DrawnBack(SpellFxShield shield)
         {
             SpellFxSwarm swarm = Fx.Swarm;
-            for (int n = swarm.Some(34); n > 0; n--)
-            {
-                Vector3 off = OnRim(swarm.Random01()) * (shield.Radius * swarm.Range(0.35f, 1f));
-                swarm.Throw(new Puff { Kind = PuffKind.Speck, At = shield.At + off, Speed = Vector3.Cross(Fx.Eye.forward, off) * swarm.Range(2f, 6f) + swarm.Within() * 0.2f, Life = swarm.Range(0.18f, 0.36f),
-                                       From = swarm.Range(0.0020f, 0.0042f), To = 0.0014f, Heat = 1.4f, Long = 2.6f, Drag = 1.5f, Pull = _bearer.Rig.PalmPoint, PullStrength = swarm.Range(9f, 16f) });
-            }
-            _bearer.Flare = Mathf.Max(_bearer.Flare, 0.7f);
+            for (int n = swarm.Some(14); n > 0; n--)
+                swarm.Throw(new Puff { Kind = PuffKind.Speck, At = shield.At + shield.ToEdge(swarm.Range(SideFrom, Mathf.PI - SideFrom)) * swarm.Range(0.55f, 0.95f), Speed = swarm.Within() * 0.2f, Life = swarm.Range(0.08f, 0.16f),
+                                       From = swarm.Range(0.0018f, 0.0034f), To = 0.0012f, Heat = 1.3f, Long = 2.6f, Drag = 1.5f, Pull = _bearer.Rig.PalmPoint, PullStrength = swarm.Range(14f, 22f) });
+            _bearer.Flare = Mathf.Max(_bearer.Flare, 0.4f);
         }
         private float _guardCarry;
 
@@ -785,61 +780,58 @@ namespace Fenrir.Stage
         private float _clawAge;
         private Vector3 _clawsWay;
 
-        public override void GuardStruck(float weight, bool perfect)
+        public override void GuardStruck(float weight, bool perfect, Blow blow)
         {
             SpellFxSwarm swarm = Fx.Swarm;
             SpellFxShield shield = Fx.Shield;
-            float w = Mathf.Clamp(weight, 0.3f, 1.4f);
-            // Somewhere in the upper half: that is where blades come from.
-            float share = swarm.Range(0.12f, 0.40f);
-            Vector3 off = OnRim(share);
-            float turn = share * 2f * Mathf.PI;
-            shield.Strike(new Vector2(Mathf.Cos(turn), Mathf.Sin(turn)) * 0.55f, w, perfect);
-            Vector3 at = shield.At + off * (shield.Radius * 0.55f);
-            if (perfect)
-            {
-                // The wolf goes for the enemy's hands, and what it was made of streams after it.
-                Vector3 towards = Fx.Eye.TransformVector(-_shieldSide * JawsReach.x, JawsReach.y, JawsReach.z);
-                Fx.Jaws.Leap(shield.At, shield.At + towards, Fx.Hot, Fx.Eye);
-                for (int n = swarm.Some(26); n > 0; n--)
-                {
-                    Vector3 way = OnRim(swarm.Random01());
-                    Flame(shield.At + way * (shield.Radius * 0.7f), way * swarm.Range(0.1f, 0.9f) + towards * swarm.Range(1.0f, 4.2f), swarm.Range(0.12f, 0.28f), 0.012f, swarm.Range(0.012f, 0.022f), 1.3f, swarm.Range(2.4f, 4.2f), 0.5f, 0.6f, 3.5f);
-                }
-                Fx.Sparks.Fly(at, off * 0.8f + Fx.Eye.forward * 0.7f, Spark, 1.0f, 0.5f);
-                foreach (CasterHandsArm arm in Arms) arm.Flare = 1.2f;
-                Fx.Light.Burst(shield.At + towards * 0.7f, Palette.Light, 2.2f, 3.2f, 0.06f);
-                return;
-            }
-            Shed(at, off, w);
-            Fx.Sparks.Fly(at, off * 0.9f + Fx.Eye.up * 0.3f, Spark, 0.8f * w, 0.35f);
-            Fx.Light.Burst(at, Palette.Light, 0.9f, 2.4f, 0.05f);
+            float w = Mathf.Clamp(weight, 0.3f, 1.4f), turn = MeetsAt(blow);
+            shield.Strike(turn, w, perfect);
+            // A perfect block throws nothing into the air: the shield draws all of its light, and that is gone before the
+            // enemy's next blow has to be read.
+            if (perfect) return;
+            // A little of the fire bleeds past the edge, outwards and towards the player.
+            Vector3 off = shield.ToEdge(turn), at = shield.At + off, out0 = off.normalized;
+            Vector3 past = (out0 * 0.6f + Fx.Eye.right * (Mathf.Cos(turn) * 0.8f) - Fx.Eye.forward * 0.7f).normalized;
+            for (int n = swarm.Some(9f * w); n > 0; n--)
+                Flame(at + swarm.Within() * 0.03f, past * swarm.Range(0.5f, 1.6f) + swarm.Within() * 0.3f, swarm.Range(0.08f, 0.16f), 0.012f, swarm.Range(0.016f, 0.028f), 1.1f, 2.6f, 0.4f, 0.5f, 3f);
+            Shed(at, past, w * 0.6f);
+            Fx.Sparks.Fly(at, past, Spark, 0.45f * w, 0.35f);
+            Fx.Light.Burst(at, Palette.Light, 0.8f, 1.6f, 0.04f);
         }
-        private static readonly Vector3 JawsReach = new Vector3(0.36f, 0.00f, 0.50f);
-        private float _shieldSide => _bearer != null ? _bearer.Side : -1f;
 
-        // Glowing splinters off the plates that were struck.
+        // The point of the edge that lies nearest to where each blow comes from: radians, as the player sees them.
+        private float MeetsAt(Blow blow)
+        {
+            float turn = blow switch { Blow.Left => 132f, Blow.Right => 42f, Blow.Low => 32f, Blow.Thrust => 80f, _ => 104f };
+            bool left = _bearer == null || _bearer.Index == 0;
+            if (!left) turn = blow switch { Blow.Left => 138f, Blow.Right => 48f, Blow.Low => 44f, _ => 180f - turn };
+            return turn * Mathf.Deg2Rad;
+        }
+
+        // Glowing splinters off the edge that was struck.
         private void Shed(Vector3 at, Vector3 off, float weight)
         {
             SpellFxSwarm swarm = Fx.Swarm;
-            for (int n = swarm.Some(22f * weight); n > 0; n--)
+            for (int n = swarm.Some(18f * weight); n > 0; n--)
             {
-                Vector3 from = at + swarm.Within() * (ShieldRadius * 0.35f);
-                Vector3 speed = off * swarm.Range(0.2f, 1.8f) + swarm.Within() * 0.9f - Fx.Eye.forward * swarm.Range(-0.3f, 0.4f);
-                if (swarm.Random01() < 0.3f) Flame(from, speed, swarm.Range(0.14f, 0.32f), 0.012f, swarm.Range(0.010f, 0.018f), 1.1f, swarm.Range(1.6f, 3.0f), 0.4f, 0.8f, 3f);
-                else Ember(from, speed * 1.2f, swarm.Range(0.35f, 0.8f), swarm.Range(0.0022f, 0.0060f), 1.45f, -4f);
+                Vector3 speed = off * swarm.Range(0.2f, 1.8f) + swarm.Within() * 0.7f;
+                Ember(at + swarm.Within() * 0.04f, speed * 1.2f, swarm.Range(0.15f, 0.35f), swarm.Range(0.0020f, 0.0045f), 1.45f, -5f);
             }
         }
         public override void GuardBeaten()
         {
             // The pieces do most of it: only a little fire and dust go with them.
-            for (int n = Fx.Swarm.Some(16); n > 0; n--) Shed(Fx.Shield.At + OnRim(Fx.Swarm.Random01()) * (ShieldRadius * 0.7f), OnRim(Fx.Swarm.Random01()), 0.06f);
-            for (int n = Fx.Swarm.Some(7); n > 0; n--) Smoke(Fx.Shield.At + Fx.Swarm.Within() * ShieldRadius, Fx.Swarm.Within() * 0.4f + Fx.Eye.up * 0.2f, Fx.Swarm.Range(0.7f, 1.3f), 0.03f, 0.08f, 0.5f);
-            Fx.Shield.Shatter();
-            Fx.Sparks.Fly(Fx.Shield.At, -Fx.Eye.forward * 0.3f + Fx.Eye.up * 0.1f, Spark, 0.9f, 0.4f);
+            SpellFxShield shield = Fx.Shield;
+            for (int n = Fx.Swarm.Some(12); n > 0; n--)
+            {
+                Vector3 off = shield.ToEdge(AtTheSides());
+                Shed(shield.At + off * 0.9f, off.normalized, 0.08f);
+            }
+            for (int n = Fx.Swarm.Some(6); n > 0; n--) Smoke(shield.At + shield.ToEdge(AtTheSides()) * 0.8f, Fx.Swarm.Within() * 0.4f + Fx.Eye.up * 0.1f, Fx.Swarm.Range(0.5f, 0.9f), 0.03f, 0.08f, 0.4f);
+            shield.Shatter();
+            Fx.Sparks.Fly(shield.Meets, -Fx.Eye.forward * 0.3f + Fx.Eye.up * 0.1f, Spark, 0.7f, 0.4f);
         }
 
-        // Rags of fire torn off the rim round this place, thrown outwards and past the player.
         public override void Fail(CasterHandsArm arm)
         {
             SpellFxSwarm swarm = Fx.Swarm;

@@ -334,16 +334,21 @@ namespace Fenrir.Stage
         private const float BackSeconds = 8f / 60f, ShutsAfter = 0.40f;     // a hand that poured shuts only once its fire is out
         private const float GripSeconds = 3f / 60f, RakeSeconds = 5f / 60f, ParryRests = 5f / 60f;
 
-        public void WardStruck(float weight, bool perfect)
+        public void WardStruck(float weight, bool perfect) => WardStruck(weight, perfect, Blow.Overhead);
+
+        public void WardStruck(float weight, bool perfect, Blow blow)
         {
-            _stance.GuardJolt = perfect ? 0.35f : Mathf.Clamp(weight, 0.4f, 1.4f);
-            _style.GuardStruck(weight, perfect);
+            float w = Mathf.Clamp(weight, 0.4f, 1.2f);
+            _stance.GuardJolt = perfect ? 0.35f : w;
+            // An ordinary blow drives the wrist back towards the chest; a perfect block hardly moves it.
+            _recoil.Push(perfect ? FirmRecoil : Recoil * w);
+            _style.GuardStruck(weight, perfect, blow);
             foreach (CasterHandsArm arm in _arms)
-            {
-                float share = arm.Wards ? 1f : 0.35f;     // the shield arm takes it, the other feels it
-                arm.Motion.Push(new Vector3(arm.Side * 0.15f, perfect ? 0.10f : -0.35f, perfect ? 0.7f : -1.6f) * (weight * share), new Vector3(-70f, arm.Side * 40f, 0f) * (weight * share));
-            }
+                if (!arm.Wards) arm.Motion.Push(new Vector3(arm.Side * 0.15f, perfect ? 0.10f : -0.35f, perfect ? 0.7f : -1.6f) * (weight * OtherFeels), new Vector3(-70f, arm.Side * 40f, 0f) * (weight * OtherFeels));
         }
+        private const float RecoilHz = 3.2f, RecoilDamping = 0.62f, RecoilTurn = 260f, OtherFeels = 0.35f;     // degrees the hand is bent back for each metre
+        private static readonly Vector3 Recoil = new Vector3(0.012f, -0.020f, -0.065f), FirmRecoil = new Vector3(0f, -0.003f, -0.020f);
+        private Spring3 _recoil = new Spring3(RecoilHz, RecoilDamping);
 
         public void Deflect(Hand hand, Blow blow)
         {
@@ -472,9 +477,11 @@ namespace Fenrir.Stage
             _lag.Advance(seconds);
             _pressed.Advance(seconds);
             _root.localPosition = _lag.Value + _walk;
+            _stance.Carried = _root.localPosition + _recoil.Value;
 
             _body.Advance(body);
             _give.Advance(body);
+            _recoil.Advance(body);
             _brace.Target = _braced && _stance.Ready ? Vector3.one : Vector3.zero;
             _brace.Advance(seconds);
             _eyes.Carry(_body.Degrees * ViewFollows, _body.Metres * ViewFollows);
@@ -506,12 +513,12 @@ namespace Fenrir.Stage
                 arm.Rig.Skin.SetFloat(ChargeId, arm.Glow);
                 arm.Rig.Skin.SetFloat(HurtId, _hurt);
             }
-            if (_stance.Guarding) _stance.GuardAt = _fx.Shield.At;
+            if (_stance.Guarding) _stance.GuardAt = _fx.Shield.Meets;
             else _stance.GuardAt = _fx.Eye.TransformPoint(OpenGuard);
 
             for (int i = 0; i < MostShots; i++) if (_shots[i].On) Advance(ref _shots[i], seconds);
             foreach (CasterHandsArm arm in _arms) _style.Live(arm, _stance, seconds);
-            _fx.Advance(seconds);
+            _fx.Advance(seconds, body);
         }
 
         private void Pose(CasterHandsArm arm)
@@ -521,6 +528,11 @@ namespace Fenrir.Stage
             {
                 Vector3 elbow = pose.Along.normalized * CasterHandsRig.ForeArm - Vector3.Scale(_give.Value, new Vector3(arm.Side, 1f, 1f));
                 pose.Along = elbow.normalized;
+            }
+            if (arm.Wards)
+            {
+                pose.At  += _recoil.Value;
+                pose.Turn = Quaternion.Euler(_recoil.Value.z * RecoilTurn, 0f, 0f) * pose.Turn;
             }
             pose.Shoulder += LeanWay * arm.Lean;
             pose.At       += LeanWay * (arm.Lean * HandGoes) + KickWay * arm.Kick;

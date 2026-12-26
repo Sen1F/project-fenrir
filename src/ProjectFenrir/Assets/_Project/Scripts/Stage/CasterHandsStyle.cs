@@ -94,7 +94,7 @@ namespace Fenrir.Stage
         public abstract void Land(ref Shot shot, Vector3 at);
         /// <param name="travel">The way the blade was going.</param>
         public abstract void Split(CasterHandsArm arm, Vector3 at, Vector3 travel);
-        public abstract void GuardStruck(float weight, bool perfect);
+        public abstract void GuardStruck(float weight, bool perfect, Blow blow);
         /// <summary>A blow went through the guard.</summary>
         public abstract void GuardBeaten();
         public abstract void Fail(CasterHandsArm arm);
@@ -116,6 +116,7 @@ namespace Fenrir.Stage
         public float GuardJolt;       // what is left of the last blow on the guard, 0..1
         public float Clock, Breath;   // -1 out to 1 in
         public Vector3 GuardAt;
+        public Vector3 Carried;       // how far the eyes' lag and the last blow have moved what the hands hold
         public int   HeatStage;       // 0 embers, 1 fire, 2 white
         public float HeatLeft;
     }

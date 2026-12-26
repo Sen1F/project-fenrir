@@ -6,7 +6,7 @@ Shader "Fenrir/Stage/CasterSkin"
     Properties
     {
         _Map ("Skin map", 2D) = "grey" {}
-        _Skin ("Skin", Color) = (0.135, 0.098, 0.082, 1)
+        _Skin ("Skin", Color) = (0.142, 0.090, 0.066, 1)
         _Soot ("Soot", Color) = (0.022, 0.018, 0.019, 1)
         _Cloth ("Wrapping", Color) = (0.060, 0.050, 0.047, 1)
         [HDR] _Inner ("Element under the skin", Color) = (2.2, 0.62, 0.10, 1)
@@ -27,6 +27,8 @@ Shader "Fenrir/Stage/CasterSkin"
             #pragma fragment Frag
             #include "SpellCommon.hlsl"
             #define SPELL_UNBURNT
+            #define SKY_KEPT_OUT 0.75
+            #define OWN_FIRE 1.35
             #include "SpellLight.hlsl"
 
             TEXTURE2D(_Map);  SAMPLER(sampler_Map);
@@ -85,17 +87,20 @@ Shader "Fenrir/Stage/CasterSkin"
                 half sooty = saturate(i.color.g * 1.35 - 0.12);
                 half3 albedo = lerp(lerp(_Skin.rgb, _Soot.rgb, sooty), _Cloth.rgb * lerp(0.8, 1.05, weave.r), cloth);
 
-                half3 light = _StageSkyColor.rgb * (0.50 + 0.50 * n.y);
-                light += _StageKeyColor.rgb * saturate(dot(n, normalize(toEye + half3(-0.35, 0.85, 0))));
+                // Skin takes the colour of the sky only in part, or under a blue night it looks like wet stone.
+                half3 sky = lerp(_StageSkyColor.rgb, dot(_StageSkyColor.rgb, half3(0.3, 0.5, 0.2)), SKY_KEPT_OUT * (1.0 - cloth));
+                half3 key = lerp(_StageKeyColor.rgb, dot(_StageKeyColor.rgb, half3(0.3, 0.5, 0.2)), SKY_KEPT_OUT * (1.0 - cloth));
+                half3 light = sky * (0.50 + 0.50 * n.y);
+                light += key * saturate(dot(n, normalize(toEye + half3(-0.35, 0.85, 0))));
                 light += _StageSunColor.rgb * saturate(sun);
                 half3 held = SpellLight(i.positionWS, n);
-                light += held * lerp(1.0, 0.45, cloth);     // or the sleeve outshines the hand
+                light += held * lerp(OWN_FIRE, 0.45, cloth);     // or the sleeve outshines the hand
                 half3 color = albedo * light * open;
 
-                // Skin has a faint sheen; the light in the palm shines a little through thin flesh.
+                // Skin is dull: its sheen is wide and weak, and takes the colour of the skin. The light in the palm shines a little through thin flesh.
                 half3 toSky = normalize(toEye + half3(-0.45, 0.9, 0.1));
-                half sheen = pow(saturate(dot(n, toSky)), 26.0) * lerp(0.16, 0.02, cloth);
-                color += (_StageKeyColor.rgb * 1.6 + _StageSkyColor.rgb) * sheen * open;
+                half sheen = pow(saturate(dot(n, toSky)), 7.0) * lerp(0.30, 0.02, cloth);
+                color += (key * 1.6 + sky) * sheen * open * lerp(albedo * 1.6, 1.0, cloth);
                 half through = SpellLight(i.positionWS, -smooth0).r * (1.0 - facing) * (1.0 - cloth) * (0.25 + i.color.g);
                 color += _Inner.rgb * through * 0.030;
 
@@ -105,8 +110,8 @@ Shader "Fenrir/Stage/CasterSkin"
 
                 // The element runs along the cracks towards the fingertips, in pulses that never repeat evenly.
                 half flow = SAMPLE_TEXTURE2D(_SpellNoise, sampler_SpellNoise, float2(i.color.b * 0.9 - _StageTime * 0.23, i.uv.x * 0.7)).r;
-                half shown = saturate(map.a * 1.35 - 0.12) * (1.0 - cloth);
-                half much = _Charge * lerp(0.30, 1.0, saturate(i.color.g * 1.5 + 0.1)) * (0.35 + 1.3 * flow);
+                half shown = saturate(map.a * 2.2 - 0.75) * (1.0 - cloth);      // only the middle of a crack: a fine line
+                half much = _Charge * lerp(0.55, 1.0, saturate(i.color.g * 1.5 + 0.1)) * (0.35 + 1.3 * flow);
                 color += _Inner.rgb * shown * much;
                 color += _Inner.rgb * sooty * sooty * saturate(_Charge - 0.55) * 0.10 * (1.0 - cloth) * (0.5 + flow);
                 color += half3(0.25, 0.01, 0.0) * _Hurt * edge;

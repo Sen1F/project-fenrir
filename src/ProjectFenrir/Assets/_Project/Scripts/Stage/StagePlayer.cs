@@ -71,6 +71,7 @@ namespace Fenrir.Stage
         private PlaceView _view;
 
         private int   _skip, _presses, _breaks;
+        private StagePlayerStrings _strings = new();
         private float _memoryAt, _handsAt, _askedAgain = -1f;
         private bool  _finished, _closing, _throws;
         private readonly Dictionary<FireBolt, Vector3> _flying = new();     // where each was last
@@ -381,6 +382,7 @@ namespace Fenrir.Stage
             int number = _report.Fights.Count + 1;
             float began = Now;
             _breaks = 0;
+            _strings = new StagePlayerStrings();
             _throws = false;
             _flying.Clear();
             _view = FindAnyObjectByType<PlaceView>();
@@ -425,7 +427,7 @@ namespace Fenrir.Stage
             DuelEnemy enemy = engine.Front ?? (engine.Enemies.Count > 0 ? engine.Enemies[0] : null);
             _report.Fights.Add(new PlayedFight
             {
-                Ending = ending, Seconds = Now - began, Element = engine.PlayerElement.ToString(), Breaks = _breaks,
+                Ending = ending, Seconds = Now - began, Element = engine.PlayerElement.ToString(), Breaks = _breaks, Strings = _strings,
                 Health = engine.PlayerHp / engine.PlayerMaxHp, EnemyHealth = enemy != null ? enemy.HpFraction : 0f,
             });
             _askedAgain = -1f;
@@ -466,6 +468,7 @@ namespace Fenrir.Stage
                         _                             => "guarded",
                     });
                     break;
+                case DuelEventType.StringStarted: _strings.Thrown(StagePlayerStory.BaseOf(_duelist.Engine.Front)); break;
                 case DuelEventType.GuardBroken: _breaks++; Want("guard_broken"); break;
                 case DuelEventType.Finisher:    Want("finisher"); break;
                 case DuelEventType.PlayerDied:  Want("defeat", true); break;

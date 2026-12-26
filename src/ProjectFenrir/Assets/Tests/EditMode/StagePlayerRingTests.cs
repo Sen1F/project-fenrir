@@ -75,6 +75,26 @@ namespace Fenrir.Tests.EditMode
             Assert.Greater(poured, Tries);
         }
 
+        [Test]
+        public void TheEnemy_DoesNotRepeatItself_AgainstTheGoodPlayer()
+        {
+            for (int seed = 1; seed <= 20; seed++)
+            {
+                DuelEngine engine = Fire(seed);
+                var bench   = new StagePlayerBench(engine, PlayStyle.Good, seed);
+                var strings = new StagePlayerStrings();
+                engine.OnEvent += e => { if (e.Type == DuelEventType.StringStarted) strings.Thrown(StagePlayerStory.BaseOf(engine.Front)); };
+                while (engine.Outcome == DuelOutcome.Ongoing && bench.Clock < PlayStyle.Good.FightSeconds)
+                {
+                    bench.Give(Frame);
+                    engine.Tick(Frame);
+                    bench.Look(Frame);
+                }
+                bench.Dispose();
+                Assert.AreEqual("", strings.Fault(), $"seed {seed}: {strings}");
+            }
+        }
+
         /// <summary>What a watcher sees of the good player's hands, over all its fights.</summary>
         [Test]
         public void TheGoodPlayer_StrikesInCombinations_WithBothHands_AndOnlyWhatItReaches()

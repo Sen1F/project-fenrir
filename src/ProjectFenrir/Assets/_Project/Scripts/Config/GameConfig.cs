@@ -149,6 +149,8 @@ namespace Fenrir.Config
         public const int   MarksLostOnHit         = 1;
         /// <summary>An enemy that sees the player channel begins its answer within this long.</summary>
         public const float ChannelNoticeSeconds   = 0.5f;
+        /// <summary>Strings of other kinds an enemy throws between two rushes. In between, drawing still brings it on at once, with any of them.</summary>
+        public const int   StringsBetweenRushes   = 2;
         /// <summary>A spell cast by both hands together: its numbers are multiplied by this, and it is paid for twice.</summary>
         public const float TogetherSpellFactor    = 1.5f;
         /// <summary>

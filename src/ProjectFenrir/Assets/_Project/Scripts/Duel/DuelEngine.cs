@@ -569,7 +569,8 @@ namespace Fenrir.Duel
                     && _rng.NextDouble() < GameConfig.ThrownChance)
                     enemy.Provoked = StringUse.Thrown;
 
-                enemy.Pattern = PickString(enemy);
+                enemy.Pattern   = PickString(enemy);
+                enemy.SinceRush = enemy.Pattern.Use == StringUse.Rush ? 0 : enemy.SinceRush + 1;
                 // After the first blow a string may take its other ending.
                 if (enemy.Pattern.Forked != null && _rng.NextDouble() < GameConfig.StringForkChance) enemy.Pattern = enemy.Pattern.Forked;
                 enemy.ChainLength = enemy.Pattern.Strikes.Length;
@@ -595,7 +596,7 @@ namespace Fenrir.Duel
 
         /// <summary>
         /// A string the enemy knows at this rating and this far into the fight. One that answers the
-        /// player's habit comes first; otherwise any but the one just thrown.
+        /// player's habit comes first; never the one just thrown.
         /// </summary>
         private AttackPattern PickString(DuelEnemy enemy)
         {
@@ -612,6 +613,7 @@ namespace Fenrir.Duel
             List<AttackPattern> known = Known(enemy, StringUse.Ordinary);
             if (known.Count == 0) known.Add(enemy.Definition.Strings[0]);
 
+            if (known.Count > 1 && enemy.Pattern != null) known.Remove(enemy.Pattern.Base ?? enemy.Pattern);
             AnswerKind habit = Habit();
             if (habit != AnswerKind.None)
             {
@@ -619,7 +621,6 @@ namespace Fenrir.Duel
                 if (answers.Count > 0) return answers[_rng.Next(answers.Count)];
             }
 
-            if (known.Count > 1 && enemy.Pattern != null) known.Remove(enemy.Pattern.Base ?? enemy.Pattern);
             return known[_rng.Next(known.Count)];
         }
 

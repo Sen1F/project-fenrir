@@ -100,15 +100,16 @@ kills, `EnemyDied`, `KillingBlow` and the won outcome are raised from inside the
 - Weapon: 50 energy, eight cuts (0.5 S, or wear 8, no mark), then it dissipates. A held cut shatters
   it for 1.5 S and 1 S a mark.
 - Drawing: 5, 10, 15, 20 for each half second. It ends the combo; an enemy that is not open answers
-  within half a second with one of its rush strings, which has its own warning and is never the
-  same twice running. Any cast, defence or clean hit ends it.
+  within half a second, with a warning as always. It comes with one of its rush strings, never the
+  same twice running, but only after two strings of other kinds; until then it comes with one of
+  those. Any cast, defence or clean hit ends it.
 - Heat (`engine.Temper`): cold, flame, white. Up one for a parry or a flick landed during a string,
   down one after 2 s without either. Pouring does 1, 1.15, 1.35 times as much; at white the player's
   guard stops only 70% of what it would, and after 4 s white flares out to cold.
 - The enemy learns. Each of its strings may take another ending after the first blow. The first
   paid thing done with a broken guard is remembered (a spell, the great cast, drawing); done the
-  same way twice, the third is answered: it gets away before the cast counts, and a draw is met at
-  once by its rush. It is never a surprise: as the guard breaks, an enemy ready for a punish says
+  same way twice, the third is answered: it gets away before the cast counts, and a draw brings
+  it on at once. It is never a surprise: as the guard breaks, an enemy ready for a punish says
   so (`EnemyWary`, and `DuelEnemy.Wary` holds what it expects), anything else gets the full opening,
   and the answer comes a quarter of a second after the expected punish begins. At half health it changes once: two more strings and less stalking. From a
   distance it sometimes throws one blow instead of closing in.

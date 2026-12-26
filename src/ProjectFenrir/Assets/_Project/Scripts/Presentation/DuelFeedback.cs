@@ -522,7 +522,7 @@ namespace Fenrir.Presentation
                     else                    Stage.Conjure(hand, false);
                     return true;
 
-                case DuelEventType.ChannelStarted:       DrawStarts(e.Flag);              return true;
+                case DuelEventType.ChannelStarted:       DrawStarts(e.Detail == (int)StringUse.Rush); return true;
                 case DuelEventType.ChannelStep:
                     if (e.Amount > 0f) Stage.DrawStep();
                     if (_engine.Energy >= GameConfig.EnergyMax && !_drawnFull) { _drawnFull = true; Stage.DrawFull(); }
@@ -590,12 +590,12 @@ namespace Fenrir.Presentation
         }
 
         /// <summary>An enemy that waits answers drawing with its rush, which is heard from the moment it is provoked.</summary>
-        private void DrawStarts(bool threat)
+        private void DrawStarts(bool rushComes)
         {
             _drawnFull = false;
             Stage.DrawStarted();
             DuelEnemy front = _engine.Front;
-            if (!threat || _rushComes || front == null || front.State != EnemyState.Idle) return;
+            if (!rushComes || _rushComes || front == null || front.State != EnemyState.Idle) return;
             _rushComes = true;
             Stage.Rushes(Math.Max(0f, front.StateTimer) + RushClosesIn);
         }

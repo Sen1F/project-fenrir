@@ -410,12 +410,19 @@ namespace Fenrir.Duel
             _punish = 0;
             Raise(new DuelEvent(DuelEventType.PunishAnswered, index, detail: kind));
             CloseOpening(index);
-            // A draw it expected is met by its rush.
+            // A draw it expected brings it on at once.
             if (kind == PunishDraw && _caster.Channelling)
-            {
-                enemy.Provoked   = StringUse.Rush;
-                enemy.StateTimer = Math.Min(enemy.StateTimer, GameConfig.ChannelNoticeSeconds);
-            }
+                ComeForTheDraw(enemy);
+        }
+
+        /// <summary>
+        /// Drawing brings the enemy on within the notice time: with its rush, or, while the last rush is
+        /// too recent, with another string. Otherwise a player who draws in every pause meets nothing else.
+        /// </summary>
+        private static void ComeForTheDraw(DuelEnemy enemy)
+        {
+            if (enemy.SinceRush >= GameConfig.StringsBetweenRushes) enemy.Provoked = StringUse.Rush;
+            enemy.StateTimer = Math.Min(enemy.StateTimer, GameConfig.ChannelNoticeSeconds);
         }
 
         /// <summary>A broken guard has closed: how it was punished joins the memory.</summary>
@@ -685,15 +692,11 @@ namespace Fenrir.Duel
                 // Drawing gives up the combo; and an enemy that is not open comes for it.
                 enemy.Combo = 0;
                 enemy.Sequence.Clear();
-                // It answers with its rush, which has a warning of its own.
-                if (enemy.State == EnemyState.Idle)
-                {
-                    enemy.Provoked   = StringUse.Rush;
-                    enemy.StateTimer = Math.Min(enemy.StateTimer, GameConfig.ChannelNoticeSeconds);
-                }
+                if (enemy.State == EnemyState.Idle) ComeForTheDraw(enemy);
             }
             _drawnUnderThreat = threat;
-            Raise(new DuelEvent(DuelEventType.ChannelStarted, FrontIndex, amount: enemy != null ? enemy.SecondsToString : float.PositiveInfinity, flag: threat));
+            Raise(new DuelEvent(DuelEventType.ChannelStarted, FrontIndex, amount: enemy != null ? enemy.SecondsToString : float.PositiveInfinity,
+                                flag: threat, detail: (int)(enemy != null ? enemy.Provoked : StringUse.Ordinary)));
         }
 
         CastDelivery? ICastHost.SpellHeld(Hand hand, int slot, out CastTimes times)

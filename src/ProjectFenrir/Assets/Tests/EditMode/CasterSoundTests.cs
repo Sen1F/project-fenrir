@@ -205,7 +205,7 @@ namespace Fenrir.Tests.EditMode
                     case T.ChannelStarted:
                         _full = false;
                         Say("hold FireDraw");
-                        if (e.Flag && !_rushHeard && _engine.Front.State == EnemyState.Idle) { _rushHeard = true; Say("hold GatherRush"); }
+                        if (e.Detail == (int)StringUse.Rush && !_rushHeard && _engine.Front.State == EnemyState.Idle) { _rushHeard = true; Say("hold GatherRush"); }
                         break;
                     case T.ChannelStep:
                         if (e.Amount > 0f) Say("DrawStep");
@@ -267,7 +267,9 @@ namespace Fenrir.Tests.EditMode
             var hand = (Hand)rng.Next(2);
             int h = (int)hand;
             engine.SetBlock(false);
-            next = engine.Time + 0.08f + 0.5f * (float)rng.NextDouble();
+            // More often quick than slow: three attacks in one pause are what the enemy knocks away.
+            double pause = rng.NextDouble();
+            next = engine.Time + 0.08f + 0.5f * (float)(pause * pause);
             for (int i = 0; i < 2; i++)
                 if (held[i] && rng.Next(3) > 0) { held[i] = false; engine.HandRelease((Hand)i); }
             switch (rng.Next(12))

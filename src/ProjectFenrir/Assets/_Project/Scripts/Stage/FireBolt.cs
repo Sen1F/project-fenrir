@@ -9,9 +9,11 @@ namespace Fenrir.Stage
         private const float CoreStrength = 2.6f, GlowStrength = 0.85f, TrailStrength = 2.0f;
         private const float TrailHalf = 0.05f;
         private const float Bow = 0.55f;             // metres a shaped cast swings out to its side on the way
+        private const float FlameWide = 0.42f, FlameTall = 0.62f, FlameStrength = 2.0f, FlameSinks = 0.10f;     // about a hand that holds it
         private static readonly Color Hot = new Color(1f, 0.86f, 0.55f);
 
         private Transform _body;
+        private GameObject _flame;
         private BladeTrail _trail;
         private Vector3 _from, _to, _bow;
         private float _age, _flight;
@@ -20,7 +22,8 @@ namespace Fenrir.Stage
         /// <summary>Seconds until it is there; below nothing once it has been.</summary>
         public float Left => _flight - _age;
 
-        public static FireBolt Create(Transform host, StageMaterials materials, Mesh disc, Color accent)
+        /// <param name="flame">For one that is seen burning in the hand before it is thrown.</param>
+        public static FireBolt Create(Transform host, StageMaterials materials, Mesh disc, Color accent, Mesh flame = null)
         {
             var root = new GameObject("FireBolt");
             root.transform.SetParent(host, false);
@@ -38,10 +41,27 @@ namespace Fenrir.Stage
                 => StageParts.Renderer(bolt._body, label, disc, materials.Glow(StageMaterials.GlowShape.Disc, colour, strength)).transform.localScale = Vector3.one * size;
             Light("Glow", accent, GlowSize, GlowStrength);
             Light("Core", Hot, CoreSize, CoreStrength);
+            if (flame != null)
+            {
+                Transform held = StageParts.Renderer(bolt._body, "Flame", flame, materials.Glow(StageMaterials.GlowShape.Flame, accent, FlameStrength)).transform;
+                held.localScale    = new Vector3(FlameWide, FlameTall, 1f);
+                held.localPosition = Vector3.down * FlameSinks;
+                bolt._flame = held.gameObject;
+            }
             bolt._trail = BladeTrail.Create(root.transform, Marker(-TrailHalf), Marker(TrailHalf),
                                             materials.Glow(StageMaterials.GlowShape.Trail, Color.Lerp(accent, Hot, 0.35f), TrailStrength));
             bolt._body.gameObject.SetActive(false);
             return bolt;
+        }
+
+        /// <summary>It burns in a hand, not thrown yet.</summary>
+        public void Carry(Vector3 at, float size, Transform eye)
+        {
+            Flying = false;
+            _body.localScale = Vector3.one * size;
+            _body.SetPositionAndRotation(at, Quaternion.Euler(0f, eye.eulerAngles.y, 0f));
+            _body.gameObject.SetActive(true);
+            if (_flame != null) _flame.SetActive(true);
         }
 
         /// <param name="way">The side it swings out to on its way, no longer than 1.</param>
@@ -55,6 +75,7 @@ namespace Fenrir.Stage
             _trail.Forget();
             _body.localScale = Vector3.one * size;
             _body.position   = from;
+            if (_flame != null) _flame.SetActive(false);
             _body.gameObject.SetActive(true);
         }
 

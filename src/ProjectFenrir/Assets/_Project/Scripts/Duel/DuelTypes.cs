@@ -109,7 +109,7 @@ namespace Fenrir.Duel
         SpellChosen,        // Side = hand, Detail = what it now holds (Caster.ChoiceElement, a spell, Caster.ChoiceWard)
         WeaponConjured,     // Side = hand
         WeaponDropped,      // Side = hand, Flag = shattered by its own finisher
-        ChannelStarted,
+        ChannelStarted,     // Enemy, Detail = (int)StringUse: what the enemy in front will come with, Amount = seconds until it does, Flag = under threat
         ChannelStep,        // Amount = energy drawn in this step
         ChannelEnded,       // Amount = energy drawn in all, Flag = ended by a blow
         StatusChanged,      // Enemy (-1 = the player), Detail = (int)StatusKind, Count = stacks now (0 = gone), Amount = seconds it lasts
@@ -238,6 +238,8 @@ namespace Fenrir.Duel
         public bool       Broken          { get; internal set; }
         /// <summary>The kind of string it will throw next, when something has provoked one out of the ordinary round.</summary>
         internal StringUse Provoked;
+        /// <summary>Strings of other kinds since its last rush.</summary>
+        internal int      SinceRush = GameConfig.StringsBetweenRushes;
         /// <summary>It has passed the health at which it changes (EnemyDefinition.ChangeAtHealth).</summary>
         public bool       Changed         { get; internal set; }
         /// <summary>

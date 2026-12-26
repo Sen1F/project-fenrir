@@ -352,9 +352,10 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
-        public void DrawingOutsideAnOpeningIsAnsweredByARushThatVaries()
+        public void DrawingOutsideAnOpeningBringsTheEnemyOnAtOnceButNotAlwaysWithARush()
         {
             EnemyDefinition enemy = Swordsman(speed: 0.001f);
+            enemy.BaseAttack = 0.001f;
             enemy.Strings = new[]
             {
                 enemy.Strings[0],
@@ -362,20 +363,41 @@ namespace Fenrir.Tests.EditMode
                 new AttackPattern("rush_b", new Strike(StrikeSide.Low, 0.5f, 1f)) { Use = StringUse.Rush },
             };
             DuelEngine engine = Fight(enemy, energy: 0f);
-            var rushes = new List<StrikeSide>();
-            engine.OnEvent += e => { if (e.Type == DuelEventType.StringStarted && e.Detail == (int)StringUse.Rush) rushes.Add(engine.Front.CurrentStrike.Side); };
-            for (int i = 0; i < 2; i++)
+            List<string> thrown = DrawAtEveryPause(engine, 7);
+            Assert.AreEqual("rush only only rush only only rush", string.Join(" ", thrown.ConvertAll(id => id.Substring(0, 4))));
+            Assert.AreNotEqual(thrown[0], thrown[3], "and never the same rush twice running");
+        }
+
+        [Test]
+        public void TheShippedRevenantStaysVariedAgainstAPlayerWhoDrawsInEveryPause()
+        {
+            EnemyDefinition revenant = EnemyRoster.Parse(File.ReadAllText(Shipped("EnemyDefinitions.json"))).Get("ash_revenant");
+            revenant.BaseAttack = 0.001f;
+            List<string> thrown = DrawAtEveryPause(Fight(revenant, energy: 0f), 24);
+            for (int i = 1; i < thrown.Count; i++) Assert.AreNotEqual(thrown[i - 1], thrown[i], "twice running, at " + i);
+            foreach (string id in new HashSet<string>(thrown))
+                Assert.LessOrEqual(thrown.FindAll(t => t == id).Count, 6, id + " in " + string.Join(" ", thrown));
+            Assert.GreaterOrEqual(new HashSet<string>(thrown).Count, 6, string.Join(" ", thrown));
+        }
+
+        /// <summary>The strings an enemy throws at a player who draws whenever it stalks, each begun within the notice time.</summary>
+        private static List<string> DrawAtEveryPause(DuelEngine engine, int strings)
+        {
+            var thrown = new List<string>();
+            engine.OnEvent += e => { if (e.Type == DuelEventType.TelegraphStarted && e.Detail == 0) thrown.Add(engine.Front.CurrentStringId.Split('/')[0]); };
+            while (thrown.Count < strings)
             {
+                int before = thrown.Count;
                 Assert.IsTrue(engine.Channel(true));
                 Assert.LessOrEqual(engine.Front.SecondsToString, GameConfig.ChannelNoticeSeconds);
                 Advance(engine, GameConfig.ChannelNoticeSeconds + 0.1f);
-                Assert.AreEqual(i + 1, rushes.Count, "the rush comes within the notice time");
-                Assert.AreEqual(EnemyState.Telegraph, engine.Front.State, "and it has a warning of its own");
+                Assert.AreEqual(before + 1, thrown.Count, "it comes within the notice time");
+                Assert.AreEqual(EnemyState.Telegraph, engine.Front.State, "and with a warning of its own");
                 engine.Channel(false);
                 while (engine.Front.State != EnemyState.Idle) engine.Tick(Step);
-                Advance(engine, 1f);
+                Advance(engine, 0.2f);
             }
-            Assert.AreNotEqual(rushes[0], rushes[1]);
+            return thrown;
         }
 
         [Test]

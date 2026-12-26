@@ -94,7 +94,11 @@ namespace Fenrir.Stage
         public abstract void Land(ref Shot shot, Vector3 at);
         /// <param name="travel">The way the blade was going.</param>
         public abstract void Split(CasterHandsArm arm, Vector3 at, Vector3 travel);
-        public abstract void GuardStruck(float weight, bool perfect, Blow blow);
+        /// <summary>The edge of what is held up against a blow, in the picture. False while nothing is.</summary>
+        /// <param name="weight">Of an ordinary blow that bends it; 0 for the edge as it stands.</param>
+        public abstract bool GuardEdge(float weight, out Oval edge);
+        /// <param name="place">Where in the picture the blow meets the guard.</param>
+        public abstract void GuardStruck(float weight, bool perfect, Vector2 place);
         /// <summary>A blow went through the guard.</summary>
         public abstract void GuardBeaten();
         public abstract void Fail(CasterHandsArm arm);

@@ -250,7 +250,7 @@ namespace Fenrir.Stage
             Blow.Low      => TalonDown,
             Blow.Left     => arm.Side < 0f ? TalonOut : TalonIn,
             Blow.Right    => arm.Side < 0f ? TalonIn : TalonOut,
-            _             => TalonOut,
+            _             => TalonIn,      // a thrust comes down the middle
         };
     }
 }

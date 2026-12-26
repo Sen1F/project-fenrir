@@ -780,32 +780,30 @@ namespace Fenrir.Stage
         private float _clawAge;
         private Vector3 _clawsWay;
 
-        public override void GuardStruck(float weight, bool perfect, Blow blow)
+        public override bool GuardEdge(float weight, out Oval edge)
+        {
+            edge = Fx.Shield.Up ? Fx.Shield.EdgeSeen(Fx.Eye, weight > 0f ? SpellFxShield.Dent(weight) : 0f) : default;
+            return Fx.Shield.Up;
+        }
+
+        public override void GuardStruck(float weight, bool perfect, Vector2 place)
         {
             SpellFxSwarm swarm = Fx.Swarm;
             SpellFxShield shield = Fx.Shield;
-            float w = Mathf.Clamp(weight, 0.3f, 1.4f), turn = MeetsAt(blow);
-            shield.Strike(turn, w, perfect);
+            float w = Mathf.Clamp(weight, 0.3f, 1.4f);
+            shield.Strike(Fx.Eye, place, w, perfect);
+            Vector3 at = shield.StruckAt;
             // A perfect block throws nothing into the air: the shield draws all of its light, and that is gone before the
             // enemy's next blow has to be read.
             if (perfect) return;
             // A little of the fire bleeds past the edge, outwards and towards the player.
-            Vector3 off = shield.ToEdge(turn), at = shield.At + off, out0 = off.normalized;
-            Vector3 past = (out0 * 0.6f + Fx.Eye.right * (Mathf.Cos(turn) * 0.8f) - Fx.Eye.forward * 0.7f).normalized;
+            Vector3 out0 = Vector3.ProjectOnPlane(at - shield.At, Fx.Eye.forward).normalized;
+            Vector3 past = (out0 * 0.6f + Fx.Eye.right * (Vector3.Dot(out0, Fx.Eye.right) * 0.8f) - Fx.Eye.forward * 0.7f).normalized;
             for (int n = swarm.Some(9f * w); n > 0; n--)
                 Flame(at + swarm.Within() * 0.03f, past * swarm.Range(0.5f, 1.6f) + swarm.Within() * 0.3f, swarm.Range(0.08f, 0.16f), 0.012f, swarm.Range(0.016f, 0.028f), 1.1f, 2.6f, 0.4f, 0.5f, 3f);
             Shed(at, past, w * 0.6f);
             Fx.Sparks.Fly(at, past, Spark, 0.45f * w, 0.35f);
             Fx.Light.Burst(at, Palette.Light, 0.8f, 1.6f, 0.04f);
-        }
-
-        // The point of the edge that lies nearest to where each blow comes from: radians, as the player sees them.
-        private float MeetsAt(Blow blow)
-        {
-            float turn = blow switch { Blow.Left => 132f, Blow.Right => 42f, Blow.Low => 32f, Blow.Thrust => 80f, _ => 104f };
-            bool left = _bearer == null || _bearer.Index == 0;
-            if (!left) turn = blow switch { Blow.Left => 138f, Blow.Right => 48f, Blow.Low => 44f, _ => 180f - turn };
-            return turn * Mathf.Deg2Rad;
         }
 
         // Glowing splinters off the edge that was struck.

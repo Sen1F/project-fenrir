@@ -76,6 +76,13 @@ namespace Fenrir.Stage
             _blending = true;
         }
 
+        /// <summary>Something has stopped it dead: what comes next takes nothing over from the speed it had.</summary>
+        public void Still()
+        {
+            System.Array.Clear(_turnSpeed, 0, _turnSpeed.Length);
+            System.Array.Clear(_moveSpeed, 0, _moveSpeed.Length);
+        }
+
         /// <summary>Call each frame once the joints stand as the movement has them.</summary>
         public void Apply(float seconds)
         {

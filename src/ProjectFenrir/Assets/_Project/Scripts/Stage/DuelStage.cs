@@ -107,6 +107,7 @@ namespace Fenrir.Stage
         {
             _hands = CasterHands.Create(transform, _eyes, _place.Materials, _place.Quality, StageDuelFlow.Locked, _enemy.transform.position.y);
             _hands.Face(_enemy.Body.Chest);
+            _caught = _hands.Catches;
             if (_pourStep > 0f) _hands.PourStep = _pourStep;
         }
 
@@ -182,12 +183,14 @@ namespace Fenrir.Stage
             }
             if (_deadFor >= 0f) ShedEmbers(played);
 
+            _enemy.Met = _guarding ? _onGuard ??= (hilt, point) => _hands.OffGuard(hilt, point, 0f) : null;
             _enemy.Advance(played, transform.InverseTransformPoint(_eyes.Head.position), seconds);
             _eyes.Advance(played, _freeze > 0f ? 0f : seconds);
             for (int i = 0; i < _pours.Length; i++) if (_pours[i]) _hands.Stream((Hand)i, true, Target);   // the enemy moves under it
             _hands.ViewFollows = ComfortSettings.ViewShare;
             HandsHad = HandsHave(played, seconds);
             _hands.Advance(HandsHad, rules);
+            if (_hands.Catches != _caught) Clash();
             _enemyTrail.Advance(played, _enemy.Swinging);
             _sparks.Advance(played, _eyes.Head);
             _marks.Advance(played, _enemy.Body.Chest, _eyes.Head);
@@ -259,7 +262,7 @@ namespace Fenrir.Stage
             if (_shardIn >= 0f && !_enemy.Throwing) DropShard();
             if (_shardIn >= 0f && (_shardIn -= seconds) < 0f)
             {
-                _shard.Throw(_enemy.OffHand.position, _eyes.Head.position + Vector3.down * 0.2f, Vector3.up * 0.3f, ShardSize, ShardFlight);
+                _shard.Throw(_enemy.OffHand.position, _eyes.Head.position + Vector3.down * ShardAims, Vector3.up * 0.3f, ShardSize, ShardFlight);
                 seconds = -_shardIn;      // it has been in the air only since it left the hand
             }
             else if (_shardIn >= 0f)
@@ -311,15 +314,14 @@ namespace Fenrir.Stage
                     break;
 
                 case BlowEnd.Guarded:
-                    _hands.WardStruck(1f, perfect: false, _blow);
-                    _eyes.Knock(new Vector3(-way.y * 2.4f + 1f, way.x * 2.6f, -way.x * 2f), new Vector3(way.x * 0.03f, way.y * 0.03f, -0.10f));
+                    BlockAt(1f, perfect: false);
+                    _eyes.Knock(new Vector3(-way.y * 1.2f + 0.8f, way.x * 2.6f, -way.x * 2f), new Vector3(way.x * 0.03f, way.y * 0.03f, -0.10f));     // little up or down: the blade would leave the light on the guard
                     _eyes.Shake(0.45f);
                     Hold(StopGuarded);
                     break;
 
                 case BlowEnd.GuardedPerfectly:
-                    _hands.WardStruck(0.35f, perfect: true, _blow);
-                    if (!_throws && _blow is Blow.Left or Blow.Right) _enemy.Checked(_blow);
+                    BlockAt(0.35f, perfect: true);
                     _eyes.Knock(new Vector3(0.8f, way.x * 1.2f, -way.x), new Vector3(0f, 0f, 0.05f));
                     _eyes.Shake(0.35f);
                     Hold(StopPerfect);
@@ -330,6 +332,22 @@ namespace Fenrir.Stage
                     break;
             }
         }
+
+        // The blade stops where it touches the guard, and is thrown back from there once the picture goes on.
+        private void BlockAt(float weight, bool perfect)
+        {
+            if (_throws)
+            {
+                Vector3 to = _eyes.Head.position + Vector3.down * ShardAims, from = _enemy.OffHand.position;
+                Vector3 at = to + (from - to).normalized * ShardMeets;
+                _hands.WardStruck(weight, perfect, at, at);
+                return;
+            }
+            _enemy.Checked(_blow, (hilt, point) => _hands.OffGuard(hilt, point, perfect ? 0f : weight));
+            _hands.WardStruck(weight, perfect, _enemy.Body.BladeBase.position, _enemy.Body.BladeTip.position);
+        }
+        private const float ShardAims = 0.2f, ShardMeets = 0.75f;      // metres: below the eyes, and from there to where a guard stands
+        private System.Func<Vector3, Vector3, float> _onGuard;
 
         public void EnemyRuns() => _enemy.Run();
 
@@ -362,16 +380,24 @@ namespace Fenrir.Stage
             _hands.Brace(false);
             Vector3 way = WayOf(blow);
             // A blow from the left is met by the left hand; one from above or below takes both.
-            _hands.Deflect(blow == Blow.Left ? Hand.Left : blow == Blow.Right || blow == Blow.Thrust ? Hand.Right : Hand.Both, blow);
-            _reaching = CasterHands.ParrySeconds;
-            _enemy.Aside(blow);
+            Hand by = blow == Blow.Left ? Hand.Left : blow == Blow.Right || blow == Blow.Thrust ? Hand.Right : Hand.Both;
+            _enemy.Caught(blow, (hilt, point) => _hands.OffClaws(by, blow, hilt, point));
+            _hands.Deflect(by, blow, _enemy.Body.BladeBase.position, _enemy.Body.BladeTip.position);
+            _reaching  = CasterHands.ParrySeconds;
+            _parried   = way;
             _eyes.Knock(new Vector3(way.y * 2f + 0.6f, -way.x * 3.4f, way.x * 4f), new Vector3(-way.x * 0.05f, 0f, 0.11f));
             _eyes.Shake(0.55f);
-            Vector3 clash = _eyes.Head.TransformPoint(new Vector3(-way.x * 0.30f, -way.y * 0.16f + 0.06f, 1.15f));
-            _sparks.Fly(clash, _eyes.Head.rotation * new Vector3(-way.x * 0.9f, 0.55f, 0.35f), WardSpark, 1.7f, 1.4f);
-            _sparks.Fly(clash, _eyes.Head.rotation * new Vector3(-way.x * 0.2f, 1.0f, -0.2f), SteelSpark, 0.8f, 0f);
-            Hold(StopParry);
+            Hold(CasterHands.ParrySeconds + StopParry);      // all of the stop is seen with the claw on the blade
         }
+
+        private void Clash()
+        {
+            _caught = _hands.Catches;
+            _sparks.Fly(_hands.MetAt, _eyes.Head.rotation * new Vector3(-_parried.x * 0.9f, 0.55f, 0.35f), WardSpark, 1.7f, 1.4f);
+            _sparks.Fly(_hands.MetAt, _eyes.Head.rotation * new Vector3(-_parried.x * 0.2f, 1.0f, -0.2f), SteelSpark, 0.8f, 0f);
+        }
+        private Vector3 _parried;     // the way the last blow that was parried was going
+        private int _caught;
 
         public void Approaches() => _enemy.Range(0f);
         public void EnemyRange(float metres) => _enemy.Range(metres);

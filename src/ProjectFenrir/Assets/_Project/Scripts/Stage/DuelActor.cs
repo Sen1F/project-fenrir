@@ -49,6 +49,16 @@ namespace Fenrir.Stage
         private const float VeinsLent     = 0.45f;    // the share of the armour's fire that goes into the blade at full heat
         private const float BladeDarkens  = 0.12f, BladeDarkest = 0.08f;     // seconds, and what is left of its cracks, while the other hand throws
         private const float CheckedSeconds = 0.26f;   // how much of being knocked aside a blade shows that is only thrown back
+        // A blade that is met stops where it is met. Seconds of its clip, about the contact, in which that place is looked for.
+        private const float MetBefore     = 0.024f, MetAfter = 0.012f, PassesAfter = 0.05f;
+        private const int   MetLooks      = 6, MetHalvings = 4;
+        private const float AwayCosts     = 12f;      // for each second off the contact, against the distance: a claw goes a little out of its way rather than let the blade leap back
+        private const float PassesBy      = 0.05f;    // a blade that comes no nearer than this is not held up
+        private const float AsideJoins    = 0.05f, AsideWithin = 0.12f;    // seconds: how long the change to being thrown aside takes at the least, and how far into that movement it may begin
+        private const int   AsideLooks    = 8;
+        private const float ReboundClip   = 0.17f, ReboundSeconds = 0.22f;    // of a blow that goes back the way it came
+        // The next blow of a string is drawn from where the guard threw the last one, not straight back through the guard.
+        private const float BounceSeconds = 0.15f, BounceNeeds = 0.45f;     // and how long a tell must be to spare that
         private const float HurtSeconds   = 0.45f;
         private const float DeathBurnsAfter   = 4.9f;
         private const float DeathBurnSeconds  = 2.4f;
@@ -310,10 +320,12 @@ namespace Fenrir.Stage
                 if (main != null) (lead, leadFrom, leadLasts) = (_clip, _time, Mathf.Max(0f, _body.Timing(_clip).Chain - _time));
             }
             else if (_pulled) mainFrom = ReadyInClip;       // it is drawn back already
+            _bounceLeft = BounceLeft(untilContact);
             Begin(lead, leadFrom, leadLasts, main ?? Take(ActorClips.For(blow)), mainFrom, join, untilContact);
             _blow     = blow;
             _throws   = false;
             _heatMost = canBeGuarded ? 1f : HeavyHeat;
+            _guardable = canBeGuarded;
             _body.Skin.Blade.SetColor(StageMaterials.Id.HeatColor, canBeGuarded ? BlowHeat : HeavyHeatColour);
         }
 
@@ -322,6 +334,7 @@ namespace Fenrir.Stage
         {
             string clip = Take(ActorClips.Thrown);
             if (clip == null) return false;
+            _bounceLeft = 0f;
             Begin(null, 0f, 0f, clip, 0f, 0f, untilItLeaves);
             _heatMost = 0f;
             _throws   = true;
@@ -341,12 +354,16 @@ namespace Fenrir.Stage
             _bridge      = null;
             _stance      = ActorClips.Guard;
             _closes      = true;
+            _stopsAt     = float.NaN;
+            _rebound     = -1f;
+            _leaveAt     = float.MaxValue;
             _closeBack   = _back;
             _closeAside  = _aside;
             _speed       = 0f;
             float start  = _pacing.Start;
             int ground   = Ground(_clip, lead ?? main);
             Find(start);
+            if (_bounceLeft > 0f) return;           // the blow is taken up once it has been thrown back
             if (goesOn && start <= 0f) return;      // the same movement, still under way
             float blend  = join > 0f ? join : Mathf.Clamp(untilContact * BlowBlendShare, BlowBlendLeast, BlowBlendMost);
             _blend.Change(ahead => PoseAt(start + ahead), blend, Mathf.Max(blend, untilContact * BlowJoinShare), ground);
@@ -399,15 +416,167 @@ namespace Fenrir.Stage
         public void Aside(Blow blow)
         {
             // Made from the very pose the blow meets the player in, except for those that share another's.
-            bool same = _blowing && (blow == Blow.Left || blow == Blow.Right || blow == Blow.Overhead);
-            React(Take(ActorClips.Aside(blow)), ActorClips.Guard, 0f, same ? 0f : ReactBlend);
+            bool same = _blowing && OwnAside(blow);
+            string clip = Take(ActorClips.Aside(blow));
+            React(clip, ActorClips.Guard, 0f, same ? AsideJoins : ReactBlend, same ? NearestIn(clip) : 0f);
+        }
+
+        private static bool OwnAside(Blow blow) => blow == Blow.Left || blow == Blow.Right || blow == Blow.Overhead;
+
+        // The moment of being thrown aside in which the blade is nearest to where it is now.
+        private float NearestIn(string clip)
+        {
+            Vector3 tip = _body.BladeTip.position;
+            float best = float.MaxValue, at = 0f;
+            for (int i = 0; i <= AsideLooks; i++)
+            {
+                float time = AsideWithin * i / AsideLooks;
+                _body.Pose(clip, time);
+                float off = (_body.BladeTip.position - tip).sqrMagnitude;
+                if (off < best) (best, at) = (off, time);
+            }
+            return at;
         }
 
         /// <summary>Its blow bounces off a guard: the blade goes back too, but not far, and it has it in hand again at once.</summary>
-        public void Checked(Blow blow)
+        /// <param name="off">As in <see cref="Met"/>, for the guard as this blow bends it.</param>
+        public void Checked(Blow blow, Func<Vector3, Vector3, float> off)
         {
+            if (_throws) return;
+            StopWhereMet(off, first: true);
+            if (_blowing && _clip == _main && !OwnAside(blow))
+            {
+                // No clip was made for these: it goes back the way it came.
+                _blowing     = _pulled = false;
+                _bridge      = null;
+                _stance      = ActorClips.Guard;
+                _rebound     = 0f;
+                _reboundFrom = _time;
+                return;
+            }
             Aside(blow);
-            _leaveAt = CheckedSeconds;
+            _leaveAt = _time + CheckedSeconds;
+        }
+        private float _rebound = -1f, _reboundFrom;      // seconds since it was thrown back; below 0 when it was not
+
+        private void Rebound(float seconds)
+        {
+            Swinging = 0f;
+            _rebound += seconds;
+            float left = Mathf.Clamp01(1f - _rebound / ReboundSeconds);
+            _time = ReboundAt(_rebound);
+            if (left <= 0f) Play(_stance, StanceBlend);
+        }
+
+        private float ReboundAt(float seconds)
+        {
+            float left = Mathf.Clamp01(1f - seconds / ReboundSeconds);
+            return Mathf.Max(0f, _reboundFrom - ReboundClip * (1f - left * left));
+        }
+
+        // What is left of being thrown back when the next blow begins; none after anything else.
+        private float BounceLeft(float untilContact)
+        {
+            bool back = _rebound >= 0f;
+            if (_blowing || untilContact < BounceNeeds || !back && _leaveAt == float.MaxValue) return 0f;
+            (_bounce, _bouncesBack) = (_clip, back);
+            _bounceAt = back ? _rebound : _time;
+            return BounceSeconds - (back ? _rebound : _time - (_leaveAt - CheckedSeconds));
+        }
+        private string _bounce;
+        private bool   _bouncesBack;
+        private float  _bounceAt, _bounceLeft;
+
+        // The blow keeps its own time meanwhile, so it lands when it is due.
+        private void Bounce(float seconds)
+        {
+            _bounceLeft -= seconds;
+            _bounceAt   += seconds;
+            if (_bounceLeft > 0f)
+            {
+                _body.Pose(_bounce, _bouncesBack ? ReboundAt(_bounceAt) : _bounceAt);
+                return;
+            }
+            float from = _blowElapsed - seconds, left = _blowUntil - from;
+            _blend.Change(ahead => PoseAt(_pacing.At(from + ahead)), Mathf.Clamp(left * BlowBlendShare, BlowBlendLeast, BlowBlendMost), left * BlowJoinShare);
+            _body.Pose(_clip, _time);
+        }
+
+        /// <summary>Its blow is caught by a claw where the two are nearest, and thrown aside from there.</summary>
+        public void Caught(Blow blow, Func<Vector3, Vector3, float> off)
+        {
+            StopWhereMet(off, first: false);
+            Aside(blow);
+        }
+
+        /// <summary>
+        /// How far a blade between two places, hilt first, is from what the player holds up against it: 0 or less once it
+        /// touches. Null while nothing is held up. Its blow then stops there by itself, or it would be seen to go through
+        /// in the last frame before the rules say that it was blocked.
+        /// </summary>
+        public Func<Vector3, Vector3, float> Met { private get; set; }
+        private float _stopsAt = float.NaN;
+        private bool  _guardable;
+
+        // What is shown of the movement under way: all of it, unless something stands in the way.
+        private float Reached()
+        {
+            if (Met == null || !_blowing || _throws || !_guardable || _clip != _main) return _time;
+            float contact = _body.Timing(_main).Contact;
+            if (_time < contact - MetBefore || _time > contact + PassesAfter) return _time;
+            if (!(_stopsAt < float.MaxValue))
+            {
+                _stopsAt = WhereMet(Met, first: true);
+                if (float.IsPositiveInfinity(_stopsAt) || OffAt(_stopsAt, Met) > PassesBy) _stopsAt = float.PositiveInfinity;
+            }
+            return Mathf.Min(_time, _stopsAt);
+        }
+
+        private float OffAt(float time, Func<Vector3, Vector3, float> off)
+        {
+            _body.Pose(_main, time);
+            return off(_body.BladeBase.position, _body.BladeTip.position);
+        }
+
+        /// <param name="first">The first moment it touches; otherwise the one in which it is nearest.</param>
+        private float WhereMet(Func<Vector3, Vector3, float> off, bool first)
+        {
+            float contact = _body.Timing(_main).Contact, from = contact - MetBefore, to = contact + MetAfter, step = (MetBefore + MetAfter) / MetLooks, least = float.PositiveInfinity, at = float.PositiveInfinity;
+            float Gap(float time) => time < from || time > to ? float.PositiveInfinity : OffAt(time, off) + (first ? 0f : Mathf.Abs(time - contact) * AwayCosts);
+            for (int i = 0; i <= MetLooks; i++)
+            {
+                float time = Mathf.Min(from + step * i, to), gap = Gap(time);
+                if (gap < least) (least, at) = (gap, time);
+                if (!first || gap > 0f) continue;
+                if (i == 0) return time;
+                float before = time - step;
+                for (int n = 0; n < MetHalvings; n++)
+                {
+                    float middle = (before + time) * 0.5f;
+                    if (Gap(middle) <= 0f) time = middle; else before = middle;
+                }
+                return time;
+            }
+            for (int n = 0; n < MetHalvings && !float.IsPositiveInfinity(at); n++)
+            {
+                step *= 0.5f;
+                float sooner = Gap(at - step), later = Gap(at + step);
+                if (sooner < least && sooner <= later) (least, at) = (sooner, at - step);
+                else if (later < least) (least, at) = (later, at + step);
+            }
+            return at;
+        }
+
+        // Shown at once: this frame has not been drawn yet, and has the blade past the place already.
+        private void StopWhereMet(Func<Vector3, Vector3, float> off, bool first)
+        {
+            if (!_blowing || _throws || _clip != _main) return;
+            float at = WhereMet(off, first);
+            if (!float.IsPositiveInfinity(at)) _time = at;
+            _body.Pose(_main, _time);
+            _blend.Apply(0f);
+            _blend.Still();
+            Settle();
         }
 
         /// <summary>Marked by a hit that does not stop it.</summary>
@@ -432,13 +601,14 @@ namespace Fenrir.Stage
         }
 
         /// <summary>Whatever it was doing is cut short by this.</summary>
-        public void React(string clip, string then, float hurt = 0f, float blend = ReactBlend)
+        /// <param name="from">Seconds into the clip at which it begins.</param>
+        public void React(string clip, string then, float hurt = 0f, float blend = ReactBlend, float from = 0f)
         {
             _blowing = _pulled = false;
             _bridge  = null;
             _stance  = then;
             _hurt    = Mathf.Max(_hurt, hurt);
-            Play(clip, blend);
+            Play(clip, blend, from);
         }
 
         public void Gesture(string clip)
@@ -453,15 +623,17 @@ namespace Fenrir.Stage
             _dead = true;
         }
 
-        private void Play(string clip, float blend)
+        private void Play(string clip, float blend, float from = 0f)
         {
             int ground = Ground(_clip, clip);
             _clip   = clip;
-            _time   = 0f;
+            _time   = from;
+            _rebound = -1f;
+            _bounceLeft = 0f;
             _stride = 1f;
             _leaveAt = float.MaxValue;
             if (blend <= 0f) return;
-            _blend.Change(ahead => _body.Pose(clip, ahead), blend, LongestJoin, ground);
+            _blend.Change(ahead => _body.Pose(clip, from + ahead), blend, LongestJoin, ground);
             Settle();
         }
 
@@ -495,9 +667,11 @@ namespace Fenrir.Stage
                     _speed = Mathf.MoveTowards(_speed, Mathf.Min(ShiftSpeed, off * ShiftUp), ShiftUp * seconds);
                     _back  = Mathf.MoveTowards(_back, _range, _speed * seconds);
                 }
-                AdvanceClip(seconds * _stride);
+                if (_rebound >= 0f) Rebound(seconds);
+                else AdvanceClip(seconds * _stride);
             }
-            _body.Pose(_clip, _time);
+            if (_bounceLeft > 0f) Bounce(seconds);
+            else _body.Pose(_clip, Reached());
             _blend.Apply(seconds);
             Tense(seconds);
             Vector3 flinch = Flinched * FlinchTurns;

@@ -23,6 +23,9 @@ namespace Fenrir.Stage
         private const float LongAgo = 10f;
         private const float Unculled = 60f;              // pieces fall far from where the shield was
         private const float Deep = 0.10f;                // metres its middle stands before its edge
+        // As in the shader: where the bright line of its edge runs, and how an ordinary blow bends it in and towards the player.
+        private const float Rim = 0.982f, DentIn = 0.13f, DentBack = 0.7f, DentFades = 9f, DentRings = 20f;
+        private const int   Nearing = 4;
 
         // Rings of splinters round the middle one. All corners lie on the same columns, so whole it has no seams.
         private const int Columns = 96, RowsPerRing = 3;
@@ -180,18 +183,52 @@ namespace Fenrir.Stage
             _piecesLook.SetVector(Palm, _palm);
         }
 
-        /// <param name="turn">Where on its edge, in radians as the player sees it: 0 to the right, then upwards.</param>
-        public void Strike(float turn, float weight, bool perfect)
+        /// <summary>Its edge as an eye that looks straight at it sees it.</summary>
+        /// <param name="dent">How far it is bent in: 0 not at all, 1 by an ordinary blow at its height.</param>
+        public Oval EdgeSeen(Transform eye, float dent)
         {
-            _hit = new Vector4(Mathf.Cos(turn) * Mathf.Sign(_view.transform.localScale.x), Mathf.Sin(turn), perfect ? LongAgo : 0f, perfect ? 0f : Mathf.Clamp(weight, 0.4f, 1.4f));
+            Vector3 at = eye.InverseTransformPoint(At), size = _view.transform.localScale;
+            float ahead = at.z + (1f - Rim * Rim - DentBack * dent) * Deep, half = Rim * (1f - DentIn * dent) / ahead;
+            return new Oval(new Vector2(at.x, at.y) / ahead, new Vector2(Mathf.Abs(size.x), size.y) * half);
+        }
+
+        /// <summary>How far an ordinary blow of this weight bends it, as it lands.</summary>
+        public static float Dent(float weight) => Mathf.Clamp(weight, 0.4f, 1.4f);
+
+        /// <param name="place">Where in the picture the blow meets it: the light is drawn there, however far the pane gives.</param>
+        public void Strike(Transform eye, Vector2 place, float weight, bool perfect)
+        {
+            float dent = perfect ? 0f : Dent(weight);
+            Vector3 at = eye.InverseTransformPoint(At), size = _view.transform.localScale;
+            Vector2 on = Vector2.zero;
+            for (int i = 0; i < Nearing; i++)
+            {
+                float ahead = at.z + (1f - on.sqrMagnitude - DentBack * dent) * Deep;
+                on = new Vector2((place.x * ahead - at.x) / size.x, (place.y * ahead - at.y) / size.y) / (1f - DentIn * dent);
+                on = Vector2.ClampMagnitude(on, 1f);
+            }
+            _hit = new Vector4(on.x, on.y, perfect ? LongAgo : 0f, dent);
             _perfect = perfect;
             _left    = 1f;
             _wakes   = perfect ? 1f : OrdinaryWakes * Mathf.Clamp01(weight);
             if (perfect) _torn = 0f;
             else _torn = Mathf.Min(1f, _torn + TornByBlow * weight);
+            Lit();     // this frame has not been drawn yet
         }
 
-        /// <summary>Off its middle to its edge, in the world, for a direction as in <see cref="Strike"/>.</summary>
+        /// <summary>Where the light of the last blow on it is drawn, in the world.</summary>
+        public Vector3 StruckAt
+        {
+            get
+            {
+                float near = Mathf.Exp(-_hit.z * DentFades) * Mathf.Cos(_hit.z * DentRings) * _hit.w;
+                Vector2 on = _hit;
+                return _view.transform.TransformPoint(on.x * (1f - DentIn * near), on.y * (1f - DentIn * near), 1f - on.sqrMagnitude - near * DentBack);
+            }
+        }
+
+        /// <summary>Off its middle to its edge, in the world.</summary>
+        /// <param name="turn">Radians as the player sees it: 0 to the right, then upwards.</param>
         public Vector3 ToEdge(float turn) => _view.transform.rotation * new Vector3(Mathf.Cos(turn) * Mathf.Abs(_view.transform.localScale.x), Mathf.Sin(turn) * _view.transform.localScale.y, 0f);
 
         /// <param name="half">Half its width and height, metres. A width below 0 mirrors it, for the other hand.</param>
@@ -229,13 +266,18 @@ namespace Fenrir.Stage
             _look.SetFloat(Seed, _seed);
             _look.SetFloat(Grow, _grown);
             _look.SetFloat(Gone, Up ? 0f : Mathf.Clamp01(_gone));
-            _look.SetFloat(Torn, _torn);
             _look.SetFloat(Hot, _hot);
+            _look.SetVector(Palm, _palm);
+            _look.SetVector(Trail, _lag);
+            Lit();
+        }
+
+        private void Lit()
+        {
+            _look.SetFloat(Torn, _torn);
             _look.SetFloat(Flash, Flashes);
             _look.SetFloat(Wakes, _wakes * _left * _left);
             _look.SetVector(Hit, _hit);
-            _look.SetVector(Palm, _palm);
-            _look.SetVector(Trail, _lag);
         }
     }
 }

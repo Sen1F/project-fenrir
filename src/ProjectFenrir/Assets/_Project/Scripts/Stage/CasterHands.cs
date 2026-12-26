@@ -48,7 +48,9 @@ namespace Fenrir.Stage
         private Spring3 _lag = new Spring3(LagStiffness, LagDamping);
         private Vector3 _walk;
         private float _breathTime, _hurt;
-        private const float ClashAside = 0.30f, ClashOver = 0.16f, ClashUp = 0.06f, ClashAhead = 1.15f, ClashNearness = 0.28f;   // where the stage lets the blades meet, and how far towards it the claws do
+        // A claw goes to the blade, wherever that is when it is met.
+        private static readonly Vector3 Grip = new Vector3(0f, 0.085f, 0.035f);     // from the wrist, along the fingers and out of the palm: what the claw closes on
+        private const float ClawReach = 0.17f, ClawsApart = 0.030f, ClawHighest = -0.05f, SecondLower = 0.07f;   // metres it goes out of its way, and two of them stay to either side of the blade; in the picture, so that the enemy is seen over it
         private const float HeatRise = 9f, HeatFall = 4f;
 
         /// <summary>The element of this run decides everything about how the hands move and burn.</summary>
@@ -263,7 +265,7 @@ namespace Fenrir.Stage
         /// <summary>One arm as it is now, in the camera's space: a blow is judged by these numbers.</summary>
         public readonly struct Reading
         {
-            public readonly Vector3 Wrist, Shoulder, Knuckles, FistWay, Palm, PalmWay, Edge, EdgeWay;
+            public readonly Vector3 Wrist, Shoulder, Knuckles, FistWay, Palm, PalmWay, Edge, EdgeWay, Claw;     // the claw: what the hand closes on
             public readonly float Elbow, Bend;     // degrees: at the elbow, and of the wrist against the forearm
             public readonly string Part;
             public readonly float Poured;          // seconds a pour has run by its own reckoning
@@ -279,6 +281,7 @@ namespace Fenrir.Stage
                 PalmWay  = eye.InverseTransformDirection(arm.Rig.PalmWay);
                 Edge     = eye.InverseTransformPoint(arm.Rig.Edge);
                 EdgeWay  = eye.InverseTransformDirection(arm.Rig.EdgeWay);
+                Claw     = eye.InverseTransformPoint(arm.Rig.Hand.TransformPoint(Grip));
                 Elbow    = arm.Rig.ElbowAngle;
                 Bend     = arm.Rig.WristBend;
                 Part     = arm.Motion.Part;
@@ -337,13 +340,21 @@ namespace Fenrir.Stage
 
         public void WardStruck(float weight, bool perfect) => WardStruck(weight, perfect, Blow.Overhead);
 
-        public void WardStruck(float weight, bool perfect, Blow blow)
+        public void WardStruck(float weight, bool perfect, Blow blow) => WardStruck(weight, perfect, Usual(blow));
+
+        /// <param name="hilt">The enemy's blade as it lands, in the world: the blow is met where it cuts the edge of the guard.</param>
+        public void WardStruck(float weight, bool perfect, Vector3 hilt, Vector3 point) => WardStruck(weight, perfect, Line(hilt, point));
+
+        private void WardStruck(float weight, bool perfect, in BladeLine blade)
         {
             float w = Mathf.Clamp(weight, 0.4f, 1.2f);
             _stance.GuardJolt = perfect ? 0.35f : w;
             // An ordinary blow drives the wrist back towards the chest; a perfect block hardly moves it.
             _recoil.Push(perfect ? FirmRecoil : Recoil * w);
-            _style.GuardStruck(weight, perfect, blow);
+            Vector2 place = blade.Point;
+            if (_style.GuardEdge(perfect ? 0f : weight, out Oval edge)) place = blade.Meets(edge);
+            _style.GuardStruck(weight, perfect, place);
+            _metByGuard = true;
             foreach (CasterHandsArm arm in _arms)
                 if (!arm.Wards) arm.Motion.Push(new Vector3(arm.Side * 0.15f, perfect ? 0.10f : -0.35f, perfect ? 0.7f : -1.6f) * (weight * OtherFeels), new Vector3(-70f, arm.Side * 40f, 0f) * (weight * OtherFeels));
         }
@@ -351,7 +362,67 @@ namespace Fenrir.Stage
         private static readonly Vector3 Recoil = new Vector3(0.012f, -0.020f, -0.065f), FirmRecoil = new Vector3(0f, -0.003f, -0.020f);
         private Spring3 _recoil = new Spring3(RecoilHz, RecoilDamping);
 
-        public void Deflect(Hand hand, Blow blow)
+        /// <summary>Where the last blow was blocked or parried, in the world: its light and its sparks are there.</summary>
+        public Vector3 MetAt => _metByGuard ? _fx.Shield.StruckAt : _clashAt;
+        private bool _metByGuard;
+        private Vector3 _clashAt;
+
+        /// <summary>How far a blade is from the edge of the guard, against its size: 0 or less once it touches; no end while there is none.</summary>
+        /// <param name="weight">Of an ordinary blow, which bends it; 0 for the edge as it stands.</param>
+        public float OffGuard(Vector3 hilt, Vector3 point, float weight)
+        {
+            if (!_style.GuardEdge(weight, out Oval edge)) return float.PositiveInfinity;
+            BladeLine blade = Line(hilt, point);
+            return blade.Seen ? blade.Outside(edge) : float.PositiveInfinity;
+        }
+
+        /// <summary>How far a blade is, in the picture, from the claws that will parry this blow.</summary>
+        public float OffClaws(Hand hand, Blow blow, Vector3 hilt, Vector3 point)
+        {
+            BladeLine blade = Line(hilt, point);
+            if (!blade.Seen) return float.PositiveInfinity;
+            float off = 0f;
+            for (int i = 0; i < _arms.Length; i++)
+            {
+                if (!Has(hand, i)) continue;
+                Vector2 claw = Seen(_root.TransformPoint(Claw(Sided(_arms[i], _style.Parry(_arms[i], blow).Through), hand, i)));
+                off += Vector2.Distance(claw, blade.NearestTo(claw));
+            }
+            return off;
+        }
+
+        private BladeLine Line(Vector3 hilt, Vector3 point) => new BladeLine(_fx.Eye.InverseTransformPoint(hilt), _fx.Eye.InverseTransformPoint(point));
+        private Vector2 Seen(Vector3 world)
+        {
+            Vector3 at = _fx.Eye.InverseTransformPoint(world);
+            return new Vector2(at.x, at.y) / at.z;
+        }
+
+        // Where the claw would close if the blade were just there; the second of two a little lower on it.
+        private static Vector3 Claw(in HandPose pose, Hand hand, int arm)
+        {
+            Vector3 at = pose.At + pose.Turn * Grip;
+            at.y = Mathf.Min(at.y, ClawHighest * at.z);
+            if (hand == Hand.Both && arm == 0) at.y -= SecondLower * at.z;
+            return at;
+        }
+
+        // A blade nobody has shown: about where the enemy's stands as each blow lands.
+        private static BladeLine Usual(Blow blow) => blow switch
+        {
+            Blow.Left   => new BladeLine(new Vector3(0f, -0.21f, 2.3f), new Vector3(-0.55f, -0.20f, 0.72f)),
+            Blow.Right  => new BladeLine(new Vector3(-0.07f, -0.25f, 2.3f), new Vector3(0.45f, -0.27f, 0.68f)),
+            Blow.Low    => new BladeLine(new Vector3(0f, -0.60f, 2.0f), new Vector3(1.23f, -1.17f, 1.5f)),
+            Blow.Thrust => new BladeLine(new Vector3(-0.06f, -0.21f, 1.9f), new Vector3(-0.09f, -0.10f, 0.55f)),
+            _           => new BladeLine(new Vector3(-0.04f, -0.22f, 2.2f), new Vector3(-0.04f, -0.14f, 0.64f)),
+        };
+
+        public void Deflect(Hand hand, Blow blow) => Deflect(hand, blow, Usual(blow));
+
+        /// <param name="hilt">The enemy's blade as it is caught, in the world.</param>
+        public void Deflect(Hand hand, Blow blow, Vector3 hilt, Vector3 point) => Deflect(hand, blow, Line(hilt, point));
+
+        private void Deflect(Hand hand, Blow blow, in BladeLine blade)
         {
             // The way each blow travels across the view, as the stage shows it.
             Vector2 travel = blow switch
@@ -363,12 +434,19 @@ namespace Fenrir.Stage
                 Blow.Low      => new Vector2(-0.96f, 0.28f),
                 _             => Vector2.zero,
             };
+            _caught = blade;
+            _catchIn = ParrySeconds;
             for (int i = 0; i < _arms.Length; i++)
             {
-                if (!Has(hand, i)) continue;
+                _catches[i] = Has(hand, i);
+                if (!_catches[i]) continue;
                 CasterHandsArm arm = _arms[i];
                 HandTake take = _style.Parry(arm, blow);
                 HandPose grips = Sided(arm, take.Through);
+                Vector3 claw = Claw(grips, hand, i), closes = grips.At + grips.Turn * Grip;
+                Vector2 on = blade.NearestTo(Seen(_root.TransformPoint(claw)));
+                Vector3 to = _root.InverseTransformPoint(_fx.Eye.TransformPoint(on.x * claw.z, on.y * claw.z, claw.z)) + Vector3.right * (hand == Hand.Both ? arm.Side * ClawsApart : 0f);
+                grips = grips.Moved(Vector3.ClampMagnitude(to - closes, ClawReach));
                 float side = hand == Hand.Both ? 0f : arm.Side;
                 arm.Motion.Script().Go(HandMotion.Drives, ParrySeconds, grips, Pace.Snap).Hold(HandMotion.Stands, GripSeconds)
                    .Go(HandMotion.Return, RakeSeconds, Sided(arm, take.Past), Pace.Drive).Hold(HandMotion.Chamber, ParryRests).Go(HandMotion.Chamber, BackSeconds, _style.Waits(arm, true), Pace.Even);
@@ -379,12 +457,40 @@ namespace Fenrir.Stage
                 // The answer is loaded while this hand still holds the blade.
                 CasterHandsArm other = _arms[1 - i];
                 if (hand != Hand.Both && other.Free) other.Motion.Script().Go(HandMotion.Return, RakeSeconds, _style.Loads(other), Pace.Snap);
-                Vector2 way  = travel == Vector2.zero ? new Vector2(-arm.Side, 0f) : travel;     // a thrust is swept aside
-                Vector3 clash = _fx.Eye.TransformPoint(-way.x * ClashAside, ClashUp - way.y * ClashOver, ClashAhead);
-                _style.Split(arm, Vector3.Lerp(_fx.Eye.TransformPoint(grips.At), clash, ClashNearness), _fx.Eye.TransformDirection(way));
+                _caughtWay = travel == Vector2.zero ? new Vector2(-arm.Side, 0f) : travel;     // a thrust is swept aside
                 arm.SinceCast = 0f;
             }
         }
+
+        // The sparks fly once the claw is on the blade, not when it sets out for it.
+        private void Catch(float seconds)
+        {
+            if (_catchIn <= 0f || (_catchIn -= seconds) > CatchWithin) return;
+            _catchIn = 0f;
+            Vector3 middle = Vector3.zero;
+            int claws = 0;
+            foreach (CasterHandsArm arm in _arms)
+            {
+                if (!_catches[arm.Index]) continue;
+                Vector3 claw = _fx.Eye.InverseTransformPoint(arm.Rig.Hand.TransformPoint(Grip));
+                Vector2 on = _caught.NearestTo(new Vector2(claw.x, claw.y) / claw.z);
+                Vector3 at = _fx.Eye.TransformPoint(on.x * claw.z, on.y * claw.z, claw.z);
+                _style.Split(arm, at, _fx.Eye.TransformDirection(_caughtWay));
+                middle += at;
+                claws++;
+            }
+            if (claws == 0) return;
+            _clashAt = middle / claws;
+            _metByGuard = false;
+            Catches++;
+        }
+        /// <summary>Counts the blades that a claw has closed on, at <see cref="MetAt"/>.</summary>
+        public int Catches { get; private set; }
+        private const float CatchWithin = 1e-3f;
+        private readonly bool[] _catches = new bool[2];
+        private BladeLine _caught;
+        private Vector2 _caughtWay;
+        private float _catchIn;
 
         // ── Heat ──────────────────────────────────────────────────────────────
 
@@ -514,6 +620,7 @@ namespace Fenrir.Stage
                 arm.Rig.Skin.SetFloat(ChargeId, arm.Glow);
                 arm.Rig.Skin.SetFloat(HurtId, _hurt);
             }
+            Catch(seconds);
             if (_stance.Guarding) _stance.GuardAt = _fx.Shield.Meets;
             else _stance.GuardAt = _fx.Eye.TransformPoint(OpenGuard);
 

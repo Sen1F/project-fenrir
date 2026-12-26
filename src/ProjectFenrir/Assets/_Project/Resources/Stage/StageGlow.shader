@@ -72,32 +72,35 @@ Shader "Fenrir/Stage/Glow"
                 return saturate(body * 1.7 + (shape - 0.62) * 1.7 * (0.4 + uv.y) - uv.y * 0.55) * saturate(uv.y * 9.0) * saturate((1.0 - uv.y) * 2.5);
             }
 
+            // The surface's height, spread over all of 0..1.
+            half Fuel(float2 uv) { return saturate(SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, uv).r * 2.5 - 0.375); }
+
             // A low line of fire over a bed of coals. x runs along it in the size of its flames. How high they
             // stand changes slowly along the line, with gaps; each tongue is torn off as it climbs.
             half3 FireLine(float2 uv, float x, float phase, out half cover)
             {
                 float t = _StageTime;
-                half stand = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, float2(x * 0.055 + phase, phase * 3.1 + t * 0.012)).r;
-                half beat  = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, float2(x * 0.21 + phase * 5.0, phase - t * 0.10)).r;
-                float lean = (beat - 0.5) * 0.5 * uv.y;
-                half tongue = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, float2((x + lean) * 0.34 + phase, uv.y * 0.30 - t * 0.42)).r;
-                half tear   = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, float2((x + lean) * 0.80 - phase, uv.y * 0.75 - t * 0.85)).r;
+                half stand  = Fuel(float2(x * 0.05 + phase, phase * 3.1 + t * 0.012));
+                half beat   = Fuel(float2(x * 0.16 + phase * 5.0, phase - t * 0.10));
+                float sway  = x + (beat - 0.5) * 0.6 * uv.y;
+                half tongue = Fuel(float2(sway * 0.20 + phase, uv.y * 0.10 - t * 0.20));
+                half tear   = Fuel(float2(sway * 0.55 - phase, uv.y * 0.34 - t * 0.45));
 
-                half ends = saturate(min(uv.x, 1.0 - uv.x) * 5.0);
-                half tall = saturate((stand - 0.30) * 2.6) * ends * (0.45 + 0.75 * beat);
-                half body = tall * (0.30 + 1.15 * saturate(tongue * 1.9 - 0.55)) - uv.y + (tear - 0.5) * 0.30 * saturate(uv.y * 3.0);
-                half flame = saturate(body * 4.5) * saturate(uv.y * 14.0);
+                half ends = saturate(min(uv.x, 1.0 - uv.x) * 4.0);
+                ends *= 2.0 - ends;
+                half foot = saturate((uv.y - tear * 0.06) * 16.0);
+                half tall = ends * lerp(0.12, 1.0, saturate(stand * 1.8 - 0.25)) * lerp(0.30, 1.0, beat);
+                half body = tall * (0.25 + 0.75 * tongue) - uv.y + (tear - 0.45) * 0.5 * saturate(uv.y * 4.0) * tall;
+                half flame = saturate(body * 7.0) * foot * saturate((1.0 - uv.y) * 4.0);
 
-                // The coals: a thin, broken band that goes on where no flame stands.
-                half lying = uv.y - 0.075;
-                half coals = exp(-lying * lying * 900.0) * saturate(tear * 2.6 - 0.75) * ends;
-                half glow  = exp(-uv.y * 5.0) * ends * saturate(uv.y * 14.0) * 0.16;
+                // The coals go on where no flame stands.
+                half coals = saturate(1.0 - uv.y * 7.0) * foot * saturate(tear * 1.9 - 0.25) * ends;
+                half glow  = exp(-uv.y * 5.5) * ends * saturate(uv.y * 16.0);
 
-                half heat = saturate(body * 2.4 + 0.25 - uv.y * 0.5);
-                half3 lit = lerp(_Color.rgb * half3(0.85, 0.26, 0.10), half3(1.0, 0.58, 0.20), heat) * flame;
-                lit += _Color.rgb * half3(1.0, 0.55, 0.40) * (coals * 0.9 + glow);
+                half heat = saturate(body * 2.6 - uv.y * 1.1);
                 cover = saturate(flame + coals * 0.5);
-                return lit;
+                return lerp(_Color.rgb * half3(0.62, 0.20, 0.06), half3(1.0, 0.46, 0.12), heat) * flame
+                     + _Color.rgb * half3(1.0, 0.50, 0.35) * (coals * 0.5 + glow * 0.13);
             }
 
             half4 Frag(Varyings i) : SV_Target

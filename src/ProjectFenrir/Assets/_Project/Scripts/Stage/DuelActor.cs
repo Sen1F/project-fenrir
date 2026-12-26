@@ -57,8 +57,13 @@ namespace Fenrir.Stage
         private const float AsideJoins    = 0.05f, AsideWithin = 0.12f;    // seconds: how long the change to being thrown aside takes at the least, and how far into that movement it may begin
         private const int   AsideLooks    = 8;
         private const float ReboundClip   = 0.17f, ReboundSeconds = 0.22f;    // of a blow that goes back the way it came
-        // The next blow of a string is drawn from where the guard threw the last one, not straight back through the guard.
-        private const float BounceSeconds = 0.15f, BounceNeeds = 0.45f;     // and how long a tell must be to spare that
+        // The next blow of a string begins as the last one is blocked. The guard throws the blade up and over, outside of
+        // it, straight to where that blow hangs gathered: so it is seen which one comes, however short the tell is.
+        private const float ThrownInto    = 0.40f;    // seconds of the blow's own clip before contact; sooner it is drawn from low down, through the guard
+        private const float ThrownFrom    = 0.03f, ThrownTimes = 1.3f;     // the first seconds of being knocked aside give the way and the speed, and how many times that
+        private const float ThrownLeast   = 0.16f, ThrownShare = 0.45f;    // seconds until it is there, and of the tell at the most
+        private const float ThrownHeat    = 0.35f;    // of its glow, from the first moment: its colour tells whether it can be guarded
+        private const float ThrownFastest = 26f;      // metres per second, as in PoseBlend: slower than a swing
         private const float HurtSeconds   = 0.45f;
         private const float DeathBurnsAfter   = 4.9f;
         private const float DeathBurnSeconds  = 2.4f;
@@ -86,7 +91,7 @@ namespace Fenrir.Stage
 
         private bool  _blowing;
         private BlowPacing _pacing;
-        private float _blowElapsed, _blowUntil, _heatMost, _tense;
+        private float _blowElapsed, _blowUntil, _heatMost, _heatLeast, _tense;
         private float _heat, _hurt, _veins, _bladeVeins, _dark;
         private bool  _throws;
         private float _leaveAt = float.MaxValue;      // seconds into a clip that is not played to its end
@@ -320,7 +325,7 @@ namespace Fenrir.Stage
                 if (main != null) (lead, leadFrom, leadLasts) = (_clip, _time, Mathf.Max(0f, _body.Timing(_clip).Chain - _time));
             }
             else if (_pulled) mainFrom = ReadyInClip;       // it is drawn back already
-            _bounceLeft = BounceLeft(untilContact);
+            else if (ThrownBack) mainFrom = GatheredIn(blow);
             Begin(lead, leadFrom, leadLasts, main ?? Take(ActorClips.For(blow)), mainFrom, join, untilContact);
             _blow     = blow;
             _throws   = false;
@@ -334,7 +339,6 @@ namespace Fenrir.Stage
         {
             string clip = Take(ActorClips.Thrown);
             if (clip == null) return false;
-            _bounceLeft = 0f;
             Begin(null, 0f, 0f, clip, 0f, 0f, untilItLeaves);
             _heatMost = 0f;
             _throws   = true;
@@ -344,7 +348,8 @@ namespace Fenrir.Stage
 
         private void Begin(string lead, float leadFrom, float leadLasts, string main, float mainFrom, float join, float untilContact)
         {
-            bool goesOn  = lead != null && lead == _clip;
+            bool goesOn  = lead != null && lead == _clip, thrown = ThrownBack;
+            float since  = _rebound >= 0f ? _rebound : _time - (_leaveAt - CheckedSeconds);
             (_lead, _leadFrom, _leadLasts, _main, _mainFrom) = (lead, leadFrom, leadLasts, main, mainFrom);
             _pacing      = BlowPacing.Fit(leadLasts + _body.Timing(main).Contact - mainFrom, untilContact);
             _blowElapsed = 0f;
@@ -363,8 +368,16 @@ namespace Fenrir.Stage
             float start  = _pacing.Start;
             int ground   = Ground(_clip, lead ?? main);
             Find(start);
-            if (_bounceLeft > 0f) return;           // the blow is taken up once it has been thrown back
             if (goesOn && start <= 0f) return;      // the same movement, still under way
+            _heatLeast = thrown ? ThrownHeat : 0f;
+            if (thrown)
+            {
+                string aside = ActorClips.Aside(_blow);
+                if (since < ThrownFrom) _blend.Knock(at => _body.Pose(aside, at), ThrownFrom, ThrownTimes);
+                _blend.Change(ahead => PoseAt(_pacing.At(ahead)), ThrownLeast, untilContact * ThrownShare, ground, ThrownFastest);
+                Settle();
+                return;
+            }
             float blend  = join > 0f ? join : Mathf.Clamp(untilContact * BlowBlendShare, BlowBlendLeast, BlowBlendMost);
             _blend.Change(ahead => PoseAt(start + ahead), blend, Mathf.Max(blend, untilContact * BlowJoinShare), ground);
             Settle();
@@ -464,42 +477,17 @@ namespace Fenrir.Stage
             Swinging = 0f;
             _rebound += seconds;
             float left = Mathf.Clamp01(1f - _rebound / ReboundSeconds);
-            _time = ReboundAt(_rebound);
+            _time = Mathf.Max(0f, _reboundFrom - ReboundClip * (1f - left * left));
             if (left <= 0f) Play(_stance, StanceBlend);
         }
 
-        private float ReboundAt(float seconds)
-        {
-            float left = Mathf.Clamp01(1f - seconds / ReboundSeconds);
-            return Mathf.Max(0f, _reboundFrom - ReboundClip * (1f - left * left));
-        }
+        /// <summary>A guard has just thrown its blade back.</summary>
+        private bool ThrownBack => !_blowing && (_rebound >= 0f || _leaveAt < float.MaxValue);
 
-        // What is left of being thrown back when the next blow begins; none after anything else.
-        private float BounceLeft(float untilContact)
+        private float GatheredIn(Blow blow)
         {
-            bool back = _rebound >= 0f;
-            if (_blowing || untilContact < BounceNeeds || !back && _leaveAt == float.MaxValue) return 0f;
-            (_bounce, _bouncesBack) = (_clip, back);
-            _bounceAt = back ? _rebound : _time;
-            return BounceSeconds - (back ? _rebound : _time - (_leaveAt - CheckedSeconds));
-        }
-        private string _bounce;
-        private bool   _bouncesBack;
-        private float  _bounceAt, _bounceLeft;
-
-        // The blow keeps its own time meanwhile, so it lands when it is due.
-        private void Bounce(float seconds)
-        {
-            _bounceLeft -= seconds;
-            _bounceAt   += seconds;
-            if (_bounceLeft > 0f)
-            {
-                _body.Pose(_bounce, _bouncesBack ? ReboundAt(_bounceAt) : _bounceAt);
-                return;
-            }
-            float from = _blowElapsed - seconds, left = _blowUntil - from;
-            _blend.Change(ahead => PoseAt(_pacing.At(from + ahead)), Mathf.Clamp(left * BlowBlendShare, BlowBlendLeast, BlowBlendMost), left * BlowJoinShare);
-            _body.Pose(_clip, _time);
+            string clip = ActorClips.For(blow);
+            return _body.Has(clip) ? Mathf.Max(0f, _body.Timing(clip).Contact - ThrownInto) : 0f;
         }
 
         /// <summary>Its blow is caught by a claw where the two are nearest, and thrown aside from there.</summary>
@@ -629,7 +617,6 @@ namespace Fenrir.Stage
             _clip   = clip;
             _time   = from;
             _rebound = -1f;
-            _bounceLeft = 0f;
             _stride = 1f;
             _leaveAt = float.MaxValue;
             if (blend <= 0f) return;
@@ -670,8 +657,7 @@ namespace Fenrir.Stage
                 if (_rebound >= 0f) Rebound(seconds);
                 else AdvanceClip(seconds * _stride);
             }
-            if (_bounceLeft > 0f) Bounce(seconds);
-            else _body.Pose(_clip, Reached());
+            _body.Pose(_clip, Reached());
             _blend.Apply(seconds);
             Tense(seconds);
             Vector3 flinch = Flinched * FlinchTurns;
@@ -737,7 +723,7 @@ namespace Fenrir.Stage
         private void Colour(float seconds)
         {
             bool near = _blowing && _blowElapsed < _blowUntil + 0.12f;
-            float target = near ? _heatMost * Mathf.Clamp01(1f - (_blowUntil - _blowElapsed) / HeatSeconds) : 0f;
+            float target = near ? _heatMost * Mathf.Clamp(1f - (_blowUntil - _blowElapsed) / HeatSeconds, _heatLeast, 1f) : 0f;
             _heat = target > _heat ? target : Mathf.Max(target, _heat - HeatCooling * seconds);
             _hurt = Mathf.Max(0f, _hurt - seconds / HurtSeconds);
             _body.Skin.Blade.SetFloat(StageMaterials.Id.Heat, _heat);

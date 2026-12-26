@@ -45,7 +45,8 @@ namespace Fenrir.Stage
         /// <param name="most">And at the most, however far the two are apart.</param>
         /// <param name="ground">The joint that carries the body over the ground, when the new movement counts that
         /// ground from another spot; -1 when it does not. Its place is taken up at once.</param>
-        public void Change(System.Action<float> pose, float seconds, float most, int ground = -1)
+        /// <param name="fastest">Metres per second at which the tip of the sword may be brought across.</param>
+        public void Change(System.Action<float> pose, float seconds, float most, int ground = -1, float fastest = FastestJoin)
         {
             if (!_known) return;
             const float ahead = 1f / 60f;
@@ -70,7 +71,7 @@ namespace Fenrir.Stage
                 _joints[i].localPosition = i != ground ? _move[i] : move;
             }
             // An offset that dies away like this is at its fastest at distance × rate / e.
-            float needed = Vector3.Distance(joined, _tip.position) * Settled / (FastestJoin * (float)System.Math.E);
+            float needed = Vector3.Distance(joined, _tip.position) * Settled / (fastest * (float)System.Math.E);
             _rate     = Settled / Mathf.Max(Mathf.Clamp(needed, seconds, Mathf.Max(seconds, most)), ahead);
             _time     = 0f;
             _blending = true;
@@ -81,6 +82,22 @@ namespace Fenrir.Stage
         {
             System.Array.Clear(_turnSpeed, 0, _turnSpeed.Length);
             System.Array.Clear(_moveSpeed, 0, _moveSpeed.Length);
+        }
+
+        /// <summary>It is knocked: whatever comes next takes over the speed of this movement.</summary>
+        /// <param name="over">Its first seconds, that the speed is taken from.</param>
+        /// <param name="times">How many times as fast.</param>
+        public void Knock(System.Action<float> pose, float over, float times)
+        {
+            if (!_known) return;
+            pose(0f);
+            for (int i = 0; i < _joints.Length; i++) (_nextTurn[i], _nextMove[i]) = (_joints[i].localRotation, _joints[i].localPosition);
+            pose(over);
+            for (int i = 0; i < _joints.Length; i++)
+            {
+                _turnSpeed[i] = Turned(_nextTurn[i], _joints[i].localRotation) * (times / over);
+                _moveSpeed[i] = (_joints[i].localPosition - _nextMove[i]) * (times / over);
+            }
         }
 
         /// <summary>Call each frame once the joints stand as the movement has them.</summary>

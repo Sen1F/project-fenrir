@@ -71,6 +71,8 @@ namespace Fenrir.Stage
         private PlaceView _view;
 
         private int   _skip, _presses, _breaks;
+        private float _endedAt = float.PositiveInfinity;      // the rules' clock stands still from there
+        private const float ThrowLateMost = 0.5f;
         private StagePlayerStrings _strings = new();
         private float _memoryAt, _handsAt, _askedAgain = -1f;
         private bool  _finished, _closing, _throws;
@@ -423,11 +425,16 @@ namespace Fenrir.Stage
             }
 
             engine.OnEvent -= OnRules;
+            float ended = Now, seconds = ended - began;
+            // The throw that ends it is not seen to arrive until this frame is over, and the picture goes on.
+            _endedAt = ended;
+            while (_report.Contacts.ThrowDue && Now - ended < ThrowLateMost) yield return null;
+            _endedAt = float.PositiveInfinity;
             _report.Contacts.Close();
             DuelEnemy enemy = engine.Front ?? (engine.Enemies.Count > 0 ? engine.Enemies[0] : null);
             _report.Fights.Add(new PlayedFight
             {
-                Ending = ending, Seconds = Now - began, Element = engine.PlayerElement.ToString(), Breaks = _breaks, Strings = _strings,
+                Ending = ending, Seconds = seconds, Element = engine.PlayerElement.ToString(), Breaks = _breaks, Strings = _strings,
                 Health = engine.PlayerHp / engine.PlayerMaxHp, EnemyHealth = enemy != null ? enemy.HpFraction : 0f,
             });
             _askedAgain = -1f;
@@ -536,7 +543,7 @@ namespace Fenrir.Stage
                 if (bolt.Flying) { _flying[bolt] = bolt.transform.GetChild(0).position; continue; }
                 if (!_flying.TryGetValue(bolt, out Vector3 last)) continue;
                 _flying.Remove(bolt);
-                if (Vector3.Distance(last, _view.Eyes.Head.position) < Vector3.Distance(last, enemy.Body.Chest.position)) _report.Contacts.ThrowArrived(_duelist.Engine.Time);
+                if (Vector3.Distance(last, _view.Eyes.Head.position) < Vector3.Distance(last, enemy.Body.Chest.position)) _report.Contacts.ThrowArrived(_duelist.Engine.Time + Math.Max(0f, Now - _endedAt));
             }
         }
 

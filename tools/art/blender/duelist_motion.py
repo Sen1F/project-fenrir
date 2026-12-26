@@ -66,12 +66,14 @@ def smooth(x):
 
 class Clip:
     def __init__(self, name, start, end, keys, length, loop=False, contact=None, chain=None,
-                 snap=False, sway=None, lead=1.0, **info):
+                 snap=False, sway=None, lead=1.0, drive=None, **info):
         """start, end: names of the held poses it begins and ends in. snap: the clip opens at full
-        speed (a body being hit). sway: extra motion added per frame, f(phase 0..1) -> channels."""
+        speed (a body being hit). sway: extra motion added per frame, f(phase 0..1) -> channels.
+        drive: {channel: frames} by which a part runs ahead of the blade through a blow, so that the
+        feet are down and the hips spent before the steel arrives; it has worn off by the chain."""
         self.name, self.start, self.end, self.length = name, start, end, length
         self.loop, self.contact, self.chain, self.snap, self.sway = loop, contact, chain, snap, sway
-        self.info, self.lead = info, lead
+        self.info, self.lead, self.drive = info, lead, drive or {}
         self.curves = {}
         for ch in CHANNELS:
             at = {f: k[ch] for f, k in keys if ch in k}  # a later key at the same frame wins
@@ -87,8 +89,12 @@ class Clip:
         if self.snap:  # struck: at speed from the first frame, but no joint gets there in one
             ease = smooth((self.length - frame) / 6) * min(1.0, frame / 5)
             frame -= 0.8 * min(1.0, frame / 1.6) * smooth((12 - frame) / 9)
+        rush = 0.0
+        if self.drive:
+            f = frame - self.contact
+            rush = smooth((f + 10) / 6) * smooth((min(7, self.chain - self.contact) - f) / 6)
         for ch, cv in self.curves.items():
-            v = cv.at(frame + LEAD.get(ch, 0.0) * self.lead * ease)
+            v = cv.at(frame + LEAD.get(ch, 0.0) * self.lead * ease + self.drive.get(ch, 0.0) * rush)
             if ch in ARC:
                 v = v[:3] / max(1e-6, np.linalg.norm(v[:3])) * v[3]
             out[ch] = v
@@ -204,6 +210,38 @@ def quickest(frames, bones):
             for i in range(len(loc) - 1):
                 worst = max(worst, (math.degrees(np.linalg.norm(R.rotvec(loc[i].T @ loc[i + 1]))), n, i))
     return worst
+
+
+STANDS = 0.03   # metres a foot may be off the ground by its ankle or its toes, whichever is lower: the stage's own measure
+SLACK = 0.35    # frames by which two parts may peak out of order
+
+
+def peak(speed, contact):
+    """When a speed is greatest around a contact, in frames from it, read between the samples."""
+    lo = max(0, contact - 9)
+    w = speed[lo:contact + 5]
+    i = int(np.argmax(w))
+    bend = w[i - 1] - 2 * w[i] + w[i + 1] if 0 < i < len(w) - 1 else 0
+    return lo + i + 0.5 - contact + (0.5 * (w[i - 1] - w[i + 1]) / bend if bend else 0)
+
+
+def strikes_well(at, turn, heights, contact):
+    """What is wrong with a blow, and its numbers in a line. at: {part: places per frame}, turn: {part: 3x3 per
+    frame}, heights: {side: how high that foot is off its stand per frame}. Both feet must bear by the
+    frame before contact and stay down, and the speeds peak in the order hips, chest, hand, blade."""
+    wrong = []
+    for side, h in heights.items():
+        near = h[contact - 1:contact + 3]
+        if max(near) > STANDS or min(h) < -STANDS - 0.01:
+            wrong.append(f"foot {side} {max(near):.2f} m up at contact, lowest {min(h):.2f}")
+    parts = ("hips", "chest", "hand.R", "sword_tip")
+    when = [peak(np.linalg.norm(np.diff(np.array(at[n]), axis=0), axis=1), contact) for n in parts]
+    turns = [peak(np.array([np.linalg.norm(R.rotvec(a.T @ b)) for a, b in zip(turn[n], turn[n][1:])]), contact) for n in parts[:2]]
+    if any(a > b + SLACK for a, b in zip(when, when[1:])) or turns[0] > turns[1]:
+        wrong.append("parts peak out of order")
+    if abs(when[-1]) > 2.5:
+        wrong.append("the blade is not at its fastest near contact")
+    return wrong, "hips {:+.1f} chest {:+.1f} hand {:+.1f} blade {:+.1f}, turning hips {:+.1f} chest {:+.1f}".format(*when, *turns)
 
 
 def solve_clip(clip, solver):

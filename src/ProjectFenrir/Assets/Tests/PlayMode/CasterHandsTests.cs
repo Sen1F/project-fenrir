@@ -143,7 +143,7 @@ namespace Fenrir.Tests.PlayMode
 
         private const int   FilmWidth = 1280, FilmHeight = 800, HitStopFrames = 2;
         private const int   TapFrames = 8, SweepFrames = 10, PourFrames = 96, DrawFrames = 126, FarFrames = 22, StringFrames = 18;      // from the call until it lands; between two in a string
-        private const int   SwingFrames = 36, GuardMeets = 48, GuardFrames = 78, GuardStops = 3;   // from the start of the enemy's blow to its contact; when a guard is hit and lowered; of its stop
+        private const int   SwingFrames = 36, GuardMeets = 48, GuardFrames = 78;   // from the start of the enemy's blow to its contact; when a guard is hit and lowered
         private const int   GuardJustUp = 40, NextFrames = 42;       // when a perfect guard goes up; from its contact to the next one
         private const int   Before = 6, NearShown = 42, FarShown = 60, StringShown = 72, HoldShown = 24;
         private const int   Settles = 150, LeadsFor = 78, AfterStraight = 40;
@@ -197,6 +197,7 @@ namespace Fenrir.Tests.PlayMode
             yield return new Blows("parry_low_by_right", Hand.Right, 'B', false, false);
         }
 
+        private IActorBody Blade => _view.Duel.Enemy.Body;
         private static bool Sweeps(char what) => what == 'w' || what == 'h' || what == 'u' || what == 'd';
         private static bool Swung(char what) => what >= '1' && what <= '3';
         private static bool Follows(char what) => what >= '4' && what <= '9';
@@ -230,14 +231,12 @@ namespace Fenrir.Tests.PlayMode
             }
             if (blow.What == 'g')
             {
-                if (frame == 0) _hands.Ward(Hand.Both, true);
+                if (frame == 0) { _view.Duel.PlayerGuards(true); _hands.Ward(Hand.Both, true); }
                 if (frame == GuardMeets - SwingFrames) _view.Duel.BlowStarted(BlowIn(blow), SwingFrames * Frame, true);
-                if (frame == GuardFrames) _hands.Ward(Hand.Both, false);
+                if (frame == GuardFrames) { _view.Duel.PlayerGuards(false); _hands.Ward(Hand.Both, false); }
                 if (frame != GuardMeets) return;
-                float side = BlowIn(blow) == Blow.Left ? 1f : -1f;
-                _hands.WardStruck(1f, false, BlowIn(blow));
-                _view.Eyes.Knock(new Vector3(1f, side * 2.6f, -side * 2f), new Vector3(side * 0.03f, 0f, -0.10f));     // as the fight does it
-                _view.Eyes.Shake(0.45f);
+                _view.Duel.BlowEnded(BlowEnd.Guarded);
+                _hands.WardStruck(1f, false, Blade.BladeBase.position, Blade.BladeTip.position);
                 return;
             }
             if (Follows(blow.What))
@@ -247,7 +246,7 @@ namespace Fenrir.Tests.PlayMode
                 if (frame == GuardMeets)
                 {
                     _view.Duel.BlowEnded(BlowEnd.GuardedPerfectly);
-                    _hands.WardStruck(0.35f, true, Blow.Overhead);
+                    _hands.WardStruck(0.35f, true, Blade.BladeBase.position, Blade.BladeTip.position);
                 }
                 if (frame == GuardMeets + 1)
                 {
@@ -267,7 +266,7 @@ namespace Fenrir.Tests.PlayMode
                 if (frame != SwingFrames) return;
                 _hands.Brace(false);
                 _view.Duel.KnockedAside(BlowIn(blow));
-                _hands.Deflect(blow.Hand, BlowIn(blow));
+                _hands.Deflect(blow.Hand, BlowIn(blow), Blade.BladeBase.position, Blade.BladeTip.position);
                 return;
             }
             if (frame == StringFrames && blow.What == 'c') _hands.Bolt(right ? Hand.Left : Hand.Right, target, flight);
@@ -357,8 +356,7 @@ namespace Fenrir.Tests.PlayMode
                 {
                     Do(blow, i, Target(), flight);
                     if (i == StringFrames && blow.What == 'c') striking = blow.Hand == Hand.Left ? Hand.Right : Hand.Left;
-                    if (Swung(blow.What) || Follows(blow.What)) GoAsTheFight();
-                    else if (blow.What == 'g' && i > GuardMeets && i <= GuardMeets + GuardStops) Go(HitStopPace);
+                    if (Swung(blow.What) || Follows(blow.What) || blow.What == 'g') GoAsTheFight();
                     else Go(stopped-- > 0 ? HitStopPace : 1f);
                     bool lands = _hands.Landed != landed, leaves = _hands.Loosed != loosed;
                     if (lands)
@@ -416,6 +414,124 @@ namespace Fenrir.Tests.PlayMode
             RenderTexture.active = _target;
             film.ReadPixels(new Rect(0, 0, FilmWidth, FilmHeight), 0, 0, false);
             RenderTexture.active = null;
+        }
+
+        // ── Where a blow is met ───────────────────────────────────────────────
+
+        private const float MostOff = 0.05f, LeastDeeper = 0.10f;       // of the picture's width; of the guard's size
+        private const int   TellFrames = 42, RestsFor = 90, MetShown = 26, GuardUpFrames = 26, RestEvery = 9;
+        private const int   MetWidth = 1280, MetHeight = 800, MetCellWidth = 640, MetCellHeight = 400;
+        private static readonly int[] MetPictures = { 0, 1, 4, 7, 11, 17 };      // frames after the contact
+
+        /// <summary>
+        /// Every blow, blocked, blocked perfectly and parried by the fight's own hands: the light and the sparks must be on
+        /// the blade, the claw as well, and the blade must not go through the guard. The rules land a blow between two
+        /// frames, so each is played with the contact at two places between them. Ends with the hands at rest.
+        /// </summary>
+        [UnityTest, Timeout(TimeoutMs)]
+        public IEnumerator A_blow_is_met_where_the_blade_is()
+        {
+            Build(StageQuality.Mac, MetWidth, MetHeight);
+            Object.Destroy(_hands.gameObject);
+            yield return null;
+            DuelStage duel = _view.Duel;
+            _hands = duel.Hands;
+            _hands.Hide(false);
+            Transform eye = _view.Eyes.Head;
+            float width = 2f * Mathf.Tan(_view.Eyes.Camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * MetWidth / MetHeight;
+            var blows = new[] { Blow.Left, Blow.Right, Blow.Overhead, Blow.Low, Blow.Thrust };
+            var ways  = new[] { "ordinary", "perfect", "parried", "then_another" };
+            var late  = new[] { 0.2f, 0.9f };      // of a frame, that the contact is over as the rules land it
+            var table = new System.Text.StringBuilder("way,blow,late,frame,light_off,claw_off,light_x,light_y,blade_hilt_x,blade_hilt_y,blade_point_x,blade_point_y,into_guard,clip,clip_time\n");
+            var wrong = new List<string>();
+            var cell  = new RenderTexture(MetCellWidth, MetCellHeight, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            _sheet = new Texture2D(MetCellWidth * MetPictures.Length, MetCellHeight * blows.Length, TextureFormat.RGB24, false);
+            Texture2D sheet = _sheet;
+
+            BladeLine Line() => new BladeLine(eye.InverseTransformPoint(Blade.BladeBase.position), eye.InverseTransformPoint(Blade.BladeTip.position));
+            Vector2 InPicture(Vector3 at) => new Vector2(at.x, at.y) / at.z;
+            float Off(Vector3 seen, in BladeLine blade) => Vector2.Distance(InPicture(seen), blade.NearestTo(InPicture(seen))) / width;
+            void Cell(int column, int row)
+            {
+                _view.Eyes.Camera.Render();
+                Graphics.Blit(_target, cell);
+                RenderTexture.active = cell;
+                sheet.ReadPixels(new Rect(0, 0, MetCellWidth, MetCellHeight), column * MetCellWidth, sheet.height - (row + 1) * MetCellHeight, false);
+                RenderTexture.active = null;
+            }
+
+            foreach (string way in ways)
+            {
+                for (int b = 0; b < blows.Length; b++)
+                foreach (float over in late)
+                {
+                    Blow blow = blows[b];
+                    bool parried = way == "parried", drawn = over == late[0];
+                    duel.Restore(Accent);
+                    duel.Begin(0f);
+                    for (int i = 0; i < RestsFor; i++) _view.Advance(Frame);
+                    if (!parried) duel.PlayerGuards(true);
+                    for (int i = 0; i < GuardUpFrames; i++) _view.Advance(Frame);
+                    duel.BlowStarted(blow, (TellFrames - over) * Frame, true);
+                    float before = 1f;
+                    for (int i = 0; i < TellFrames; i++)
+                    {
+                        _view.Advance(Frame);
+                        if (!parried && i > TellFrames - 4 && i < TellFrames - 1) before = Mathf.Min(before, _hands.OffGuard(Blade.BladeBase.position, Blade.BladeTip.position, 0f));
+                    }
+                    int caught = _hands.Catches, seen = 0, column = 0;
+                    if (parried) duel.KnockedAside(blow);
+                    else duel.BlowEnded(way == "perfect" ? BlowEnd.GuardedPerfectly : BlowEnd.Guarded);
+                    if (way == "then_another") duel.BlowStarted(blows[(b + 1) % blows.Length], TellFrames * Frame, true);
+                    float atContact = 0f;
+                    for (int i = 0; i <= MetShown; i++)
+                    {
+                        if (i > 0) _view.Advance(Frame);
+                        BladeLine blade = Line();
+                        Vector3 light = eye.InverseTransformPoint(_hands.MetAt);
+                        float into = parried ? 0f : _hands.OffGuard(Blade.BladeBase.position, Blade.BladeTip.position, 0f), claw = -1f;
+                        if (parried)
+                        {
+                            claw = 0f;
+                            foreach (Hand hand in blow == Blow.Left ? new[] { Hand.Left } : blow is Blow.Right or Blow.Thrust ? new[] { Hand.Right } : new[] { Hand.Left, Hand.Right })
+                                claw = Mathf.Max(claw, Off(_hands.Read(hand).Claw, blade));
+                        }
+                        float off = Off(light, blade);
+                        table.Append(FormattableString.Invariant($"{way},{blow},{over},{i},{off:F3},{claw:F3},{light.x / light.z:F3},{light.y / light.z:F3},{blade.Hilt.x:F3},{blade.Hilt.y:F3},{blade.Point.x:F3},{blade.Point.y:F3},{into:F2},{duel.Enemy.Clip},{duel.Enemy.ClipTime:F3}\n"));
+                        if (i == 0) atContact = into;
+                        // While the picture stands: two frames of a block, and of a parry from the moment the claw is there.
+                        bool judged = parried ? _hands.Catches != caught && ++seen <= 2 : i <= 2;
+                        if (judged && (!blade.Seen || off > MostOff)) wrong.Add(FormattableString.Invariant($"{way} {blow} +{i}: light {off:P1} off the blade"));
+                        if (judged && claw > MostOff) wrong.Add(FormattableString.Invariant($"{way} {blow} +{i}: claw {claw:P1} off the blade"));
+                        if (!parried && i <= MetShown / 2 && into < atContact - LeastDeeper) wrong.Add(FormattableString.Invariant($"{way} {blow} +{i}: the blade goes on into the guard, {into:F2} after {atContact:F2}"));
+                        if (!drawn || column >= MetPictures.Length || i != MetPictures[column]) continue;
+                        yield return null;
+                        Cell(column++, b);
+                    }
+                    if (parried && _hands.Catches != caught + 1) wrong.Add($"parried {blow}: caught {_hands.Catches - caught} times");
+                    if (!parried && blow != Blow.Low && before < -LeastDeeper) wrong.Add(FormattableString.Invariant($"{way} {blow}: {before:F2} through the guard before the contact"));
+                    if (!parried) duel.PlayerGuards(false);
+                }
+                sheet.Apply();
+                File.WriteAllBytes(Path.Combine(_folder, $"met_{way}.png"), sheet.EncodeToPNG());
+            }
+
+            duel.Restore(Accent);
+            duel.Begin(0f);
+            for (int i = 0; i < RestsFor; i++) _view.Advance(Frame);
+            for (int n = 0; n < MetPictures.Length * blows.Length; n++)
+            {
+                for (int i = 0; i < RestEvery; i++) _view.Advance(Frame);
+                yield return null;
+                Cell(n % MetPictures.Length, n / MetPictures.Length);
+            }
+            sheet.Apply();
+            File.WriteAllBytes(Path.Combine(_folder, "met_rest.png"), sheet.EncodeToPNG());
+            File.WriteAllText(Path.Combine(_folder, "met.csv"), table.ToString());
+            _hands = null;
+            Object.Destroy(cell);
+            CollectionAssert.IsEmpty(_errors);
+            Assert.IsEmpty(wrong, string.Join("\n", wrong));
         }
 
         // ── What the shield hides ─────────────────────────────────────────────

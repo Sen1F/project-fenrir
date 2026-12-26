@@ -30,17 +30,18 @@ namespace Fenrir.Stage
 
         // The stance is the chamber: from either of these a blow needs no winding up.
 
-        private static readonly HandPose Lead    = A(V(0.110f, -0.130f, 0.440f), V(-0.17f, 0.62f, 0.76f), V(-0.82f, -0.55f, 0.15f), FingerShape.Fist, V(0.015f, -0.010f, -0.035f), 25f);
+        private static readonly HandPose LeftLead = A(V(0.110f, -0.130f, 0.440f), V(-0.17f, 0.62f, 0.76f), V(-0.82f, -0.55f, 0.15f), FingerShape.Fist, V(0.015f, -0.010f, -0.035f), 25f);
+        private static readonly HandPose RightLead = A(V(0.110f, -0.130f, 0.440f), V(-0.17f, 0.62f, 0.76f), V(-0.82f, -0.55f, 0.15f), FingerShape.Fist, V(0.015f, -0.010f, -0.035f), 25f);
         private static readonly HandPose Chamber = A(V(0.198f, -0.168f, 0.345f), V(-0.14f, 0.42f, 0.90f), V(-0.70f, -0.70f, 0.10f), FingerShape.Fist, V(0f, 0f, -0.050f));
         /// <summary>The same fist drawn in harder, while the other one strikes.</summary>
         public static readonly HandPose Loaded   = A(V(0.206f, -0.162f, 0.302f), V(-0.14f, 0.42f, 0.90f), V(-0.62f, -0.78f, 0.10f), FingerShape.Fist, V(0.005f, 0f, -0.104f));
         public static readonly HandPose LeftWalk   = P(V(0.265f, -0.335f, 0.430f), V(-0.08f, 0.10f, 0.99f), V(-0.90f, -0.35f, 0.10f), FingerShape.Relaxed);
         public static readonly HandPose RightWalk  = P(V(0.255f, -0.305f, 0.420f), V(-0.16f, 0.22f, 0.96f), V(-0.80f, 0.55f, 0.10f), FingerShape.Relaxed);
 
-        // The guard: a shield on the forearm, held across and away from the body; the other fist is drawn
-        // back to the ribs, loaded.
-        public static readonly HandPose LeftShield  = P(V(0.035f, -0.203f, 0.500f), V(-0.88f, 0.42f, 0.30f), V(-0.25f, 0.16f, -0.95f), FingerShape.Fist, V(0.01f, 0.03f, 0.08f), Out);
-        public static readonly HandPose RightShield = P(V(0.050f, -0.198f, 0.495f), V(-0.84f, 0.48f, 0.28f), V(-0.30f, 0.12f, -0.95f), FingerShape.Clench, V(0.01f, 0.03f, 0.08f), Out);
+        // The guard: an open hand held up behind the shield, its fingers spread against it, low enough that the enemy is
+        // seen over them; the other fist is drawn back to the ribs, loaded.
+        public static readonly HandPose LeftShield  = B(V(0.174f, -0.254f, 0.560f), V(-0.30f, 0.42f, 0.86f), V(-0.22f, 0.80f, 0.56f), V(-0.10f, -0.55f, 0.83f), FingerShape.Warding, V(-0.03f, 0.03f, 0.08f));
+        public static readonly HandPose RightShield = B(V(0.180f, -0.250f, 0.550f), V(-0.34f, 0.40f, 0.85f), V(-0.36f, 0.78f, 0.51f), V(-0.22f, -0.50f, 0.84f), FingerShape.Bearing, V(-0.03f, 0.03f, 0.08f));
 
         // Pouring: the hand of the palm strike, its middle on the line to the enemy, held low so that the enemy's
         // body and weapon are seen over it all the while.
@@ -238,7 +239,7 @@ namespace Fenrir.Stage
             };
         }
 
-        public static HandPose Waits(bool leads) => leads ? Lead : Chamber;
+        public static HandPose Waits(bool leads, bool left) => !leads ? Chamber : left ? LeftLead : RightLead;
 
         // The claws go against the blade, so which way the arm goes depends on which arm it is.
         public static HandTake Parry(CasterHandsArm arm, Blow blow) => blow switch

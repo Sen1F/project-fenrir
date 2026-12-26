@@ -96,6 +96,7 @@ namespace Fenrir.Stage
         private bool _braced;
         private Spring3 _brace = new Spring3(BraceHz, BraceDamping);
         private static readonly Vector3 DrawnIn = new Vector3(0f, -0.004f, -0.020f), OutOfSight = new Vector3(0.080f, -0.045f, 0f);
+        private static readonly Vector3 LeftOutOfSight = new Vector3(0.065f, -0.020f, 0f);     // it waits lower than the right one, and any further it would leave the picture
 
         /// <summary>
         /// A strike of this arm has met the enemy. The fist stays where it is; the elbow and the body behind it
@@ -498,7 +499,7 @@ namespace Fenrir.Stage
                 HandPose rest = _style.Rest(arm, _stance, out float hz);
                 if (!arm.Pours && !arm.Wards)
                 {
-                    Vector3 by = arm.Index == _stance.Lead ? DrawnIn + OutOfSight : DrawnIn;
+                    Vector3 by = arm.Index == _stance.Lead ? DrawnIn + (arm.Index == 0 ? LeftOutOfSight : OutOfSight) : DrawnIn;
                     rest.At += new Vector3(by.x * arm.Side, by.y, by.z) * _brace.Value.x;
                 }
                 if (_braced && arm.Motion.Lingers) arm.Motion.GoHome();

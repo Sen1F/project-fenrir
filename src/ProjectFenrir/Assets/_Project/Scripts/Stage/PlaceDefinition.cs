@@ -71,18 +71,20 @@ namespace Fenrir.Stage
         public float Radius, Height, Turn;
     }
 
-    /// <summary>A burnt tree. Lean is in degrees towards Turn; Glow is how much of it still burns inside.</summary>
+    /// <summary>A burnt tree. Lean is in degrees towards Turn; Glow is how much of it still burns inside; Broken ones have lost their top.</summary>
     public sealed class PlaceTrunk
     {
         public Spot  At;
         public float Height, Girth, Lean, Turn, Glow;
-        public bool  Fallen;
+        public bool  Fallen, Broken;
     }
 
     public sealed class PlaceFire
     {
         public Spot  At;
         public float Size, Reach, Power;
+        /// <summary>Metres its flames are spread over, across the view.</summary>
+        public float Width;
     }
 
     /// <summary>A sheet of drifting fog standing across the view.</summary>
@@ -92,11 +94,23 @@ namespace Fenrir.Stage
         public float Bottom, Width, Height, Density, Drift, Warmth;
     }
 
-    /// <summary>A line of burnt forest far off, seen only as a shape.</summary>
+    /// <summary>
+    /// A hillside of burnt forest far off, seen only as a shape. Its crest is at Base over the valley and climbs
+    /// by Left and Right to the sides, over Spread metres; the slope comes Depth metres towards the player.
+    /// </summary>
     public sealed class PlaceTreeline
     {
-        public float Z, HalfWidth, Base, Height;
+        public float Z, HalfWidth, Base, Valley, Left, Right, Spread, Depth;
+        /// <summary>Of its tallest trees.</summary>
+        public float Height;
         public int   Trees;
+        public List<PlaceSlopeFire> Fires = new();
+    }
+
+    /// <summary>A pocket of fire on a far slope. Down is 0 at the crest and 1 at the foot.</summary>
+    public sealed class PlaceSlopeFire
+    {
+        public float X, Down, Width, Size, Power;
     }
 
     /// <summary>
@@ -118,6 +132,8 @@ namespace Fenrir.Stage
 
         public List<PlaceHill>     Hills     = new();
         public List<PlaceFlat>     Flats     = new();
+        /// <summary>Where the trodden ground goes on past the ways the player can take.</summary>
+        public Spot[]              Trail     = Array.Empty<Spot>();
         public List<PlaceWall>     Walls     = new();
         public List<PlaceRock>     Rocks     = new();
         public List<PlaceTrunk>    Trunks    = new();

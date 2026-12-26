@@ -37,6 +37,7 @@ namespace Fenrir.Stage
                 place.Hills.Add(new PlaceHill { At = n.Spot("at"), Radius = n.Number("radius"), Height = n.Number("height") });
             foreach (Node n in ground.List("flats"))
                 place.Flats.Add(new PlaceFlat { At = n.Spot("at"), Radius = n.Number("radius"), Fade = n.Number("fade") });
+            place.Trail = ground.Spots("trail");
             ground.Close();
 
             foreach (Node n in root.List("points")) place.Points.Add(ReadPoint(n));
@@ -55,9 +56,13 @@ namespace Fenrir.Stage
                 {
                     At = n.Spot("at"), Height = n.Number("height"), Girth = n.Number("girth"), Lean = n.Number("lean", 0f),
                     Turn = n.Number("turn", 0f), Glow = n.Number("glow", 0f), Fallen = n.Flag("fallen", false),
+                    Broken = n.Flag("broken", false),
                 });
             foreach (Node n in root.List("fires"))
-                place.Fires.Add(new PlaceFire { At = n.Spot("at"), Size = n.Number("size"), Reach = n.Number("reach"), Power = n.Number("power") });
+            {
+                float size = n.Number("size");
+                place.Fires.Add(new PlaceFire { At = n.Spot("at"), Size = size, Reach = n.Number("reach"), Power = n.Number("power"), Width = n.Number("width", size) });
+            }
             foreach (Node n in root.List("fog"))
                 place.Fog.Add(new PlaceFog
                 {
@@ -65,11 +70,17 @@ namespace Fenrir.Stage
                     Density = n.Number("density"), Drift = n.Number("drift", 0f), Warmth = n.Number("warmth", 0f),
                 });
             foreach (Node n in root.List("treelines"))
-                place.Treelines.Add(new PlaceTreeline
+            {
+                var line = new PlaceTreeline
                 {
-                    Z = n.Number("z"), HalfWidth = n.Number("halfWidth"), Base = n.Number("base", 0f),
+                    Z = n.Number("z"), HalfWidth = n.Number("halfWidth"), Base = n.Number("base", 0f), Valley = n.Number("valley", 0f),
+                    Left = n.Number("left", 0f), Right = n.Number("right", 0f), Spread = n.Number("spread"), Depth = n.Number("depth"),
                     Height = n.Number("height"), Trees = (int)n.Number("trees"),
-                });
+                };
+                foreach (Node f in n.List("fires"))
+                    line.Fires.Add(new PlaceSlopeFire { X = f.Number("x"), Down = f.Number("down"), Width = f.Number("width"), Size = f.Number("size"), Power = f.Number("power") });
+                place.Treelines.Add(line);
+            }
             root.Close();
 
             Check(place);

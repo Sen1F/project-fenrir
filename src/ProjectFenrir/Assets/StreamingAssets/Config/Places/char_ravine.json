@@ -26,7 +26,8 @@
     "north": 30,
     "dropZ": 13,
     "hills": [{"at": [-7.4, -17.5], "radius": 6.2, "height": 2.3}, {"at": [7.6, -18], "radius": 5, "height": -0.7}, {"at": [0, -19], "radius": 3.6, "height": 1.2}],
-    "flats": [{"at": [0, -1], "radius": 6.5, "fade": 3.5}]
+    "flats": [{"at": [0, -1], "radius": 6.5, "fade": 3.5}],
+    "trail": [[0, -3.15], [0.3, 5], [-0.6, 12], [0.8, 28]]
   },
   "walls": [
     {"foot": [[-1.5, -50], [-0.6, -41], [-3.2, -33], [-8.6, -27], [-11.6, -19], [-11.8, -9], [-10.6, 0], [-10.4, 7], [-12.8, 13], [-17, 20]], "height": 11, "lean": 1.6},
@@ -36,22 +37,30 @@
     {"at": [0.1, -19.4], "radius": 2.9, "height": 5.2, "turn": 20},
     {"at": [-1.1, -16.4], "radius": 1.9, "height": 3.0, "turn": 130},
     {"at": [1.7, -22.2], "radius": 1.5, "height": 2.1, "turn": 70},
-    {"at": [-8.2, 2.8], "radius": 1.7, "height": 2.2, "turn": 15},
-    {"at": [8.6, -3.2], "radius": 1.4, "height": 1.5, "turn": 200},
-    {"at": [7.6, 9.6], "radius": 2.0, "height": 2.4, "turn": 250},
-    {"at": [-7.0, 11.2], "radius": 1.6, "height": 1.8, "turn": 310},
+    {"at": [-3.6, 6.9], "radius": 1.55, "height": 1.15, "turn": 15},
+    {"at": [-4.0, 1.3], "radius": 1.15, "height": 0.75, "turn": 120},
+    {"at": [4.1, 0.9], "radius": 1.2, "height": 0.8, "turn": 200},
+    {"at": [5.0, -0.2], "radius": 0.7, "height": 0.4, "turn": 80},
+    {"at": [6.6, 7.0], "radius": 2.4, "height": 1.25, "turn": 250},
+    {"at": [-9.0, 9.6], "radius": 1.9, "height": 1.6, "turn": 310},
+    {"at": [8.8, -3.4], "radius": 1.3, "height": 1.2, "turn": 30},
     {"at": [-0.4, -35.6], "radius": 1.3, "height": 1.3, "turn": 45},
     {"at": [7.6, -37.2], "radius": 1.2, "height": 1.6, "turn": 95},
     {"at": [-9.4, -8.4], "radius": 1.3, "height": 1.2, "turn": 95}
   ],
   "trunks": [
-    {"at": [-5.4, 6.2], "height": 9.5, "girth": 0.42, "lean": 5, "turn": 60, "glow": 0.8},
-    {"at": [5.6, 7.6], "height": 10.5, "girth": 0.46, "lean": 6, "turn": -70, "glow": 0.6},
-    {"at": [-8.4, -1.4], "height": 10, "girth": 0.55, "lean": 4, "turn": 80, "glow": 0.5},
-    {"at": [8.2, 1.6], "height": 11, "girth": 0.5, "lean": 3, "turn": -100, "glow": 0.9},
-    {"at": [-3.4, 14.5], "height": 8, "girth": 0.3, "lean": 7, "turn": -30, "glow": 0.3},
-    {"at": [9.4, 12.6], "height": 9, "girth": 0.36, "lean": 4, "turn": 10, "glow": 0.3},
-    {"at": [-9.0, 10.4], "height": 10, "girth": 0.4, "lean": 3, "turn": 100, "glow": 0.4},
+    {"at": [-4.5, 3.7], "height": 11, "girth": 0.52, "lean": 4, "turn": 95, "glow": 1.0},
+    {"at": [-5.5, 7.8], "height": 12, "girth": 0.33, "lean": 3, "turn": -70, "glow": 0.7},
+    {"at": [-6.1, 11.4], "height": 3.4, "girth": 0.27, "lean": 5, "turn": 200, "glow": 0.5, "broken": true},
+    {"at": [-3.1, 10.2], "height": 12, "girth": 0.27, "lean": 5, "turn": 80, "glow": 0.3},
+    {"at": [-9.4, 12.8], "height": 10, "girth": 0.3, "lean": 6, "turn": 40, "glow": 0.3},
+    {"at": [-8.6, -1.0], "height": 10, "girth": 0.6, "lean": 4, "turn": 80, "glow": 0.9},
+    {"at": [4.5, 5.2], "height": 11, "girth": 0.36, "lean": 5, "turn": -95, "glow": 1.0},
+    {"at": [7.2, 8.3], "height": 12, "girth": 0.45, "lean": 2, "turn": 60, "glow": 0.6},
+    {"at": [4.9, 10.6], "height": 4.2, "girth": 0.24, "lean": 4, "turn": 150, "glow": 0.6, "broken": true},
+    {"at": [4.6, 13.4], "height": 7.5, "girth": 0.17, "lean": 4, "turn": -40, "glow": 0.0},
+    {"at": [9.4, 13.2], "height": 9, "girth": 0.24, "lean": 6, "turn": 10, "glow": 0.2},
+    {"at": [8.9, 1.2], "height": 11, "girth": 0.55, "lean": 3, "turn": -100, "glow": 1.0},
     {"at": [3.0, -14.6], "height": 8.5, "girth": 0.42, "lean": 8, "turn": 40, "glow": 0.9},
     {"at": [9.6, -13.4], "height": 9.5, "girth": 0.5, "lean": 5, "turn": -80, "glow": 0.5},
     {"at": [9.0, -21.0], "height": 10, "girth": 0.48, "lean": 6, "turn": -60, "glow": 0.4},
@@ -61,26 +70,37 @@
     {"at": [7.0, -30.2], "height": 10, "girth": 0.46, "lean": 4, "turn": -90, "glow": 0.4},
     {"at": [1.4, -38.4], "height": 8.5, "girth": 0.4, "lean": 6, "turn": 100, "glow": 0.5},
     {"at": [6.2, -10.4], "height": 5.4, "girth": 0.34, "turn": 205, "glow": 0.8, "fallen": true},
-    {"at": [-9.2, 4.6], "height": 5.2, "girth": 0.36, "turn": 125, "glow": 0.7, "fallen": true}
+    {"at": [-4.4, -0.6], "height": 2.6, "girth": 0.12, "turn": 65, "glow": 0.7, "fallen": true}
   ],
   "fires": [
-    {"at": [-6.6, 3.6], "size": 0.9, "reach": 7, "power": 1.0},
-    {"at": [7.0, 4.4], "size": 1.1, "reach": 8, "power": 1.1},
+    {"at": [-5.4, 4.5], "size": 0.35, "width": 1.2, "reach": 4.5, "power": 0.8},
+    {"at": [5.2, 5.0], "size": 0.5, "width": 1.5, "reach": 5, "power": 0.9},
     {"at": [3.6, -13.2], "size": 0.7, "reach": 6, "power": 0.9},
     {"at": [-8.8, -14.2], "size": 0.6, "reach": 5, "power": 0.8},
     {"at": [-2.2, -26.2], "size": 0.8, "reach": 7, "power": 1.0},
     {"at": [8.4, -9.4], "size": 0.7, "reach": 6, "power": 0.8}
   ],
   "fog": [
-    {"at": [0, 18], "bottom": -2, "width": 60, "height": 9, "density": 0.55, "drift": 0.25, "warmth": 1.0},
-    {"at": [0, 11], "bottom": -1, "width": 44, "height": 4.6, "density": 0.42, "drift": -0.35, "warmth": 0.85},
-    {"at": [0, 5.5], "bottom": -0.6, "width": 30, "height": 2.4, "density": 0.34, "drift": 0.3, "warmth": 0.6},
+    {"at": [0, 21], "bottom": -3, "width": 70, "height": 8, "density": 0.42, "drift": 0.25, "warmth": 1.0},
+    {"at": [0, 12], "bottom": -1, "width": 44, "height": 3.8, "density": 0.32, "drift": -0.35, "warmth": 0.8},
+    {"at": [0, 6.0], "bottom": -0.6, "width": 30, "height": 1.8, "density": 0.20, "drift": 0.3, "warmth": 0.4},
     {"at": [0, -13], "bottom": -0.6, "width": 30, "height": 2.6, "density": 0.3, "drift": -0.25, "warmth": 0.35},
     {"at": [2, -24], "bottom": -0.6, "width": 30, "height": 2.4, "density": 0.3, "drift": 0.2, "warmth": 0.25}
   ],
   "treelines": [
-    {"z": 32, "halfWidth": 46, "base": -6, "height": 13, "trees": 34},
-    {"z": 52, "halfWidth": 70, "base": -8, "height": 17, "trees": 52},
-    {"z": 84, "halfWidth": 110, "base": -9, "height": 24, "trees": 70}
+    {"z": 26, "halfWidth": 40, "base": -1.6, "valley": 1.5, "left": 5.0, "right": 4.2, "spread": 19, "depth": 8, "height": 9, "trees": 80, "fires": [
+      {"x": -13.2, "down": 0.34, "width": 4.5, "size": 1.1, "power": 1.0},
+      {"x": -10.4, "down": 0.22, "width": 1.6, "size": 0.5, "power": 0.7},
+      {"x": -7.6, "down": 0.30, "width": 1.0, "size": 0.45, "power": 0.6},
+      {"x": 6.9, "down": 0.24, "width": 1.6, "size": 0.45, "power": 0.6},
+      {"x": 11.6, "down": 0.30, "width": 4.0, "size": 1.3, "power": 1.0}
+    ]},
+    {"z": 45, "halfWidth": 60, "base": 0.3, "valley": 3, "left": 6.8, "right": 4.8, "spread": 31, "depth": 12, "height": 8, "trees": 130, "fires": [
+      {"x": -18.0, "down": 0.14, "width": 3.5, "size": 0.9, "power": 0.8},
+      {"x": -14.0, "down": 0.24, "width": 1.5, "size": 0.5, "power": 0.6},
+      {"x": 18.6, "down": 0.12, "width": 2.4, "size": 0.7, "power": 0.7}
+    ]},
+    {"z": 76, "halfWidth": 90, "base": 4.2, "valley": 4, "left": 12.6, "right": 9.6, "spread": 52, "depth": 20, "height": 7, "trees": 260},
+    {"z": 104, "halfWidth": 105, "base": 7.6, "valley": -9, "left": 8.5, "right": 10, "spread": 60, "depth": 20, "height": 7, "trees": 220}
   ]
 }

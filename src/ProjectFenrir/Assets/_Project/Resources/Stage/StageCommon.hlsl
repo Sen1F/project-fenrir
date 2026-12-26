@@ -8,14 +8,15 @@
 
 TEXTURE2D(_StageSurface);  SAMPLER(sampler_StageSurface);   // r height, g crack distance, ba slope
 
-float4 _StageSunDir;        // xyz towards the burning horizon
-half4  _StageSunColor;
-half4  _StageSkyColor;      // cold light from above
+float4 _StageSunDir;        // xyz towards the brightest part of the night sky, behind the enemy
+half4  _StageSunColor;      // its light, the strongest there is
+half4  _StageSkyColor;      // cold light from all of the sky
 half4  _StageKeyColor;      // faint light from behind the player, for whatever faces them
 half4  _StageFireColor;
 half4  _StageEmberColor;
-half4  _StageFogCold;
-half4  _StageFogHot;
+half4  _StageFogCold;       // the haze
+half4  _StageFogHot;        // and where the ravine opens, with the sky behind it
+float4 _StagePockets[2];    // the fires that light the enemy, one to each side: xyz where, w how strongly
 float4 _StageFog;           // density, height falloff, base height, most it may hide
 float4 _StageFlicker;       // four fires' worth of flicker around 1
 float  _StageTime;
@@ -26,6 +27,30 @@ half3 StageFogColor(float3 dir)
     half glow = towards * towards;
     glow = glow * glow * glow;
     return lerp(_StageFogCold.rgb, _StageFogHot.rgb, glow);
+}
+
+// The place as polished metal shows it, blurred: cold sky above, haze at the horizon, a fire to each side.
+half3 StageMirrored(float3 positionWS, half3 way)
+{
+    half3 seen = _StageSkyColor.rgb * smoothstep(-0.15, 0.85, way.y);
+    seen += _StageFogHot.rgb * exp(-way.y * way.y * 9.0) * 1.6;
+    for (int i = 0; i < 2; i++)
+    {
+        half towards = saturate(dot(way, normalize(_StagePockets[i].xyz - positionWS)));
+        towards *= towards; towards *= towards;
+        seen += _StageFireColor.rgb * towards * towards * _StagePockets[i].w;
+    }
+    return seen;
+}
+
+// Firelight on whoever stands between the pockets.
+half3 StagePocketLight(float3 positionWS, half3 n)
+{
+    half2 facing;
+    facing.x = saturate(dot(n, normalize(_StagePockets[0].xyz - positionWS)) * 0.75 + 0.25);
+    facing.y = saturate(dot(n, normalize(_StagePockets[1].xyz - positionWS)) * 0.75 + 0.25);
+    facing *= facing * half2(_StagePockets[0].w, _StagePockets[1].w);
+    return _StageFireColor.rgb * (facing.x + facing.y);
 }
 
 // How much fog lies between the eye and a point, thickest near the ground.

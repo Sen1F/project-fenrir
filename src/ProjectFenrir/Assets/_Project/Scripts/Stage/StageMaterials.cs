@@ -21,6 +21,8 @@ namespace Fenrir.Stage
             public static readonly int FogCold     = Shader.PropertyToID("_StageFogCold");
             public static readonly int FogHot      = Shader.PropertyToID("_StageFogHot");
             public static readonly int Fog         = Shader.PropertyToID("_StageFog");
+            public static readonly int Pockets     = Shader.PropertyToID("_StagePockets");
+            public static readonly int Trodden     = Shader.PropertyToID("_Trodden");
             public static readonly int Flicker     = Shader.PropertyToID("_StageFlicker");
             public static readonly int Time        = Shader.PropertyToID("_StageTime");
 
@@ -69,7 +71,7 @@ namespace Fenrir.Stage
             public static readonly int Ground      = Shader.PropertyToID("_Ground");
         }
 
-        public enum GlowShape { Trail = 0, Flame = 1, Mark = 2, Disc = 3 }
+        public enum GlowShape { Trail = 0, Flame = 1, Mark = 2, Disc = 3, Fires = 4 }
 
         private readonly System.Collections.Generic.List<Object> _owned = new();
         private readonly Texture2D _surface;

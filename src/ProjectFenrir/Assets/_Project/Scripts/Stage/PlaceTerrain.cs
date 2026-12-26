@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Fenrir.Stage
 {
     /// <summary>
-    /// The lie of the land in a place, and the light that falls on it. The low sun behind the enemy,
+    /// The lie of the land in a place, and the light that falls on it. The cold light behind the enemy,
     /// the shade of the walls and the reach of each fire are worked out here once, per vertex, so the
     /// game draws a lit world without a single real light.
     /// </summary>
@@ -18,10 +18,15 @@ namespace Fenrir.Stage
         private const float BankHeight     = 1.5f;
         private const float DropPerMetre   = 0.055f;  // squared: how fast the ground falls away beyond the clearing
         private const float RockSkirt      = 0.5f;
+        private const float TrailWidth     = 1.1f, TrailFade = 2.4f;     // trodden this far to either side, and fading over this much more
+        private const float TrailStrays    = 0.9f;                       // metres its edge wanders by
 
         // ── Light ─────────────────────────────────────────────────────────────
-        /// <summary>Towards the fire on the horizon, low enough to throw long shadows at the player.</summary>
-        public static readonly Vector3 SunDirection = new Vector3(0.10f, 0.42f, 1f).normalized;
+        /// <summary>
+        /// Towards the brightest part of the night sky, whose cold light is the strongest there is: high, and
+        /// behind the enemy, so that it draws the edges of whatever stands.
+        /// </summary>
+        public static readonly Vector3 SunDirection = new Vector3(-0.22f, 0.95f, 0.80f).normalized;
 
         private const float ShadowSoftness  = 0.10f;   // widening per metre behind whatever casts it
         private const float ShadowEdge      = 0.18f;
@@ -37,10 +42,13 @@ namespace Fenrir.Stage
         private readonly Vector3 _shift;
         private readonly float[] _trunkFeet, _rockFeet;
         private readonly Vector3[] _fires;
+        private readonly Spot[][] _ways;
 
         public PlaceTerrain(PlaceDefinition place)
         {
             _place = place;
+            _ways  = place.Links.ConvertAll(link => place.Route(link, link.From)).ToArray();
+            if (place.Trail.Length > 1) _ways = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Append(_ways, place.Trail));
             _shift = new Vector3(place.Seed % 97, place.Seed % 89, place.Seed % 83);
             // Asked for by every vertex, so worked out once.
             _trunkFeet = place.Trunks.ConvertAll(trunk => OnGround(trunk.At).y).ToArray();
@@ -70,6 +78,24 @@ namespace Fenrir.Stage
 
             float beyond = Mathf.Max(0f, z - _place.DropZ);
             return height - beyond * beyond * DropPerMetre;
+        }
+
+        /// <summary>How trodden the ground is, 0..1: along every way the player can take, and on past the clearing.</summary>
+        public float Trodden(float x, float z)
+        {
+            float nearest = float.MaxValue;
+            foreach (Spot[] way in _ways)
+                for (int i = 1; i < way.Length; i++) nearest = Mathf.Min(nearest, FromLine(x, z, way[i - 1], way[i]));
+            nearest += StageNoise.Layered(new Vector3(x * 0.5f, 0f, z * 0.5f) + _shift, 2) * TrailStrays;
+            float trodden = 1f - Mathf.Clamp01((nearest - TrailWidth) / TrailFade);
+            return trodden * trodden * (3f - 2f * trodden);
+        }
+
+        private static float FromLine(float x, float z, Spot a, Spot b)
+        {
+            float dx = b.X - a.X, dz = b.Z - a.Z;
+            float t = Mathf.Clamp01(((x - a.X) * dx + (z - a.Z) * dz) / Mathf.Max(dx * dx + dz * dz, 1e-4f));
+            return Distance(x, z, new Spot(a.X + dx * t, a.Z + dz * t));
         }
 
         public Vector3 OnGround(Spot spot) => new Vector3(spot.X, Height(spot.X, spot.Z), spot.Z);

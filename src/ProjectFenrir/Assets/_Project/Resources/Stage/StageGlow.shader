@@ -1,5 +1,6 @@
 // Light with no surface of its own: flames, the trail behind a blade, and the marks on the ground
-// that say where the player may go. Shape picks which: 0 trail, 1 flame, 2 mark, 3 soft disc.
+// that say where the player may go. Shape picks which: 0 trail, 1 flame, 2 mark, 3 soft disc, 4 all the
+// fires of a place in one mesh, where the tangent of a corner holds width, height, phase and strength.
 Shader "Fenrir/Stage/Glow"
 {
     Properties
@@ -32,7 +33,7 @@ Shader "Fenrir/Stage/Glow"
                 float _Near;
             CBUFFER_END
 
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; half4 color : COLOR; };
+            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; half4 color : COLOR; float4 shape : TANGENT; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; half4 color : TEXCOORD1; float3 positionWS : TEXCOORD2; };
 
             Varyings Vert(Attributes v)
@@ -47,16 +48,23 @@ Shader "Fenrir/Stage/Glow"
                     float width = length(TransformObjectToWorldDir(float3(1, 0, 0), false));
                     p = centre + float3(away.y, 0, -away.x) * v.positionOS.x * width;
                 }
+                o.color = v.color;
+                if (_Shape > 3.5)
+                {
+                    float2 off = normalize(p.xz - _WorldSpaceCameraPos.xz);
+                    p += float3(off.y, 0, -off.x) * ((v.uv.x - 0.5) * v.shape.x);
+                    p.y += (v.shape.w < 0.0 ? v.uv.y - 0.5 : v.uv.y) * v.shape.y;
+                    o.color = half4(v.shape.z, v.shape.w, 0, 0);
+                }
                 o.positionCS = TransformWorldToHClip(p);
                 o.positionWS = p;
                 o.uv = v.uv;
-                o.color = v.color;
                 return o;
             }
 
-            half Flame(float2 uv)
+            half Flame(float2 uv, float phase)
             {
-                float2 q = float2(uv.x * 0.32 + _Phase, uv.y * 0.26 - _StageTime * 0.55 + _Phase * 3.0);
+                float2 q = float2(uv.x * 0.32 + phase, uv.y * 0.26 - _StageTime * 0.55 + phase * 3.0);
                 half n = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, q).r;
                 half m = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, q * 2.3 + 0.2 - float2(0, _StageTime * 0.3)).r;
                 half shape = n * 0.6 + m * 0.4;
@@ -79,9 +87,28 @@ Shader "Fenrir/Stage/Glow"
                     half3 c = _Color.rgb * _Strength * (a * 0.75 + tip);
                     return half4(c, a * 0.15);
                 }
+                if (_Shape > 3.5)
+                {
+                    float3 way;
+                    half hidden = StageFogAmount(i.positionWS, way);
+                    if (i.color.g < 0.0)
+                    {
+                        // Smoke over a pocket, lit from below.
+                        half2 m = i.uv * 2.0 - 1.0;
+                        half ball = saturate(1.0 - dot(m, m));
+                        half puff = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, i.uv * float2(0.5, 0.35) + float2(i.color.r, i.color.r * 0.7 - _StageTime * 0.03)).r;
+                        half a = ball * ball * saturate(puff * 1.7 - 0.25) * lerp(1.0, 0.35, i.uv.y) * -i.color.g;
+                        return half4(_Color.rgb * half3(1.0, 0.72, 0.62) * a * _StageFlicker.y * (1.0 - 0.6 * hidden), a * 0.25);
+                    }
+                    half flame = Flame(i.uv, i.color.r);
+                    half3 lit = lerp(_Color.rgb * half3(0.9, 0.30, 0.12), half3(1.0, 0.62, 0.22), saturate(flame * 1.35 - 0.45 - i.uv.y * 0.3));
+                    // Haze takes less from what shines by itself.
+                    half left = 1.0 - 0.62 * hidden;
+                    return half4(lit * flame * _Strength * i.color.g * _StageFlicker.z * left, flame * 0.4 * left);
+                }
                 if (_Shape < 1.5)
                 {
-                    half f = Flame(i.uv);
+                    half f = Flame(i.uv, _Phase);
                     half3 c = lerp(_Color.rgb * half3(0.9, 0.30, 0.12), half3(1.0, 0.62, 0.22), saturate(f * 1.35 - 0.45 - i.uv.y * 0.3));
                     float3 dir;
                     half fog = StageFogAmount(i.positionWS, dir);

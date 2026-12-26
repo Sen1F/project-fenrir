@@ -148,11 +148,11 @@ Shader "Fenrir/Stage/Actor"
                 half3 light = _StageSkyColor.rgb * (0.55 + 0.45 * n.y);
                 light += _StageKeyColor.rgb * saturate(dot(n, normalize(toEye + half3(-0.55, 0.75, 0))));
                 light += _StageSunColor.rgb * saturate(sun);
-                light += _StageFireColor.rgb * saturate(0.35 - n.y * 0.4 + abs(n.x) * 0.5) * 0.10 * flicker;
+                light += StagePocketLight(i.positionWS, n) * 0.30 * flicker;
                 light += SpellLight(i.positionWS, n);
                 half3 color = _Base.rgb * SAMPLE_TEXTURE2D(_Rust, sampler_Rust, i.uv).rgb * light * shade;
 
-                // The fire behind catches every edge. This is what draws the figure.
+                // The light behind catches every edge. This is what draws the figure.
                 half edge = 1.0 - facing;
                 half rim = edge * edge * edge * saturate(sun * 0.7 + 0.75);
                 color += _StageSunColor.rgb * rim * _Rim * lerp(0.5, 1.2, surface.r);
@@ -162,6 +162,9 @@ Shader "Fenrir/Stage/Actor"
                 half3 half1 = normalize(toEye + half3(-0.6, 0.8, 0));
                 half cool = pow(saturate(dot(n, half1)), lerp(6.0, 40.0, _Gloss)) * _Gloss;
                 color += (_StageSunColor.rgb * shine + _StageKeyColor.rgb * cool * 2.2) * shade;
+                // What makes it iron and not stone: it shows the place it stands in.
+                half polish = _Gloss * _Gloss;
+                color += StageMirrored(i.positionWS, reflect(-toEye, n)) * polish * (0.35 + 0.65 * edge) * shade * lerp(0.35, 1.0, surface.r);
 
                 half ember = saturate(i.color.g * _Ember + _Hurt * 0.5);
                 half3 cracks = _Veins > 0.0 ? Veins(surface.g, ember, i.uv, i.positionWS, flicker) * _Veins
@@ -184,7 +187,7 @@ Shader "Fenrir/Stage/Actor"
             ENDHLSL
         }
 
-        // The long shadow the horizon throws towards the player, laid flat on the ground.
+        // The shadow the light behind it throws towards the player, laid flat on the ground.
         Pass
         {
             Name "GroundShadow"

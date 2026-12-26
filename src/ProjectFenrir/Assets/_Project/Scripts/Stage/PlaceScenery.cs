@@ -27,28 +27,33 @@ namespace Fenrir.Stage
         private const int   RockCuts        = 11;
         private const float RockRough       = 0.13f;
         private const float RockRoughScale  = 1.3f;
-        private const float RockFacet       = 0.55f;
+        private const float RockFacet       = 0.22f;
+        private const float RockWorn        = 0.10f;    // how far its edges are rounded off, as a share of its size
         private const int   RockSides       = 9;     // times the detail level
         private const int   RockRings       = 5;
 
         // ── Trunks ────────────────────────────────────────────────────────────
-        private const int   TrunkRings      = 12;
+        private const int   TrunkRings      = 18;
         private const float TrunkSink       = 0.4f;
         private const float RootFlare       = 1.5f;
         private const float RootReach       = 0.16f;    // share of the height
-        private const float TrunkTaper      = 0.36f;
+        private const float TrunkTaper      = 0.36f, BrokenTaper = 0.74f;
         private const float TrunkWander     = 0.85f;
-        private const float BarkDepth       = 0.26f;
+        private const float BarkDepth       = 0.34f;
         private const float BarkScale       = 3.2f;
         private const float BarkRepeat      = 0.55f;    // texture repeats per metre round the trunk
         private const float BarkStretch     = 0.16f;    // and along it: long fissures
-        private const float SplinterHeight  = 1.5f;
+        private const float SplinterHeight  = 1.5f, SplinterDip = 0.7f;
         private const float TrunkFacet      = 0.35f;
-        private const int   MinBranches     = 4, MaxBranches = 9;
+        private const int   MinBranches     = 7, MaxBranches = 13, BrokenBranches = 3;
+        private const int   MaxTwigs        = 3, TwigRings = 4;
+        private const float TwigLength      = 0.45f, TwigGirth = 0.5f;      // of its branch's
+        private const float BranchKink      = 0.09f;    // of its length: how far a branch strays from a straight line
         private const float BranchFrom      = 0.30f;    // share of the height the lowest branch starts at
         private const float BranchLength    = 0.34f;    // share of the trunk's height
-        private const float BranchGirth     = 0.30f;    // share of the trunk's girth
+        private const float BranchGirth     = 0.24f;    // share of the trunk's girth
         private const int   BranchRings     = 6;
+        private const float BranchTaper     = 0.12f;
 
         // ── Ground ────────────────────────────────────────────────────────────
         private const float VeinScale       = 0.22f;
@@ -85,7 +90,11 @@ namespace Fenrir.Stage
                 return new Vector3(x, _terrain.Height(x, z), z);
             }
 
-            maker.Grid(columns, rows, At, (c, r) => Vector2.zero);
+            maker.Grid(columns, rows, At, (c, r) =>
+            {
+                Vector3 p = At(c, r);
+                return new Vector2(_terrain.Trodden(p.x, p.z), 0f);
+            });
             maker.SmoothNormals();
             maker.Paint((p, n, _) => new Color(_terrain.Openness(p), _terrain.Fire(p, n), Veins(p), _terrain.Sun(p)));
             return maker.Build("Ground");
@@ -171,7 +180,7 @@ namespace Fenrir.Stage
             for (int i = 0; i < cuts.Length; i++)
             {
                 float y = Next(-0.25f, 1f), angle = (i + Next(0f, 0.8f)) / cuts.Length * 4f * Mathf.PI, flat = Mathf.Sqrt(1f - y * y);
-                cuts[i] = new Vector4(Mathf.Cos(angle) * flat, y, Mathf.Sin(angle) * flat, Next(0.62f, 0.95f));
+                cuts[i] = new Vector4(Mathf.Cos(angle) * flat, y, Mathf.Sin(angle) * flat, Next(0.70f, 0.96f));
             }
             int sides = RockSides * _quality.RockDetail, count = RockRings * _quality.RockDetail;
             Quaternion turn = Quaternion.Euler(Next(-9f, 9f), rock.Turn, Next(-9f, 9f));
@@ -185,13 +194,20 @@ namespace Fenrir.Stage
                 foreach (Vector4 cut in cuts)
                 {
                     float towards = way.x * cut.x + way.y * cut.y + way.z * cut.z;
-                    if (towards > 0.05f) reach = Mathf.Min(reach, cut.w / towards);
+                    if (towards > 0.05f) reach = Worn(reach, cut.w / towards);
                 }
                 reach *= 1f + StageNoise.Layered((way * RockRoughScale + seat) * 1.7f, 3) * RockRough;
                 return seat + turn * new Vector3(way.x * rock.Radius * reach, way.y * rock.Height * reach, way.z * rock.Radius * reach);
             }, (c, r) => Vector2.zero);
             maker.Facet(start, RockFacet);
             PaintEmbers(maker, start, _ => 0f);
+        }
+
+        // The lesser of two, with the corner between them rounded off.
+        private static float Worn(float a, float b)
+        {
+            float near = Mathf.Max(0f, RockWorn - Mathf.Abs(a - b)) / RockWorn;
+            return Mathf.Min(a, b) - near * near * RockWorn * 0.25f;
         }
 
         private void AddTrunk(MeshMaker maker, PlaceTrunk trunk)
@@ -210,20 +226,29 @@ namespace Fenrir.Stage
                 return foot + lay * (new Vector3(0f, up * trunk.Height, 0f) + bend * (up * TrunkWander * 2f));
             }
 
-            Bark(maker, trunk.Girth, trunk.Height, TrunkRings, Spine, lay, flare: true, top: SplinterHeight);
+            Bark(maker, trunk.Girth, trunk.Height, TrunkRings, Spine, lay, flare: true, top: SplinterHeight, taper: trunk.Broken ? BrokenTaper : TrunkTaper);
 
-            int branches = trunk.Fallen ? MinBranches : _random.Next(MinBranches, MaxBranches + 1);
+            int branches = trunk.Broken ? BrokenBranches : trunk.Fallen ? MinBranches : _random.Next(MinBranches, MaxBranches + 1);
             for (int i = 0; i < branches; i++)
             {
                 float up     = Mathf.Lerp(BranchFrom, 0.92f, (i + Next(0f, 0.7f)) / branches);
                 float length = trunk.Height * BranchLength * Next(0.25f, 1f) * (1.3f - up);
                 Quaternion aim = lay * Quaternion.Euler(0f, Next(0f, 360f), 0f) * Quaternion.Euler(Next(38f, 74f), 0f, 0f);
                 Vector3 root = Spine(up);
-                float bend = Next(0.2f, 0.6f);
-                Bark(maker, trunk.Girth * BranchGirth * Next(0.6f, 1.1f), length, BranchRings,
-                     t => root + aim * new Vector3(Mathf.Sin(t * 7f + bend * 20f) * 0.05f * length, t * length, 0f)
-                              + Vector3.up * (t * t * bend * length * 0.5f),
-                     aim, flare: false, top: 0.1f);
+                float bend = Next(-0.15f, 0.6f), lane = Next(0f, 50f), girthOf = trunk.Girth * BranchGirth * Next(0.6f, 1.1f);
+                Vector3 Along(float t) => root + aim * new Vector3((StageNoise.Value(t * 4f, lane, 0f) - 0.5f) * 2f * BranchKink * length, t * length,
+                                                                   (StageNoise.Value(t * 4f, lane, 9f) - 0.5f) * 2f * BranchKink * length)
+                                               + Vector3.up * (t * t * bend * length * 0.5f);
+                Bark(maker, girthOf, length, BranchRings, Along, aim, flare: false, top: 0.1f, taper: BranchTaper);
+
+                int twigs = _random.Next(0, MaxTwigs + 1);
+                for (int k = 0; k < twigs; k++)
+                {
+                    float at = Next(0.35f, 0.9f), reach = length * TwigLength * Next(0.4f, 1f) * (1.2f - at);
+                    Quaternion off = aim * Quaternion.Euler(Next(-65f, 65f), 0f, Next(-65f, 65f));
+                    Vector3 from = Along(at);
+                    Bark(maker, girthOf * TwigGirth * (1.1f - at), reach, TwigRings, t => from + off * new Vector3(0f, t * reach, 0f), off, flare: false, top: 0.05f, taper: BranchTaper);
+                }
             }
 
             maker.Facet(start, TrunkFacet);
@@ -236,7 +261,7 @@ namespace Fenrir.Stage
         }
 
         private void Bark(MeshMaker maker, float girth, float height, int rings, System.Func<float, Vector3> spine,
-                          Quaternion lay, bool flare, float top)
+                          Quaternion lay, bool flare, float top, float taper)
         {
             int sides = flare ? _quality.TrunkSides : Mathf.Max(4, _quality.TrunkSides / 2);
             float round1 = Mathf.Max(1f, Mathf.Round(girth * 2f * Mathf.PI * BarkRepeat)), offset = Next(0f, 1f);
@@ -248,7 +273,7 @@ namespace Fenrir.Stage
                 Vector3 centre = spine(up);
 
                 float ridge  = StageNoise.Value(round.x * BarkScale + centre.x, up * height * 0.35f, round.z * BarkScale + centre.z) - 0.5f;
-                float radius = girth * Mathf.Lerp(1f, flare ? TrunkTaper : 0.15f, up) * (1f + ridge * 2f * BarkDepth);
+                float radius = girth * Mathf.Lerp(1f, taper, up) * (1f + ridge * 2f * BarkDepth);
                 if (flare)
                 {
                     float root = Mathf.Clamp01(1f - up / RootReach);
@@ -257,7 +282,7 @@ namespace Fenrir.Stage
                 Vector3 p = centre + lay * (round * radius);
                 // The last ring ends in splinters rather than a flat cut.
                 if (r == rings - 1)
-                    p += lay * Vector3.up * (top * StageNoise.Value(c % sides * 3.7f, centre.x, centre.z)) - lay * (round * (radius * 0.5f));
+                    p += lay * Vector3.up * (top * (StageNoise.Value(c % sides * 3.7f, centre.x, centre.z) * (1f + SplinterDip) - SplinterDip)) - lay * (round * (radius * 0.5f));
                 return p;
             }, (c, r) => new Vector2(c / (float)sides * round1 + offset, r / (rings - 1f) * height * BarkStretch + offset));
         }
@@ -266,61 +291,5 @@ namespace Fenrir.Stage
             => maker.PaintFrom(firstTriangle, (p, n, was) => new Color(0f, 0f, glow(p), 0f));
 
         private float Next(float from, float to) => Mathf.Lerp(from, to, (float)_random.NextDouble());
-
-        // ── Far away ──────────────────────────────────────────────────────────
-
-        private const float FarTrunkWidth  = 0.035f;   // of its height
-        private const float FarHillScale   = 0.045f;
-        private const float FarHillHeight  = 0.35f;
-        private const float FarBranchReach = 0.13f;
-        private const int   FarHillSteps   = 48;
-
-        /// <summary>The burnt forest beyond the clearing, as flat shapes that only the fog will colour.</summary>
-        public Mesh Treelines()
-        {
-            var maker = new MeshMaker();
-            foreach (PlaceTreeline line in _place.Treelines)
-            {
-                float Hill(float x) => line.Base + line.Height * FarHillHeight * StageNoise.Value(x * FarHillScale + line.Z, line.Z, 3f);
-
-                maker.Grid(FarHillSteps + 1, 2, (c, r) =>
-                {
-                    float x = Mathf.Lerp(-line.HalfWidth, line.HalfWidth, c / (float)FarHillSteps);
-                    return new Vector3(x, r == 0 ? line.Base - line.Height : Hill(x), line.Z);
-                }, (c, r) => Vector2.zero);
-
-                for (int i = 0; i < line.Trees; i++)
-                {
-                    float x = Mathf.Lerp(-line.HalfWidth, line.HalfWidth, (i + Next(0.1f, 0.9f)) / line.Trees);
-                    float height = line.Height * Next(0.45f, 1f);
-                    float half   = height * FarTrunkWidth * Next(0.5f, 1f);
-                    float lean   = Next(-0.07f, 0.07f) * height;
-                    float foot   = Hill(x) - 1f;
-                    Blade(maker, new Vector3(x, foot, line.Z), new Vector3(x + lean, foot + height, line.Z), half);
-
-                    int branches = _random.Next(2, 6);
-                    for (int b = 0; b < branches; b++)
-                    {
-                        float up   = Next(0.4f, 0.92f);
-                        float side = _random.Next(2) == 0 ? -1f : 1f;
-                        var   root = new Vector3(x + lean * up, foot + height * up, line.Z);
-                        float reach = height * FarBranchReach * Next(0.4f, 1f) * (1.3f - up);
-                        Blade(maker, root, root + new Vector3(side * reach, reach * Next(0.3f, 1.1f), 0f), half * 0.35f);
-                    }
-                }
-            }
-            maker.SmoothNormals();
-            maker.Paint((p, n, was) => new Color(0.4f, 0f, 0f, 0f));
-            return maker.Build("Treelines");
-        }
-
-        private static void Blade(MeshMaker maker, Vector3 from, Vector3 to, float half)
-        {
-            Vector3 across = Vector3.Cross(Vector3.forward, (to - from).normalized) * -half;
-            int a = maker.Vertex(from - across, Vector2.zero, Color.white);
-            int b = maker.Vertex(to, Vector2.zero, Color.white);
-            int c = maker.Vertex(from + across, Vector2.zero, Color.white);
-            maker.Triangle(a, b, c);
-        }
     }
 }

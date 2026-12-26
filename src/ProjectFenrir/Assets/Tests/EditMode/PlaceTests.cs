@@ -41,6 +41,29 @@ namespace Fenrir.Tests.EditMode
         }
 
         [Test]
+        public void Ravine_NothingBurnsBehindTheEnemy()
+        {
+            // As the player sees it from where the fight is fought: hood and blade need something dark and cool behind them.
+            const float Clear = 9f, Fullest = 1f;
+            PlaceDefinition place = PlaceReader.Parse(Ravine());
+            Spot eye = place.Points.Single(p => p.HasEnemy).At;
+
+            void Keeps(float x, float z, float width, string name)
+            {
+                if (z <= eye.Z) return;
+                float beside = Math.Abs(x - eye.X) - width * 0.5f;
+                Assert.GreaterOrEqual(Math.Atan2(beside, z - eye.Z) * 180.0 / Math.PI, Clear, name);
+            }
+            foreach (PlaceFire fire in place.Fires) Keeps(fire.At.X, fire.At.Z, fire.Width, $"the fire at {fire.At.X}, {fire.At.Z}");
+            foreach (PlaceTreeline line in place.Treelines)
+                foreach (PlaceSlopeFire fire in line.Fires)
+                {
+                    Keeps(fire.X, line.Z - fire.Down * line.Depth, fire.Width, $"the fire on the slope at {fire.X}, {line.Z}");
+                    Assert.LessOrEqual(fire.Down, Fullest);
+                }
+        }
+
+        [Test]
         public void Route_RunsTheOtherWayRoundWhenWalkedBack()
         {
             PlaceDefinition place = PlaceReader.Parse(Small);

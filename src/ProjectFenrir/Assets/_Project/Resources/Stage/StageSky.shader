@@ -1,13 +1,13 @@
-// The burning horizon under a lid of smoke. Drawn on a dome round the camera, behind everything.
+// A night sky: cold cloud over the haze of the horizon. Drawn on a dome round the camera, behind everything.
 Shader "Fenrir/Stage/Sky"
 {
     Properties
     {
-        _Top ("Overhead", Color) = (0.030, 0.036, 0.055, 1)
-        _Smoke ("Smoke", Color) = (0.016, 0.015, 0.020, 1)
-        _Band ("Horizon", Color) = (0.95, 0.36, 0.11, 1)
-        _Core ("Heart of the fire", Color) = (1, 0.7, 0.3, 1)
-        _BandHeight ("Horizon falloff", Float) = 7.5
+        _Top ("Overhead", Color) = (0.070, 0.095, 0.145, 1)
+        _Dark ("Cloud", Color) = (0.055, 0.070, 0.102, 1)
+        _Lit ("Cloud with the light behind it", Color) = (0.215, 0.280, 0.375, 1)
+        _Haze ("Horizon, against the haze", Float) = 1.35
+        _HazeHeight ("Horizon falloff", Float) = 5.0
     }
     SubShader
     {
@@ -24,10 +24,10 @@ Shader "Fenrir/Stage/Sky"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Top;
-                half4 _Smoke;
-                half4 _Band;
-                half4 _Core;
-                half  _BandHeight;
+                half4 _Dark;
+                half4 _Lit;
+                half  _Haze;
+                half  _HazeHeight;
             CBUFFER_END
 
             struct Varyings { float4 positionCS : SV_POSITION; float3 dir : TEXCOORD0; };
@@ -48,25 +48,21 @@ Shader "Fenrir/Stage/Sky"
             half4 Frag(Varyings i) : SV_Target
             {
                 float3 d = normalize(i.dir);
-                float2 sun = normalize(_StageSunDir.xz);
-                half towards = saturate(dot(normalize(d.xz + 1e-4), sun));
                 half up = max(d.y, 0.0);
 
                 float2 uv = d.xz / (up + 0.22) * 0.16;
                 half slow = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, uv + _StageTime * float2(0.0025, -0.004)).r;
                 half fast = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, uv * 2.1 + _StageTime * float2(-0.006, -0.009) + slow * 0.12).r;
-                half smoke = smoothstep(0.34, 0.60, slow * 0.6 + fast * 0.4);
+                half cloud = smoothstep(0.36, 0.62, slow * 0.62 + fast * 0.38);
 
-                half band = exp(-up * _BandHeight) * (0.10 + 0.90 * pow(towards, 3.0));
-                half core = exp(-up * _BandHeight * 2.6) * pow(towards, 22.0);
-                half3 color = lerp(_Top.rgb, _Smoke.rgb, smoke);
-                // The fire lights the smoke from below, brightest where the smoke is thin.
-                // Thick smoke hides the fire but takes its colour on the underside.
-                half lit = saturate((fast - slow) * 3.0 + 0.5);
-                // Further up, the fire's colour is lost in dust.
-                half3 dust = dot(_Band.rgb, half3(0.3, 0.5, 0.2)) * half3(1.12, 0.92, 0.88);
-                color += lerp(_Band.rgb, dust, saturate(up * 3.4)) * band * lerp(1.1, 0.16 + 0.42 * lit, smoke);
-                color += _Core.rgb * core * lerp(1.1, 0.5, smoke) * (0.94 + 0.06 * _StageFlicker.y);
+                // The light stands high behind the enemy and comes through where the cloud is thin.
+                half towards = saturate(dot(d, _StageSunDir.xyz));
+                half thin = saturate((fast - slow) * 2.6 + 0.5);
+                half3 sky = lerp(_Top.rgb, _Lit.rgb, towards * towards * 0.45);
+                half3 lid = lerp(_Dark.rgb, _Lit.rgb, thin * (0.25 + 0.75 * towards * towards));
+                half3 color = lerp(sky, lid, cloud * 0.9);
+                // Everything far off ends in the same haze as the hills do.
+                color = lerp(color, StageFogColor(d) * _Haze * lerp(0.85, 1.12, thin), exp(-up * _HazeHeight));
                 return half4(color, 1);
             }
             ENDHLSL

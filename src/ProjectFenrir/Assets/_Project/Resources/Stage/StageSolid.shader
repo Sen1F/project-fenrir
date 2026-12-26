@@ -1,5 +1,5 @@
 // Rock, ash and burnt wood. The vertex colour holds the baked light: r open sky, g firelight,
-// b embers, a low sun.
+// b embers, a light from behind the enemy. On the ground the texture coordinate says how trodden it is.
 Shader "Fenrir/Stage/Solid"
 {
     Properties
@@ -11,6 +11,7 @@ Shader "Fenrir/Stage/Solid"
         _Stretch ("Vertical stretch", Float) = 1
         _Bump ("Relief", Float) = 0.8
         _Rim ("Rim light", Float) = 1
+        _Trodden ("Has trodden ground", Range(0, 1)) = 0
         _OwnUv ("Uses the mesh's own texture coordinates", Range(0, 1)) = 0
     }
     SubShader
@@ -34,6 +35,7 @@ Shader "Fenrir/Stage/Solid"
                 half  _Bump;
                 half  _Rim;
                 half  _OwnUv;
+                half  _Trodden;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; half4 color : COLOR; };
@@ -71,6 +73,11 @@ Shader "Fenrir/Stage/Solid"
                 half height = wide.r * 0.6 + near.r * 0.4;
                 half2 slope = (wide.ba - 0.5) * 2.0 + (near.ba - 0.5) * 1.2;
 
+                // Where feet have gone the ash is pressed flat and its cracks are closed.
+                half trodden = i.uv.x * _Trodden;
+                slope *= 1.0 - 0.72 * trodden;
+                height = lerp(height, 0.5, trodden * 0.6);
+
                 half3 along = flatness > 0.5 ? half3(1, 0, 0) : (abs(n.x) > abs(n.z) ? half3(0, 0, 1) : half3(1, 0, 0));
                 half3 up    = flatness > 0.5 ? half3(0, 0, 1) : half3(0, 1, 0);
                 n = normalize(n + (along * slope.x + up * slope.y) * _Bump);
@@ -92,7 +99,7 @@ Shader "Fenrir/Stage/Solid"
                 edge *= edge; edge *= edge;
                 half3 color = albedo * light;
                 color += _StageSunColor.rgb * edge * saturate(facingSun + 0.55) * i.light.a * open * _Rim * 0.16;
-                color += StageEmbers(wide.g, i.light.b, near.r * 0.5 + wide.r * 0.5, p, flicker);
+                color += StageEmbers(wide.g, i.light.b * (1.0 - trodden), near.r * 0.5 + wide.r * 0.5, p, flicker);
                 return half4(StageApplyFog(color, p), 1);
             }
             ENDHLSL

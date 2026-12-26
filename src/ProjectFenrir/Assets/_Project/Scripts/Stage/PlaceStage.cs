@@ -13,18 +13,19 @@ namespace Fenrir.Stage
         private const string ConfigFolder = "Config/Places";
 
         // ── Palette ───────────────────────────────────────────────────────────
-        private static readonly Color RockColour = new Color(0.105f, 0.098f, 0.110f);
-        private static readonly Color AshColour  = new Color(0.300f, 0.285f, 0.300f);
-        private static readonly Color BarkColour = new Color(0.070f, 0.064f, 0.068f);
-        private static readonly Color DirtColour = new Color(0.120f, 0.108f, 0.112f);
+        private static readonly Color RockColour = new Color(0.120f, 0.120f, 0.130f);
+        private static readonly Color AshColour  = new Color(0.250f, 0.250f, 0.265f);
+        private static readonly Color BarkColour = new Color(0.088f, 0.080f, 0.080f);
+        private static readonly Color DirtColour = new Color(0.145f, 0.137f, 0.140f);
+        private static readonly Color GroundAshColour = new Color(0.230f, 0.224f, 0.232f);
 
-        private static readonly Color SunColour   = new Color(1.00f, 0.36f, 0.10f) * 2.6f;
-        private static readonly Color SkyColour   = new Color(0.17f, 0.22f, 0.34f) * 1.25f;
-        private static readonly Color KeyColour   = new Color(0.46f, 0.54f, 0.72f) * 0.80f;
-        private static readonly Color FireColour  = new Color(1.00f, 0.40f, 0.12f) * 2.4f;
+        private static readonly Color SunColour   = new Color(0.62f, 0.76f, 1.00f) * 1.15f;
+        private static readonly Color SkyColour   = new Color(0.24f, 0.31f, 0.44f) * 1.30f;
+        private static readonly Color KeyColour   = new Color(0.50f, 0.57f, 0.72f) * 0.80f;
+        private static readonly Color FireColour  = new Color(1.00f, 0.40f, 0.12f) * 2.2f;
         private static readonly Color EmberColour = new Color(1.00f, 0.30f, 0.05f) * 3.2f;
-        private static readonly Color FogColdColour = new Color(0.030f, 0.034f, 0.052f);
-        private static readonly Color FogHotColour  = new Color(0.500f, 0.190f, 0.070f);
+        private static readonly Color FogColdColour = new Color(0.100f, 0.135f, 0.190f);
+        private static readonly Color FogHotColour  = new Color(0.200f, 0.265f, 0.360f);
         private static readonly Color FlameColour   = new Color(1.00f, 0.42f, 0.10f);
 
         // ── Air ───────────────────────────────────────────────────────────────
@@ -33,25 +34,24 @@ namespace Fenrir.Stage
         private const float FogMost      = 0.965f;
         private const float SheetSpread  = 1.6f;      // metres between the sheets of one layer
         private static readonly Vector3 EmberBox = new Vector3(15f, 7f, 15f);
-        private const float EmberSize    = 0.022f;
+        private const float EmberSize    = 0.016f;
         private const float EmberBounds  = 200f;
 
         // ── Fire ──────────────────────────────────────────────────────────────
         private const float FlickerDepth = 0.24f;
         private const float FlickerRate  = 5.5f;
         private const int   FlickerParts = 4;
-        private const float FlameWidth   = 0.95f;
         private const float FlameStrength = 1.7f;
-        private const int   FlamesPerFire = 3;
-        private const float FlameSpread  = 0.42f;
+        private const float LightsWithin  = 12f;      // metres from the enemy: further off, a fire does not light it
 
-        private const float GroundScale  = 0.13f, GroundBump = 0.55f, GroundRim = 0.5f, GroundAsh = 0.95f;
+        private const float GroundScale  = 0.13f, GroundBump = 0.42f, GroundRim = 0.35f, GroundAsh = 0.8f;
         private const float BarkBump     = 1.1f, BarkRim = 1.3f, BarkAsh = 0.2f;
         private const float RockScale    = 0.21f, RockStretch = 1.0f, RockBump = 0.95f, RockRim = 1.0f, RockAsh = 0.55f;
         private const int   GroundQueue  = 1990;      // before anything whose shadow lies on it
         private const int   DomeDetail   = 24;
 
         private StageMaterials _materials;
+        private PlaceRidges _ridges;
         private float _clock;
 
         public PlaceDefinition Place { get; private set; }
@@ -71,6 +71,7 @@ namespace Fenrir.Stage
             stage.Place     = place;
             stage.Quality   = quality;
             stage.Terrain   = new PlaceTerrain(place);
+            stage._ridges   = new PlaceRidges(place);
             stage._materials = new StageMaterials(quality);
             stage.SetLight();
             stage.BuildLand();
@@ -99,8 +100,9 @@ namespace Fenrir.Stage
         {
             var scenery = new PlaceScenery(Place, Terrain, Quality);
 
-            Material ground = _materials.Solid(DirtColour, AshColour, GroundAsh, GroundScale, 1f, GroundBump, GroundRim);
+            Material ground = _materials.Solid(DirtColour, GroundAshColour, GroundAsh, GroundScale, 1f, GroundBump, GroundRim);
             ground.renderQueue = GroundQueue;
+            ground.SetFloat(StageMaterials.Id.Trodden, 1f);
             Material rock = _materials.Solid(RockColour, AshColour, RockAsh, RockScale, RockStretch, RockBump, RockRim);
 
             Material bark = _materials.Solid(BarkColour, AshColour, BarkAsh, 1f, 1f, BarkBump, BarkRim);
@@ -109,7 +111,7 @@ namespace Fenrir.Stage
             Add("Ground", scenery.Ground(), ground);
             Add("Rock", scenery.Rock(), rock);
             Add("Trees", scenery.Trees(), bark);
-            Add("Treelines", scenery.Treelines(), rock);
+            Add("Ridges", _ridges.Build(), rock);
         }
 
         private void BuildSky()
@@ -149,27 +151,31 @@ namespace Fenrir.Stage
 
         private void BuildFires()
         {
-            Mesh flame = null;
-            var random = new System.Random(Place.Seed);
+            var flames = new PlaceFlames(Place.Seed);
             foreach (PlaceFire fire in Place.Fires)
+                flames.Pocket(x => Terrain.OnGround(new Spot(fire.At.X + x, fire.At.Z)), fire.Width, fire.Size, fire.Power);
+            _ridges.AddFires(flames);
+            LightTheEnemy();
+            if (flames.Any) Unculled(Add("Fires", flames.Build(), _materials.Glow(StageMaterials.GlowShape.Fires, FlameColour, FlameStrength)));
+        }
+
+        // The strongest fire to each side of where the enemy stands. Without one that side stays cold.
+        private void LightTheEnemy()
+        {
+            var pockets = new Vector4[2];
+            foreach (PlacePoint point in Place.Points)
             {
-                if (flame == null)
+                if (!point.HasEnemy) continue;
+                foreach (PlaceFire fire in Place.Fires)
                 {
-                    var maker = new MeshMaker();
-                    maker.Grid(2, 2, (c, r) => new Vector3(c - 0.5f, r, 0f), (c, r) => new Vector2(c, r));
-                    flame = maker.Build("Flame");
-                }
-                for (int i = 0; i < FlamesPerFire; i++)
-                {
-                    float phase = (float)random.NextDouble();
-                    float share = 1f - i * 0.25f;
-                    var at = new Vector3(((float)random.NextDouble() - 0.5f) * 2f, 0f, ((float)random.NextDouble() - 0.5f) * 2f) * (FlameSpread * fire.Size * i);
-                    MeshRenderer view = Add("Flame", flame, _materials.Glow(StageMaterials.GlowShape.Flame, FlameColour, FlameStrength, phase));
-                    view.transform.localPosition = Terrain.OnGround(fire.At) + at + Vector3.down * 0.08f;
-                    view.transform.localScale = new Vector3(fire.Size * FlameWidth * share, fire.Size * share * 1.5f, 1f);
+                    float share = fire.Power * (1f - fire.At.DistanceTo(point.EnemyAt) / LightsWithin);
+                    int   side  = fire.At.X < point.EnemyAt.X ? 0 : 1;
+                    if (share <= pockets[side].w) continue;
+                    Vector3 at = Terrain.OnGround(fire.At) + Vector3.up * fire.Size;
+                    pockets[side] = new Vector4(at.x, at.y, at.z, share);
                 }
             }
-            if (flame != null) _materials.Own(flame);
+            Shader.SetGlobalVectorArray(StageMaterials.Id.Pockets, pockets);
         }
 
         private void BuildEmbers()

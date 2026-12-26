@@ -31,8 +31,8 @@ namespace Fenrir.Stage
         private const float ShadowSoftness  = 0.10f;   // widening per metre behind whatever casts it
         private const float ShadowEdge      = 0.18f;
         private const float ContactReach    = 0.8f;
-        private const float ContactDepth    = 0.65f;
-        private const float WallShade       = 0.55f;
+        private const float ContactDepth    = 0.50f;
+        private const float WallShade       = 0.40f;
         private const float WallShadeReach  = 5f;
         private const float HeightOpens     = 9f;      // by this height the walls no longer shade anything
         private const float FireLift        = 0.7f;    // a fire lights from this share of its size above the ground

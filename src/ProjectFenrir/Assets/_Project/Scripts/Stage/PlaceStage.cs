@@ -44,6 +44,7 @@ namespace Fenrir.Stage
         private const float FlameStrength = 1.7f;
         private const float LightsWithin  = 12f;      // metres from the enemy: further off, a fire does not light it
 
+        private const float Fill         = 1.9f;      // how much more of the sky's light reaches the place than the fighters
         private const float GroundScale  = 0.13f, GroundBump = 0.75f, GroundRim = 0.35f, GroundAsh = 0.8f;
         private const float BarkBump     = 1.7f, BarkRim = 1.3f, BarkAsh = 0.2f;
         private const float RockScale    = 0.21f, RockStretch = 1.0f, RockBump = 1.35f, RockRim = 1.0f, RockAsh = 0.55f;
@@ -108,6 +109,7 @@ namespace Fenrir.Stage
             Material bark = _materials.Solid(BarkColour, AshColour, BarkAsh, 1f, 1f, BarkBump, BarkRim);
             bark.SetFloat(StageMaterials.Id.OwnUv, 1f);
 
+            foreach (Material each in new[] { ground, rock, bark }) each.SetFloat(StageMaterials.Id.Fill, Fill);
             Add("Ground", scenery.Ground(), ground);
             Add("Rock", scenery.Rock(), rock);
             Add("Trees", scenery.Trees(), bark);

@@ -22,6 +22,7 @@ namespace Fenrir.Stage
             public static readonly int FogHot      = Shader.PropertyToID("_StageFogHot");
             public static readonly int Fog         = Shader.PropertyToID("_StageFog");
             public static readonly int Pockets     = Shader.PropertyToID("_StagePockets");
+            public static readonly int Fill        = Shader.PropertyToID("_Fill");
             public static readonly int Trodden     = Shader.PropertyToID("_Trodden");
             public static readonly int Flicker     = Shader.PropertyToID("_StageFlicker");
             public static readonly int Time        = Shader.PropertyToID("_StageTime");

@@ -92,6 +92,8 @@ namespace Fenrir.Presentation
         private int _stageCount;
         private Action<int> _onChoose;
         private bool _chosen;
+        private readonly PadStick _stick = new();
+        private int _marked;      // by a pad, which has nothing to hover with
         private float _inputOpenAt;
 
         private sealed class OptionView
@@ -116,6 +118,7 @@ namespace Fenrir.Presentation
             _onChoose   = onChoose;
             _chosen     = false;
             _inputOpenAt = float.MaxValue;
+            _marked      = 0;
 
             _zone.text   = stage.Zone;
             _prompt.text = stage.ForkPrompt;
@@ -270,7 +273,8 @@ namespace Fenrir.Presentation
                 OptionView view = _options[i];
                 if (!view.Panel.gameObject.activeSelf) continue;
 
-                float target = !_chosen && view.Hovered ? 1f : 0f;
+                bool lit = PadInUse.Last ? i == _marked : view.Hovered;
+                float target = !_chosen && lit ? 1f : 0f;
                 view.Focus = Mathf.MoveTowards(view.Focus, target, FocusLerpRate * dt);
 
                 float wave = Mathf.Sin(now * (2f * Mathf.PI / BreathPeriod) + view.Phase);
@@ -279,6 +283,10 @@ namespace Fenrir.Presentation
                 float scale = 1f + BreathScale * wave + FocusScale * Fx.EaseInOut(view.Focus);
                 view.Art.Rect.localScale = new Vector3(scale, scale, 1f);
             }
+
+            Vector2 way = PadInUse.Moves(_stick);
+            if (way.x != 0f) _marked = way.x < 0f ? 0 : OptionCount - 1;
+            if (PadInUse.Confirms) Choose(_marked);
 
             Keyboard keyboard = Keyboard.current;
             if (keyboard == null) return;

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Fenrir.Config;
 using Fenrir.Run;
 using Fenrir.Save;
+using Fenrir.Stage;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -111,6 +112,7 @@ namespace Fenrir.Presentation
 
             _back = Ui.TextButton(Root, "Back", BackCaption, OnBack);
             Ui.PlaceBack(_back);
+            _focus.Add(_back);
             _order.Add(Ui.Group(_back.gameObject));
         }
 
@@ -222,6 +224,14 @@ namespace Fenrir.Presentation
 
         private static string Capitalise(string text)
             => string.IsNullOrEmpty(text) ? text : char.ToUpperInvariant(text[0]) + text.Substring(1);
+
+        private readonly StageDuelFlowFocus _focus = new(padOnly: true);
+
+        private void Update()
+        {
+            _focus.Read();
+            if (PadInUse.GoesBack) OnBack();
+        }
 
         private void OnBack()
         {

@@ -22,6 +22,8 @@ namespace Fenrir.Stage
         private Vector2 _at;
         private InputSettings.BackgroundBehavior _behaviour;
 
+        private static bool Plays(InputDevice device) => device is Keyboard || device is Pointer || device is Gamepad;
+
         /// <param name="listen">Leave the real keyboard on, for whoever looks on to close the game with.</param>
         public void PlugIn(bool listen)
         {
@@ -30,7 +32,7 @@ namespace Fenrir.Stage
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             _theirs = listen ? Keyboard.current : null;
             foreach (InputDevice device in InputSystem.devices)
-                if ((device is Keyboard || device is Pointer) && device.enabled && device != _theirs) _unplugged.Add(device);
+                if (Plays(device) && device.enabled && device != _theirs) _unplugged.Add(device);
             foreach (InputDevice device in _unplugged) InputSystem.DisableDevice(device);
 
             _keys  = InputSystem.AddDevice<Keyboard>("StagePlayerKeyboard");
@@ -46,7 +48,7 @@ namespace Fenrir.Stage
             int found = 0;
             foreach (InputDevice device in InputSystem.devices)
             {
-                if (!device.enabled || device == _keys || device == _mouse || device == _theirs || !(device is Keyboard || device is Pointer)) continue;
+                if (!device.enabled || device == _keys || device == _mouse || device == _theirs || !Plays(device)) continue;
                 _found.Add(device);
             }
             foreach (InputDevice device in _found)

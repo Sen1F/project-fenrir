@@ -154,6 +154,7 @@ namespace Fenrir.Presentation
         private void Update()
         {
             if (_safeArea != null && Screen.safeArea != _appliedSafeArea) ApplySafeArea();
+            PadInUse.EachFrame();
         }
 
         private void ApplySafeArea()

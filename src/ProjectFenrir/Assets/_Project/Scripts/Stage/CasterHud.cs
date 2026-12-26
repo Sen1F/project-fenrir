@@ -15,6 +15,8 @@ namespace Fenrir.Stage
     {
         private const string Keys = "Tap or flick  cast      Hold  pour      Space  guard      A D  sidestep      S  back      C  duck      R  draw energy";
 
+        private const string Pad  = "L2 R2  cast, hold to pour      Right stick  flick      L1  guard      Circle  step, with the left stick      Cross  duck      Square  draw energy";
+
         private const int   TextSize = 22;
         private const float RowBottom = 0.050f, RowTop = 0.085f, NameWidth = 0.15f, Gap = 0.012f;
         private const float HintBottom = 0.012f, HintTop = 0.042f, HintSide = 0.05f;
@@ -31,6 +33,8 @@ namespace Fenrir.Stage
         private readonly int[]  _shown = { -1, -1 };
         private readonly Text _hint;
         private float _age;
+        private bool  _padNamed;
+        private static bool _padTold;       // since the game was opened
 
         public CasterHud(Transform parent)
         {
@@ -64,6 +68,13 @@ namespace Fenrir.Stage
                 _names[i].color = Ui.WithAlpha(Ui.Bone, engine.Energy >= needs ? ReadyAlpha : SpentAlpha);
             }
             _age += seconds;
+            if (_padNamed != PadInUse.Last)
+            {
+                _padNamed = PadInUse.Last;
+                _hint.text = _padNamed ? Pad : Application.isMobilePlatform ? "" : Keys;
+                // Somebody who knows the keys has still to learn the pad.
+                if (_padNamed && !_padTold) (_padTold, _age) = (true, 0f);
+            }
             _hint.color = Ui.WithAlpha(Ui.Faint, HintAlpha * Mathf.Clamp01((HintSeconds - _age) / HintFades));
         }
     }

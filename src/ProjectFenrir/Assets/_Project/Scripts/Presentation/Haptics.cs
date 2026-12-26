@@ -1,7 +1,7 @@
 namespace Fenrir.Presentation
 {
     /// <summary>
-    /// Plays haptics through HapticsPlugin.swift on an iOS device and does nothing anywhere else.
+    /// Plays haptics through HapticsPlugin.swift on an iOS device, and in a pad wherever one is played with.
     /// Call from the main thread: the UIKit generators behind it require it.
     /// </summary>
     public static class Haptics
@@ -26,6 +26,7 @@ namespace Fenrir.Presentation
         public static void Play(HapticCue cue)
         {
             if (cue == HapticCue.None || !FeedbackSettings.HapticsOn) return;
+            PadInUse.Feel(cue);
 #if UNITY_IOS && !UNITY_EDITOR
             Haptics_Play((int)cue);
 #endif

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Fenrir.Stage;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -117,6 +118,7 @@ namespace Fenrir.Presentation
 
             Button back = Ui.TextButton(Root, "Back", BackCaption, OnBack);
             Ui.PlaceBack(back);
+            _focus.Add(back);
             _backGroup = Ui.Group(back.gameObject);
         }
 
@@ -183,6 +185,14 @@ namespace Fenrir.Presentation
             label.fontStyle = FontStyle.Italic;
             label.lineSpacing = EntryLineSpacing;
             return label;
+        }
+
+        private readonly StageDuelFlowFocus _focus = new(padOnly: true);
+
+        private void Update()
+        {
+            _focus.Read();
+            if (PadInUse.GoesBack) OnBack();
         }
 
         private void OnBack()

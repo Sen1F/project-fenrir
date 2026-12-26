@@ -7,9 +7,9 @@ using UnityEngine.UI;
 namespace Fenrir.Stage
 {
     /// <summary>
-    /// Lets the keys and the mouse share a handful of buttons: one of them is marked, the arrows move
-    /// the mark, Return or Space presses it, and the mouse takes it along. Fingers need no mark, so a
-    /// phone shows none until a key is pressed.
+    /// Lets the keys, a pad and the mouse share a handful of buttons: one of them is marked, the arrows, the
+    /// left stick or the d-pad move the mark, Return, Space or the pad's lower button presses it, and the mouse
+    /// takes it along. Fingers need no mark, so a phone shows none until a key is pressed.
     /// </summary>
     internal sealed class StageDuelFlowFocus
     {
@@ -20,8 +20,13 @@ namespace Fenrir.Stage
         private readonly List<Button> _buttons = new();
         private readonly List<Image>  _marks   = new();
         private Button _at;
+        private readonly PadStick _stick = new();
+        private readonly bool _padOnly;
         private Vector2 _mouse;
         private bool _shown = !Application.isMobilePlatform;
+
+        /// <param name="padOnly">For a screen the keys have no say in: marked and read only while a pad is used.</param>
+        public StageDuelFlowFocus(bool padOnly = false) => _padOnly = padOnly;
 
         public void Add(Button button)
         {
@@ -35,7 +40,14 @@ namespace Fenrir.Stage
             _marks.Add(mark);
         }
 
-        public void Set(Button button) => _at = button;
+        public void Set(Button button)
+        {
+            _at = button;
+            _stick.Rest();      // a stick still pushed over for the last thing asked must not move the mark
+        }
+
+        /// <summary>Marks the last one, usually the way out, without pressing it.</summary>
+        public void SetLast() => _at = _buttons.FindLast(Usable) ?? _at;
 
         /// <summary>Call once a frame while the buttons are the thing being asked.</summary>
         public void Read()
@@ -43,17 +55,18 @@ namespace Fenrir.Stage
             if (!Usable(_at)) _at = _buttons.Find(Usable);
             FollowMouse();
 
-            Keyboard keys = Keyboard.current;
-            Vector2 way = keys == null ? Vector2.zero : WayOf(keys);
+            Keyboard keys = _padOnly ? null : Keyboard.current;
+            Vector2 way = PadInUse.Moves(_stick);
+            if (way == Vector2.zero && keys != null) way = WayOf(keys);
             if (way != Vector2.zero)
             {
                 _shown = true;
                 _at = Next(way) ?? _at;
             }
             Button at = _at;
-            for (int i = 0; i < _marks.Count; i++) _marks[i].enabled = _shown && _buttons[i] == at;
+            for (int i = 0; i < _marks.Count; i++) _marks[i].enabled = (_padOnly ? PadInUse.Last : _shown || PadInUse.Last) && _buttons[i] == at;
 
-            if (keys != null && Confirmed(keys) && at != null && Listening(at)) at.onClick.Invoke();
+            if ((PadInUse.Confirms || keys != null && Confirmed(keys)) && at != null && Listening(at)) at.onClick.Invoke();
         }
 
         public static bool Confirmed(Keyboard keys)

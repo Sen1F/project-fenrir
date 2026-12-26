@@ -1,4 +1,5 @@
 using System;
+using Fenrir.Stage;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -29,6 +30,7 @@ namespace Fenrir.Presentation
         private static bool OnComputer => !Application.isMobilePlatform;
 
         private Button _sound, _haptics, _view;
+        private readonly StageDuelFlowFocus _focus = new(padOnly: true);
         private bool _fullScreen;
         private Action _onBack;
         private bool _done;
@@ -60,7 +62,9 @@ namespace Fenrir.Presentation
             });
             Ui.Anchor((RectTransform)_view.transform, ButtonLeft, ViewBottom, ButtonRight, ViewBottom + Ui.TouchHeight);
 
-            Ui.PlaceBack(Ui.TextButton(Root, "Back", BackCaption, OnBack));
+            Button back = Ui.TextButton(Root, "Back", BackCaption, OnBack);
+            Ui.PlaceBack(back);
+            foreach (Button button in new[] { _sound, _haptics, _view, back }) _focus.Add(button);
         }
 
         public void Show(Action onBack)
@@ -90,6 +94,12 @@ namespace Fenrir.Presentation
             float share = _fullScreen ? 1f : WindowShare;
             Screen.SetResolution(Mathf.RoundToInt(display.width * share), Mathf.RoundToInt(display.height * share),
                                  _fullScreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
+        }
+
+        private void Update()
+        {
+            _focus.Read();
+            if (PadInUse.GoesBack) OnBack();
         }
 
         private void OnBack()

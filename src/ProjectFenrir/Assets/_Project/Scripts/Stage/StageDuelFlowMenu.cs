@@ -80,6 +80,9 @@ namespace Fenrir.Stage
             if (_open) _focus.Read();
         }
 
+        /// <summary>Marks the last way on.</summary>
+        public void MarkLast() => _focus.SetLast();
+
         /// <summary>Gone at once, for a screen that is itself going.</summary>
         public void Clear()
         {

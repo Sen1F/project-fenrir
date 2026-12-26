@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using Fenrir.Run;
+using Fenrir.Stage;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -123,6 +124,7 @@ namespace Fenrir.Presentation
         private CanvasGroup _choicesGroup;
         private Button _accept;
         private Button _decline;
+        private readonly StageDuelFlowFocus _focus = new(padOnly: true);
         private Text _afford;
         private CanvasGroup _affordGroup;
 
@@ -194,6 +196,8 @@ namespace Fenrir.Presentation
             _accept  = Ui.TextButton(_choices, "Accept", "", OnAccept);
             _decline = Ui.TextButton(_choices, "Decline", "", OnDecline);
             Ui.Anchor((RectTransform)_decline.transform, 1f - ChoiceSplit, 0f, 1f, 1f);
+            _focus.Add(_accept);
+            _focus.Add(_decline);
 
             _afford = Ui.Label(Root, "Afford", "", Ui.SmallSize, Ui.Faint);
             Ui.Anchor(_afford.rectTransform, AffordLeft, AffordBottom, 1f - AffordLeft, AffordTop);
@@ -240,6 +244,7 @@ namespace Fenrir.Presentation
             _decline.gameObject.SetActive(!single);
             Ui.Anchor((RectTransform)_accept.transform,
                       single ? SingleChoiceInset : 0f, 0f, single ? 1f - SingleChoiceInset : ChoiceSplit, 1f);
+            _focus.Set(_accept);
             _accept.interactable = true;
             _decline.interactable = true;
 
@@ -379,9 +384,14 @@ namespace Fenrir.Presentation
             float scale = _artScale * (1f + BreathScale * wave);
             _art.Rect.localScale = new Vector3(scale, scale, 1f);
 
+            if (_tapAction == null)
+            {
+                _focus.Read();
+                return;
+            }
             Keyboard keyboard = Keyboard.current;
-            if (keyboard == null || _tapAction == null) return;
-            if (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame) OnTap();
+            bool key = keyboard != null && (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame);
+            if (key || PadInUse.Confirms) OnTap();
         }
 
         private void OnTap() => _tapAction?.Invoke();

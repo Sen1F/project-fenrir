@@ -1,4 +1,5 @@
 using System;
+using Fenrir.Stage;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -35,6 +36,8 @@ namespace Fenrir.Presentation
         private readonly GameObject _button;
         private readonly RectTransform _panel;
         private readonly CanvasGroup _group;
+        private readonly StageDuelFlowFocus _focus = new(padOnly: true);
+        private readonly Button _resume;
         private float _resumeLeft;
 
         public DuelPause(Transform parent)
@@ -55,10 +58,12 @@ namespace Fenrir.Presentation
 
             Ui.Anchor(Ui.Label(_panel, "Title", TitleText, Ui.HeadingSize, Ui.Bone).rectTransform, 0.1f, 0.68f, 0.9f, 0.80f);
             Ui.Anchor(Ui.Label(_panel, "Line", LineText, Ui.SmallSize, Ui.Faint).rectTransform, 0.1f, 0.59f, 0.9f, 0.66f);
-            Button resume = Ui.TextButton(_panel, "Resume", ResumeCaption, Resume);
-            Ui.Anchor((RectTransform)resume.transform, ButtonLeft, ResumeBottom, ButtonRight, ResumeBottom + Ui.TouchHeight);
+            _resume = Ui.TextButton(_panel, "Resume", ResumeCaption, Resume);
+            Ui.Anchor((RectTransform)_resume.transform, ButtonLeft, ResumeBottom, ButtonRight, ResumeBottom + Ui.TouchHeight);
             Button leave = Ui.TextButton(_panel, "Leave", LeaveCaption, () => Left?.Invoke());
             Ui.Anchor((RectTransform)leave.transform, ButtonLeft, LeaveBottom, ButtonRight, LeaveBottom + Ui.TouchHeight);
+            _focus.Add(_resume);
+            _focus.Add(leave);
             Close();
         }
 
@@ -69,6 +74,7 @@ namespace Fenrir.Presentation
             _resumeLeft = 0f;
             _group.alpha = 1f;
             _group.blocksRaycasts = true;
+            _focus.Set(_resume);
             _panel.gameObject.SetActive(true);
         }
 
@@ -90,17 +96,18 @@ namespace Fenrir.Presentation
             if (_resumeLeft <= 0f) _resumeLeft = ResumeSeconds;
         }
 
-        /// <summary>Whether the fight must stand still this frame. Also reads the Escape key.</summary>
+        /// <summary>Whether the fight must stand still this frame. Also reads the Escape key and a pad's pause button.</summary>
         public bool Holds(float frame)
         {
-            bool escape = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+            bool escape = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame || PadInUse.Pauses;
             if (!IsOpen)
             {
-                if (escape) Requested?.Invoke();
+                if (escape || PadInUse.Pulled) Requested?.Invoke();
                 return IsOpen;
             }
 
-            if (escape) Resume();
+            if (escape || PadInUse.GoesBack) Resume();
+            else if (_resumeLeft <= 0f) _focus.Read();
             if (_resumeLeft <= 0f) return true;
 
             _resumeLeft -= frame;

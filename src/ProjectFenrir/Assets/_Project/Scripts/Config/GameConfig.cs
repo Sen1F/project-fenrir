@@ -136,6 +136,14 @@ namespace Fenrir.Config
         public const float PunishAnswerBeatSeconds = 0.25f;
         /// <summary>A pointer that moves this share of the screen's height while pressed has flicked.</summary>
         public const float FlickScreenFraction    = 0.035f;
+        /// <summary>A trigger of a pad counts as down from here and as up again only below the second, so that a finger resting between the two does not chatter.</summary>
+        public const float PadTriggerPress        = 0.35f;
+        public const float PadTriggerRelease      = 0.2f;
+        /// <summary>A stick pushed this far has been flicked, once; it must come back inside the second before it can be again.</summary>
+        public const float PadStickFlick          = 0.6f;
+        public const float PadStickRearm          = 0.3f;
+        /// <summary>The left stick must lean this far to give an evasion its way. At rest it is a step back.</summary>
+        public const float PadStickLean           = 0.35f;
         /// <summary>
         /// Drawing energy in (channelling): a step every half second, each larger than the last up
         /// to the largest. What was drawn is kept.

@@ -20,6 +20,9 @@ namespace Fenrir.Stage
         private const string PlaceId      = "char_ravine";
         private const string LeaveCaption = "Leave";
         private const string BackCaption  = "Turn back";
+        // With a pad the way it would take is named together with the button that takes it.
+        private const string PadWayFormat  = "Cross  ·  {0}";
+        private const string PadBackCaption = "Circle  ·  Turn back";
         private const string PausedTitle  = "Paused";
         private const string PausedLine   = "Leave, and the ravine begins again at its mouth.";
         private const string ResumeCaption = "Go on";
@@ -64,6 +67,9 @@ namespace Fenrir.Stage
         private const int MostWays = 4;
         private readonly Text[] _labels = new Text[MostWays];
         private Camera _hiddenCamera;
+        private readonly PadStick _stick = new();
+        private PlaceWalker.Way _padWay;     // the way a pad has marked
+        private bool _padNamed;              // the way back names a pad's button
         private int _frameRateBefore, _syncBefore;
 
         public PlaceWalker   Walker => _view.Walker;
@@ -289,10 +295,12 @@ namespace Fenrir.Stage
         private void ReadKeys()
         {
             Keyboard keys = Keyboard.current;
-            bool escape = keys != null && keys.escapeKey.wasPressedThisFrame;
+            bool escape = keys != null && keys.escapeKey.wasPressedThisFrame, pause = escape || PadInUse.Pauses;
+            // Whoever holds a dead pad cannot defend themselves.
+            if (PadInUse.Pulled) _flow.LoseFocus();
             if (_flow.Paused)
             {
-                if (!escape) { if (!_flow.Resuming) _paused.Read(); }
+                if (!pause && (_flow.Resuming || !PadInUse.GoesBack)) { if (!_flow.Resuming) _paused.Read(); }
                 else if (_flow.Resuming) _flow.Pause();
                 else _flow.Resume();
                 return;
@@ -303,12 +311,20 @@ namespace Fenrir.Stage
                 case StageDuelPhase.Lost:
                 case StageDuelPhase.Won:
                     if (!_flow.AnswersOpen) break;
+                    StageDuelFlowMenu menu = _flow.Phase == StageDuelPhase.Won ? _won : _lost;
+                    // The same button steps aside in a fight, and is still being pressed by whoever has just fallen:
+                    // it points at the way out and does not take it.
+                    if (PadInUse.GoesBack) menu.MarkLast();
                     if (escape) Leave();
-                    else (_flow.Phase == StageDuelPhase.Won ? _won : _lost).Read();
+                    else menu.Read();
                     break;
                 default:
-                    if (escape) _flow.Pause();
-                    else if (keys != null && MayWalk) ReadWalkingKeys(keys);
+                    if (pause) _flow.Pause();
+                    else if (MayWalk)
+                    {
+                        ReadWalkingPad();
+                        if (keys != null) ReadWalkingKeys(keys);
+                    }
                     break;
             }
         }
@@ -320,6 +336,23 @@ namespace Fenrir.Stage
             else if (keys.rightArrowKey.wasPressedThisFrame || keys.dKey.wasPressedThisFrame) Walk(walker.Towards(1, back: false));
             else if (keys.upArrowKey.wasPressedThisFrame    || keys.wKey.wasPressedThisFrame) Walk(walker.Towards(0, back: false));
             else if (keys.downArrowKey.wasPressedThisFrame  || keys.sKey.wasPressedThisFrame) Walk(walker.Towards(0, back: true));
+        }
+
+        // A pad marks a way first and then takes it. Deaf while the screen comes up, as a finger is: the button that
+        // opened it may still be going down.
+        private void ReadWalkingPad()
+        {
+            PlaceWalker walker = _view.Walker;
+            bool offered = false;
+            foreach (PlaceWalker.Way way in walker.Ways) offered |= way == _padWay;
+            if (!offered) _padWay = walker.Towards(0, back: false);
+
+            Vector2 push = PadInUse.Moves(_stick);
+            if (push.x != 0f)       _padWay = walker.Towards(push.x < 0f ? -1 : 1, back: false) ?? _padWay;
+            else if (push.y > 0f)   _padWay = walker.Towards(0, back: false) ?? _padWay;
+            if (!Group.blocksRaycasts) return;
+            if (PadInUse.Confirms)      Walk(_padWay);
+            else if (PadInUse.GoesBack) Walk(walker.Towards(0, back: true));
         }
 
         // The dark after a defeat, and whatever hides the place being made afresh.
@@ -347,12 +380,21 @@ namespace Fenrir.Stage
             _fightLayer.gameObject.SetActive(fight);
             _pause.gameObject.SetActive(fight || phase == StageDuelPhase.Walking || phase == StageDuelPhase.Facing);
             _back.gameObject.SetActive(MayWalk && _view.Walker.Towards(0, back: true) != null);
+            if (_padNamed == PadInUse.Last) return;
+            _padNamed = PadInUse.Last;
+            Ui.SetCaption(_back, _padNamed ? PadBackCaption : BackCaption);
         }
 
         // A mouse lights what it points at. A finger has nothing to hover with.
         private void ReadPointer()
         {
             Mouse mouse = Application.isMobilePlatform ? null : Mouse.current;
+            if (PadInUse.Last)
+            {
+                Cursor.visible = false;
+                _view.Walker.Hovered = MayWalk ? _padWay : null;
+                return;
+            }
             if (mouse == null) return;
             Vector2 at = mouse.position.ReadValue();
             bool duel = !_flow.Paused && (_flow.Phase == StageDuelPhase.Facing || _flow.Phase == StageDuelPhase.Fighting);
@@ -374,7 +416,7 @@ namespace Fenrir.Stage
                 label.enabled = seen;
                 if (!seen) continue;
                 PlaceWalker.Way way = walker.Ways[i];
-                label.text  = way.To.Title;
+                label.text  = PadInUse.Last && way == walker.Hovered ? string.Format(PadWayFormat, way.To.Title) : way.To.Title;
                 label.color = Ui.WithAlpha(Ui.Bone, way == walker.Hovered ? 1f : LabelFar);
                 label.rectTransform.anchoredPosition = new Vector2((at.x - safe.x) / safe.width * area.width,
                                                                    ((at.y - safe.y) / safe.height + LabelRise) * area.height);

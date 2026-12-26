@@ -224,7 +224,8 @@ namespace Fenrir.Presentation
         {
             if (_done) return;
             Keyboard keys = Keyboard.current;
-            if (keys != null && keys.escapeKey.wasPressedThisFrame && _confirm.gameObject.activeSelf) ShowConfirm(false);
+            bool back = keys != null && keys.escapeKey.wasPressedThisFrame || PadInUse.GoesBack;
+            if (back && _confirm.gameObject.activeSelf) ShowConfirm(false);
             else _focus.Read();
         }
 

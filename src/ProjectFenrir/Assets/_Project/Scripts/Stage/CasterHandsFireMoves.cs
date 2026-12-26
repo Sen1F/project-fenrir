@@ -30,7 +30,8 @@ namespace Fenrir.Stage
 
         // The stance is the chamber: from either of these a blow needs no winding up.
 
-        private static readonly HandPose LeftLead = A(V(0.110f, -0.130f, 0.440f), V(-0.17f, 0.62f, 0.76f), V(-0.82f, -0.55f, 0.15f), FingerShape.Fist, V(0.015f, -0.010f, -0.035f), 25f);
+        // The left one is lower: the enemy often carries its blade low on that side.
+        private static readonly HandPose LeftLead = A(V(0.130f, -0.165f, 0.440f), V(-0.17f, 0.62f, 0.76f), V(-0.82f, -0.55f, 0.15f), FingerShape.Fist, V(0.015f, -0.010f, -0.035f), 25f);
         private static readonly HandPose RightLead = A(V(0.110f, -0.130f, 0.440f), V(-0.17f, 0.62f, 0.76f), V(-0.82f, -0.55f, 0.15f), FingerShape.Fist, V(0.015f, -0.010f, -0.035f), 25f);
         private static readonly HandPose Chamber = A(V(0.198f, -0.168f, 0.345f), V(-0.14f, 0.42f, 0.90f), V(-0.70f, -0.70f, 0.10f), FingerShape.Fist, V(0f, 0f, -0.050f));
         /// <summary>The same fist drawn in harder, while the other one strikes.</summary>

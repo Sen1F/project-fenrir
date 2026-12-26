@@ -5,7 +5,7 @@ namespace Fenrir.Stage
 {
     /// <summary>
     /// The element held as a wide, shallow pane before the open hand: a burning edge round glass so thin that the
-    /// enemy is read through it, and a wolf's face glowing low in it. It spreads out of the hand; a blow bends its
+    /// enemy is read through it, and a wolf's head in the way its veins run. It spreads out of the hand; a blow bends its
     /// edge and cracks it; let go, it is drawn back into the hand; beaten, it goes dark and falls in splinters.
     /// The shader moves all of it.
     /// </summary>
@@ -15,6 +15,7 @@ namespace Fenrir.Stage
         private const float FormSeconds = 0.12f, FormsFrom = 0.22f, LetGoSeconds = 0.10f, BrokenSeconds = 1.35f;
         // Seconds of the rules, not of the picture: a stop must not keep the light in the way of the next warning.
         private const float FlashSeconds = 0.10f;
+        private const float OrdinaryWakes = 0.7f;         // how far an ordinary block wakes the wolf
         private const float TornByBlow = 0.42f, MendsPerSecond = 0.55f;
         private const float HeatEasing = 7f;
         private const float WarmSeconds = 0.10f;         // drawn once, unseen, as in SpellFxBodies
@@ -33,14 +34,15 @@ namespace Fenrir.Stage
         private const float FlamesFrom = -0.06f, FlamesTo = 0.56f;      // turns
 
         private static readonly int Seed = Id("_Seed"), Grow = Id("_Grow"), Gone = Id("_Gone"), Broken = Id("_Broken"), Torn = Id("_Torn"), Hot = Id("_Hot"),
-            Hit = Id("_Hit"), Flash = Id("_Flash"), Palm = Id("_Palm"), Trail = Id("_Trail"), Ground = Id("_Ground"), Face = Id("_WolfFace"),
+            Hit = Id("_Hit"), Flash = Id("_Flash"), Palm = Id("_Palm"), Trail = Id("_Trail"), Ground = Id("_Ground"), Veins = Id("_WolfVeins"), Wakes = Id("_Wakes"),
             Edge = Id("_EdgeColour"), Body = Id("_BodyColour"), Core = Id("_CoreColour");
         private static int Id(string name) => Shader.PropertyToID(name);
 
         private readonly MeshRenderer _view, _pieces;       // whole, and the last one that broke
         private readonly Material _look, _piecesLook;
-        private float _grown, _gone = 1f, _torn, _hot = 1f, _seed, _warm = WarmSeconds, _broken = LongAgo, _flash;
+        private float _grown, _gone = 1f, _torn, _hot = 1f, _seed, _warm = WarmSeconds, _broken = LongAgo, _left, _wakes;
         private Vector4 _hit = new Vector4(0f, 1f, LongAgo, 0f);
+        private bool _perfect;
         private Vector3 _palm, _before, _lag;
 
         public bool Up { get; private set; }
@@ -49,25 +51,25 @@ namespace Fenrir.Stage
         /// <summary>The middle of the edge that faces a blow from above.</summary>
         public Vector3 Meets => At + ToEdge(Mathf.PI * 0.5f);
         /// <summary>What is left of the light of a perfect block, 1 to 0.</summary>
-        public float Flashes => _flash;
+        public float Flashes => _perfect ? _left : 0f;
 
         public SpellFxShield(Transform root, StageMaterials materials, float ground, in SpellColours colours)
         {
             Mesh mesh = materials.Own(Build());
-            Texture2D face = materials.Own(WolfDrawing.FromFront());
-            (_view, _look)         = Make(root, "Shield", mesh, materials, colours, face, ground);
-            (_pieces, _piecesLook) = Make(root, "ShieldPieces", mesh, materials, colours, face, ground);
+            Texture2D veins = materials.Own(WolfDrawing.Veins());
+            (_view, _look)         = Make(root, "Shield", mesh, materials, colours, veins, ground);
+            (_pieces, _piecesLook) = Make(root, "ShieldPieces", mesh, materials, colours, veins, ground);
             _look.SetFloat(Gone, 1f);
             _piecesLook.SetFloat(Broken, LongAgo);
         }
 
-        private static (MeshRenderer, Material) Make(Transform root, string name, Mesh mesh, StageMaterials materials, in SpellColours colours, Texture face, float ground)
+        private static (MeshRenderer, Material) Make(Transform root, string name, Mesh mesh, StageMaterials materials, in SpellColours colours, Texture veins, float ground)
         {
             Material look = materials.Make("SpellShield");
             look.SetColor(Edge, colours.Edge);
             look.SetColor(Body, colours.Body);
             look.SetColor(Core, colours.Core);
-            look.SetTexture(Face, face);
+            look.SetTexture(Veins, veins);
             look.SetFloat(Ground, ground);
             return (StageParts.Renderer(root, name, mesh, look), look);
         }
@@ -156,7 +158,7 @@ namespace Fenrir.Stage
             if (Up) return;
             Up = true;
             _grown = FormsFrom;
-            _gone = _torn = _flash = 0f;
+            _gone = _torn = _left = 0f;
             _hit.z = LongAgo;
             _lag = Vector3.zero;
             _seed = Mathf.Repeat(_seed + 0.381966f, 1f);
@@ -182,7 +184,10 @@ namespace Fenrir.Stage
         public void Strike(float turn, float weight, bool perfect)
         {
             _hit = new Vector4(Mathf.Cos(turn) * Mathf.Sign(_view.transform.localScale.x), Mathf.Sin(turn), perfect ? LongAgo : 0f, perfect ? 0f : Mathf.Clamp(weight, 0.4f, 1.4f));
-            if (perfect) { _torn = 0f; _flash = 1f; }
+            _perfect = perfect;
+            _left    = 1f;
+            _wakes   = perfect ? 1f : OrdinaryWakes * Mathf.Clamp01(weight);
+            if (perfect) _torn = 0f;
             else _torn = Mathf.Min(1f, _torn + TornByBlow * weight);
         }
 
@@ -204,7 +209,7 @@ namespace Fenrir.Stage
             _hot    += (hot - _hot) * (1f - Mathf.Exp(-HeatEasing * seconds));
             _hit.z  += seconds;
             _broken += seconds;
-            _flash   = Mathf.Max(0f, _flash - rules / FlashSeconds);
+            _left    = Mathf.Max(0f, _left - rules / FlashSeconds);
             _torn    = Mathf.Max(0f, _torn - MendsPerSecond * seconds);
             if (Up) _grown = Mathf.Min(1f, _grown + seconds * (1f - FormsFrom) / FormSeconds);
             else    _gone += seconds / LetGoSeconds;
@@ -226,7 +231,8 @@ namespace Fenrir.Stage
             _look.SetFloat(Gone, Up ? 0f : Mathf.Clamp01(_gone));
             _look.SetFloat(Torn, _torn);
             _look.SetFloat(Hot, _hot);
-            _look.SetFloat(Flash, _flash);
+            _look.SetFloat(Flash, Flashes);
+            _look.SetFloat(Wakes, _wakes * _left * _left);
             _look.SetVector(Hit, _hit);
             _look.SetVector(Palm, _palm);
             _look.SetVector(Trail, _lag);

@@ -311,7 +311,7 @@ namespace Fenrir.Tests.PlayMode
                 + "right_part,right_wrist_x,right_wrist_y,right_wrist_z,right_shoulder_x,right_shoulder_y,right_shoulder_z,right_elbow_deg,right_wrist_bend_deg,"
                 + "camera_yaw,camera_pitch,camera_roll,fire_leaves,lands,fire_off_fist_deg,fire_way_x,fire_way_y,fire_way_z,target_x,target_y,target_z,"
                 + "knuckles_x,knuckles_y,knuckles_z,knuckles_way_x,knuckles_way_y,knuckles_way_z,palm_x,palm_y,palm_z,palm_way_x,palm_way_y,palm_way_z,edge_x,edge_y,edge_z,edge_way_x,edge_way_y,edge_way_z\n");
-            var covers = new System.Text.StringBuilder("strike,seconds_after_contact,seconds_to_next,blade_in_view,blade_under_fire,blade_under_fire_or_hands,chest_in_view,chest_under_fire,chest_under_fire_or_hands\n");
+            var covers = new System.Text.StringBuilder("strike,seconds_after_contact,seconds_to_next,watched,weapon_in_view,weapon_under_fire,weapon_under_fire_or_hands,chest_in_view,chest_under_fire,chest_under_fire_or_hands\n");
             Renderer[] hands = AllOfHands();
             yield return null;
 
@@ -377,7 +377,7 @@ namespace Fenrir.Tests.PlayMode
 
                     yield return null;
                     Take(film, Path.Combine(frames, $"{i + Before:000}.jpg"));
-                    if (Follows(blow.What) && i >= GuardMeets) covers.Append(Covered(film, blow.Name, i, fire, hands));
+                    if (Follows(blow.What) && i >= GuardMeets) covers.Append(Covered(film, blow, i, fire, hands));
                     int box = i + Before - (Before - 2);
                     if (box >= 0 && box < across * down)
                     {
@@ -421,22 +421,36 @@ namespace Fenrir.Tests.PlayMode
         // ── What the shield hides ─────────────────────────────────────────────
 
         private const int   BladePoints = 24, ChestPoints = 5;       // along the blade; across the chest, both ways
+        private const float HandHalf = 0.09f, FlameHalf = 0.12f;     // metres round the hand that throws, and round what it threw
         private const float ChestHalf = 0.16f, SeenChange = 0.10f;   // metres; the change of brightness, of 1, that counts as covered
         private static readonly Color Brightness = new Color(0.2126f, 0.7152f, 0.0722f);
         private readonly List<Vector2Int> _blade = new(), _chest = new();
         private readonly List<float> _with = new();
 
+        // A thrown brand is read from the hand that throws it and then from its flame; every other blow from the blade.
         // The same instant drawn with the fire, without it and without the hands, and compared where the enemy's blade and
         // chest are. The film holds the first of the three already.
-        private string Covered(Texture2D film, string name, int frame, Renderer[] fire, Renderer[] hands)
+        private string Covered(Texture2D film, in Blows blow, int frame, Renderer[] fire, Renderer[] hands)
         {
             IActorBody body = _view.Duel.Enemy.Body;
             _blade.Clear();
             _chest.Clear();
-            for (int i = 0; i < BladePoints; i++) Spot(_blade, Vector3.Lerp(body.BladeBase.position, body.BladeTip.position, i / (BladePoints - 1f)));
             Transform eye = _view.Eyes.Head;
-            for (int i = 0; i < ChestPoints * ChestPoints; i++)
-                Spot(_chest, body.Chest.position + (eye.right * Across(i % ChestPoints) + eye.up * Across(i / ChestPoints)) * ChestHalf);
+            void Round(List<Vector2Int> to, Vector3 at, float half)
+            {
+                for (int i = 0; i < ChestPoints * ChestPoints; i++) Spot(to, at + (eye.right * Across(i % ChestPoints) + eye.up * Across(i / ChestPoints)) * half);
+            }
+            string watched = "blade";
+            int points = BladePoints;
+            if (blow.What == '9')
+            {
+                FireBolt thrown = Array.Find(_view.GetComponentsInChildren<FireBolt>(), bolt => bolt.Flying);
+                (watched, points) = (thrown != null ? "flame" : "hand", ChestPoints * ChestPoints);
+                if (thrown != null) Round(_blade, thrown.transform.Find("Body").position, FlameHalf);
+                else Round(_blade, _view.Duel.Enemy.OffHand.position, HandHalf);
+            }
+            else for (int i = 0; i < BladePoints; i++) Spot(_blade, Vector3.Lerp(body.BladeBase.position, body.BladeTip.position, i / (BladePoints - 1f)));
+            Round(_chest, body.Chest.position, ChestHalf);
             _with.Clear();
             foreach (Vector2Int at in _blade) _with.Add(Bright(film, at));
             foreach (Vector2Int at in _chest) _with.Add(Bright(film, at));
@@ -448,7 +462,7 @@ namespace Fenrir.Tests.PlayMode
             (float blade, float chest) nothing = Changed(film);
             Dim(hands, false);
             float after = (frame - GuardMeets) * Frame, next = NextFrames * Frame - after;
-            return FormattableString.Invariant($"{name},{after:F3},{next:F3},{_blade.Count / (float)BladePoints:F2},{noFire.blade:F2},{nothing.blade:F2},{_chest.Count / (float)(ChestPoints * ChestPoints):F2},{noFire.chest:F2},{nothing.chest:F2}\n");
+            return FormattableString.Invariant($"{blow.Name},{after:F3},{next:F3},{watched},{_blade.Count / (float)points:F2},{noFire.blade:F2},{nothing.blade:F2},{_chest.Count / (float)(ChestPoints * ChestPoints):F2},{noFire.chest:F2},{nothing.chest:F2}\n");
         }
 
         private static float Across(int i) => i / (ChestPoints - 1f) * 2f - 1f;

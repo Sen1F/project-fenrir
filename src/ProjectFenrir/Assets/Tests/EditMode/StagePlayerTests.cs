@@ -316,6 +316,7 @@ namespace Fenrir.Tests.EditMode
                 ["a stutter"]   = r => r.FightFrames.Add(PlayLimits.FrameLongest + 1),
                 ["contact"]     = r => { r.Contacts.Watch("cut", 0.2f, 0.5f, 1.0f); r.Contacts.Watch("cut", 0.3f, 0.5f, 1.1f); r.Contacts.Landed(1.1f); },
                 ["throw"]       = r => { r.Contacts.ThrowLanded(2f); r.Contacts.Close(); },
+                ["two in turn"] = r => { for (int i = 0; i < 22; i++) r.Fights[0].Strings.Thrown(i % 2 == 0 ? "a" : "b"); foreach (string s in new[] { "c", "d", "e", "f", "g" }) r.Fights[0].Strings.Thrown(s); },
                 ["memory"]      = r => r.MemoryEnd = r.MemoryFight + PlayLimits.GrowthMb + 1,
             };
             foreach (KeyValuePair<string, Action<StagePlayerReport>> fault in faults)
@@ -325,6 +326,31 @@ namespace Fenrir.Tests.EditMode
                 Assert.IsFalse(report.Passed, fault.Key);
                 Assert.IsTrue(report.Text().StartsWith("RESULT  FAIL"), fault.Key);
             }
+        }
+
+        [TestCase("aaabbccdd", "")]                     // too few to judge
+        [TestCase("aaaabbbccc", "a was 4 of its 10")]
+        [TestCase("aaabbbccdd", "a and b were 6 of its 10")]
+        [TestCase("aaabbccdde", "")]                     // two are half, and no more
+        [TestCase("aaaabbccddee", "")]                   // one is a third, and no more
+        public void AFightOfTheSameStrings_IsFoundToRepeatItself(string thrown, string fault)
+        {
+            var strings = new StagePlayerStrings();
+            foreach (char one in thrown) strings.Thrown(one.ToString());
+            if (fault.Length == 0) Assert.AreEqual("", strings.Fault());
+            else Assert.IsTrue(strings.Fault().StartsWith(fault), strings.Fault());
+        }
+
+        [TestCase(6f, 45, true)]        // it died soon: well played
+        [TestCase(6f, 10, false)]
+        [TestCase(40f, 60, false)]
+        public void TheFranticPlayer_MayDieSoon_ButMustBeHeard(float seconds, int inputs, bool passes)
+        {
+            StagePlayerReport report = Clean(PlayStyle.Wild);
+            report.Fights[0].Ending  = PlayEnding.Lost;
+            report.Fights[0].Seconds = seconds;
+            while (report.Inputs.All.Count < inputs) report.Inputs.Begin(PlayMove.Tap, Hand.Left, false, 0f, true);
+            Assert.AreEqual(passes, report.Passed, string.Join(" ", report.Reasons()));
         }
 
         [TestCase("battery")]

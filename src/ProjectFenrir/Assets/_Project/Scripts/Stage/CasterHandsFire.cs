@@ -762,7 +762,7 @@ namespace Fenrir.Stage
             for (int n = swarm.Some(9); n > 0; n--)
                 Flame(at + rake * swarm.Range(-0.10f, 0.06f) + swarm.Within() * 0.025f, rake * swarm.Range(0.5f, 2.2f) + swarm.Within() * 0.25f, swarm.Range(0.10f, 0.22f), 0.010f, swarm.Range(0.014f, 0.024f), 1.1f, 2.8f, 0.6f, 0.5f, 4f);
             // The sparks go on the way the blade was going.
-            Fx.Sparks.Fly(at, travel * 1.2f + Fx.Eye.up * 0.15f + Fx.Eye.forward * 0.3f, Spark, 0.7f, 0.22f);
+            Fx.Sparks.Fly(at, travel * 1.2f + Fx.Eye.up * 0.15f + Fx.Eye.forward * 0.3f, Spark, 0.7f, 0.22f, ContactSparks.QuarterView);
             Fx.Light.Burst(at, Palette.Light, 1.1f, 2.0f, 0.04f);
         }
 

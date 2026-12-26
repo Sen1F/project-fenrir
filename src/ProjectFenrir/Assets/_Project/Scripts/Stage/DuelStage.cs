@@ -393,7 +393,7 @@ namespace Fenrir.Stage
         private void Clash()
         {
             _caught = _hands.Catches;
-            _sparks.Fly(_hands.MetAt, _eyes.Head.rotation * new Vector3(-_parried.x * 0.9f, 0.55f, 0.35f), WardSpark, 1.7f, 1.4f);
+            _sparks.Fly(_hands.MetAt, _eyes.Head.rotation * new Vector3(-_parried.x * 0.9f, 0.55f, 0.35f), WardSpark, 1.7f, 1.4f, ContactSparks.QuarterView);
             _sparks.Fly(_hands.MetAt, _eyes.Head.rotation * new Vector3(-_parried.x * 0.2f, 1.0f, -0.2f), SteelSpark, 0.8f, 0f);
         }
         private Vector3 _parried;     // the way the last blow that was parried was going

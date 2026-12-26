@@ -9,6 +9,7 @@ namespace Fenrir.Stage
         private const float Forever      = 100f;
         private const float FlareSeconds = 0.13f;
         private const float FlareSize    = 0.75f;
+        public  const float QuarterView  = 0.37f;     // a quarter of the picture's width, for each metre away
         private const float Bounds       = 100f;
         private const float WarmSeconds  = 0.10f;     // all are drawn once, burnt out, so the first real burst does not wait for the graphics card
 
@@ -17,7 +18,7 @@ namespace Fenrir.Stage
         private readonly Burst[] _bursts = new Burst[Bursts];
         private MeshRenderer _flare;
         private Material _flareMaterial;
-        private float _flareAge = Forever, _flareStrength, _flareSize;
+        private float _flareAge = Forever, _flareStrength, _flareSize, _flareWidest;
         private int _next;
 
         public static ContactSparks Create(Transform host, StageMaterials materials, StageQuality quality, float ground)
@@ -46,7 +47,8 @@ namespace Fenrir.Stage
 
         /// <param name="aim">The way most of them fly; its length says how tightly.</param>
         /// <param name="power">1 for an ordinary meeting of blades.</param>
-        public void Fly(Vector3 at, Vector3 aim, Color colour, float power, float flare = 1f)
+        /// <param name="widest">The most its bloom of light covers, for each metre it is away: close to the eyes it would fill the view.</param>
+        public void Fly(Vector3 at, Vector3 aim, Color colour, float power, float flare = 1f, float widest = float.MaxValue)
         {
             ref Burst burst = ref _bursts[_next];
             _next = (_next + 1) % Bursts;
@@ -65,6 +67,7 @@ namespace Fenrir.Stage
             _flareAge = 0f;
             _flareStrength = 0.8f * flare;
             _flareSize = FlareSize * (0.6f + 0.4f * power);
+            _flareWidest = widest;
             _flareMaterial.SetColor(StageMaterials.Id.Color, colour);
             _flare.transform.position = at;
             _flare.enabled = true;
@@ -86,7 +89,7 @@ namespace Fenrir.Stage
             _flare.enabled = left > 0f;
             _flareMaterial.SetFloat(StageMaterials.Id.Strength, _flareStrength * Mathf.Max(0f, left) * left);
             _flare.transform.rotation = eye.rotation;
-            _flare.transform.localScale = Vector3.one * (_flareSize * (1.3f - 0.3f * left));
+            _flare.transform.localScale = Vector3.one * Mathf.Min(_flareSize * (1.3f - 0.3f * left), _flareWidest * Vector3.Dot(_flare.transform.position - eye.position, eye.forward));
         }
     }
 }

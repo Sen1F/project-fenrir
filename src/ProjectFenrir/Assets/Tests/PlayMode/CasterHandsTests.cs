@@ -144,6 +144,7 @@ namespace Fenrir.Tests.PlayMode
         private const int   FilmWidth = 1280, FilmHeight = 800, HitStopFrames = 2;
         private const int   TapFrames = 8, SweepFrames = 10, PourFrames = 96, DrawFrames = 126, FarFrames = 22, StringFrames = 18;      // from the call until it lands; between two in a string
         private const int   SwingFrames = 36, GuardMeets = 48, GuardFrames = 78, GuardStops = 3;   // from the start of the enemy's blow to its contact; when a guard is hit and lowered; of its stop
+        private const int   GuardJustUp = 40, NextFrames = 42;       // when a perfect guard goes up; from its contact to the next one
         private const int   Before = 6, NearShown = 42, FarShown = 60, StringShown = 72, HoldShown = 24;
         private const int   Settles = 150, LeadsFor = 78, AfterStraight = 40;
         private const float HitStopPace = 0.05f, FarAway = 2.2f;
@@ -178,6 +179,13 @@ namespace Fenrir.Tests.PlayMode
             yield return new Blows("hold_draw", Hand.Right, 'e', false, false);
             yield return new Blows("hold_guard_left_leads", Hand.Both, 'g', false, false);
             yield return new Blows("hold_guard_right_leads", Hand.Both, 'g', false, true);
+            // The next warning starts right after a perfect block and the shield stays up: what does it hide of it?
+            yield return new Blows("hold_perfect_then_left", Hand.Both, '4', false, false);
+            yield return new Blows("hold_perfect_then_right", Hand.Both, '5', false, false);
+            yield return new Blows("hold_perfect_then_overhead", Hand.Both, '6', false, false);
+            yield return new Blows("hold_perfect_then_low", Hand.Both, '7', false, false);
+            yield return new Blows("hold_perfect_then_thrust", Hand.Both, '8', false, false);
+            yield return new Blows("hold_perfect_then_brand", Hand.Both, '9', false, false);
             // Against a sword that is really swung, by the hands the fight gives them to.
             yield return new Blows("parry_swing_left", Hand.Left, '1', false, false);
             yield return new Blows("parry_swing_right", Hand.Right, '2', false, false);
@@ -191,19 +199,21 @@ namespace Fenrir.Tests.PlayMode
 
         private static bool Sweeps(char what) => what == 'w' || what == 'h' || what == 'u' || what == 'd';
         private static bool Swung(char what) => what >= '1' && what <= '3';
+        private static bool Follows(char what) => what >= '4' && what <= '9';
         private static Blow BlowIn(in Blows blow) => blow.What == '1' ? Blow.Left : blow.What == '2' ? Blow.Right : blow.What == '3' ? Blow.Overhead : blow.Leads ? Blow.Right : Blow.Left;
         private static int  Shown(in Blows blow) => blow.What switch
         {
             's' => PourFrames + HoldShown,
             'e' => DrawFrames + HoldShown,
             'g' => GuardFrames + HoldShown,
+            _ when Follows(blow.What) => GuardMeets + NextFrames,
             _   => Swung(blow.What) ? SwingFrames + NearShown : Strings(blow.What) ? StringShown : blow.Far ? FarShown : NearShown,
         };
         private static bool Strings(char what) => what == 'c' || what == 'x';
 
         // t a tap, p the palm that follows a straight, w h u d a sweep outwards, inwards, up and down, c a jab and
         // then a straight, x a straight and then the same hand outwards, s pouring, e drawing, g the guard, L R O B a parry,
-        // 1 2 3 a parry of a blow the enemy really strikes.
+        // 1 2 3 a parry of a blow the enemy really strikes, 4 to 9 what it does next after a perfect block.
         private void Do(in Blows blow, int frame, Vector3 target, float flight)
         {
             bool right = blow.Hand == Hand.Right;
@@ -225,9 +235,30 @@ namespace Fenrir.Tests.PlayMode
                 if (frame == GuardFrames) _hands.Ward(Hand.Both, false);
                 if (frame != GuardMeets) return;
                 float side = BlowIn(blow) == Blow.Left ? 1f : -1f;
-                _hands.WardStruck(1f, false);
+                _hands.WardStruck(1f, false, BlowIn(blow));
                 _view.Eyes.Knock(new Vector3(1f, side * 2.6f, -side * 2f), new Vector3(side * 0.03f, 0f, -0.10f));     // as the fight does it
                 _view.Eyes.Shake(0.45f);
+                return;
+            }
+            if (Follows(blow.What))
+            {
+                if (frame == GuardMeets - SwingFrames) _view.Duel.BlowStarted(Blow.Overhead, SwingFrames * Frame, true);
+                if (frame == GuardJustUp) { _view.Duel.PlayerGuards(true); _hands.Ward(Hand.Both, true); }
+                if (frame == GuardMeets)
+                {
+                    _view.Duel.BlowEnded(BlowEnd.GuardedPerfectly);
+                    _hands.WardStruck(0.35f, true, Blow.Overhead);
+                }
+                if (frame == GuardMeets + 1)
+                {
+                    float until = (NextFrames - 1) * Frame;
+                    if (blow.What == '9') _view.Duel.EnemyThrows(until);
+                    else _view.Duel.BlowStarted(blow.What switch { '4' => Blow.Left, '5' => Blow.Right, '6' => Blow.Overhead, '7' => Blow.Low, _ => Blow.Thrust }, until, true);
+                }
+                if (frame != GuardMeets + NextFrames - 1) return;
+                _view.Duel.BlowEnded(BlowEnd.Missed);
+                _view.Duel.PlayerGuards(false);
+                _hands.Ward(Hand.Both, false);
                 return;
             }
             if (Swung(blow.What))
@@ -280,6 +311,8 @@ namespace Fenrir.Tests.PlayMode
                 + "right_part,right_wrist_x,right_wrist_y,right_wrist_z,right_shoulder_x,right_shoulder_y,right_shoulder_z,right_elbow_deg,right_wrist_bend_deg,"
                 + "camera_yaw,camera_pitch,camera_roll,fire_leaves,lands,fire_off_fist_deg,fire_way_x,fire_way_y,fire_way_z,target_x,target_y,target_z,"
                 + "knuckles_x,knuckles_y,knuckles_z,knuckles_way_x,knuckles_way_y,knuckles_way_z,palm_x,palm_y,palm_z,palm_way_x,palm_way_y,palm_way_z,edge_x,edge_y,edge_z,edge_way_x,edge_way_y,edge_way_z\n");
+            var covers = new System.Text.StringBuilder("strike,seconds_after_contact,seconds_to_next,blade_in_view,blade_under_fire,blade_under_fire_or_hands,chest_in_view,chest_under_fire,chest_under_fire_or_hands\n");
+            Renderer[] hands = AllOfHands();
             yield return null;
 
             foreach (Blows blow in AllBlows())
@@ -324,7 +357,7 @@ namespace Fenrir.Tests.PlayMode
                 {
                     Do(blow, i, Target(), flight);
                     if (i == StringFrames && blow.What == 'c') striking = blow.Hand == Hand.Left ? Hand.Right : Hand.Left;
-                    if (Swung(blow.What)) GoAsTheFight();
+                    if (Swung(blow.What) || Follows(blow.What)) GoAsTheFight();
                     else if (blow.What == 'g' && i > GuardMeets && i <= GuardMeets + GuardStops) Go(HitStopPace);
                     else Go(stopped-- > 0 ? HitStopPace : 1f);
                     bool lands = _hands.Landed != landed, leaves = _hands.Loosed != loosed;
@@ -344,6 +377,7 @@ namespace Fenrir.Tests.PlayMode
 
                     yield return null;
                     Take(film, Path.Combine(frames, $"{i + Before:000}.jpg"));
+                    if (Follows(blow.What) && i >= GuardMeets) covers.Append(Covered(film, blow.Name, i, fire, hands));
                     int box = i + Before - (Before - 2);
                     if (box >= 0 && box < across * down)
                     {
@@ -364,6 +398,7 @@ namespace Fenrir.Tests.PlayMode
                 File.WriteAllBytes(Path.Combine(root, blow.Name + ".png"), _sheet.EncodeToPNG());
             }
             File.WriteAllText(Path.Combine(root, "frames.csv"), table.ToString());
+            File.WriteAllText(Path.Combine(root, "shield.csv"), covers.ToString());
             Object.Destroy(film);
             Object.Destroy(cell);
             CollectionAssert.IsEmpty(_errors);
@@ -371,11 +406,66 @@ namespace Fenrir.Tests.PlayMode
 
         private void Take(Texture2D film, string path)
         {
+            Expose(film);
+            File.WriteAllBytes(path, film.EncodeToJPG(90));
+        }
+
+        private void Expose(Texture2D film)
+        {
             _view.Eyes.Camera.Render();
             RenderTexture.active = _target;
             film.ReadPixels(new Rect(0, 0, FilmWidth, FilmHeight), 0, 0, false);
             RenderTexture.active = null;
-            File.WriteAllBytes(path, film.EncodeToJPG(90));
+        }
+
+        // ── What the shield hides ─────────────────────────────────────────────
+
+        private const int   BladePoints = 24, ChestPoints = 5;       // along the blade; across the chest, both ways
+        private const float ChestHalf = 0.16f, SeenChange = 0.10f;   // metres; the change of brightness, of 1, that counts as covered
+        private static readonly Color Brightness = new Color(0.2126f, 0.7152f, 0.0722f);
+        private readonly List<Vector2Int> _blade = new(), _chest = new();
+        private readonly List<float> _with = new();
+
+        // The same instant drawn with the fire, without it and without the hands, and compared where the enemy's blade and
+        // chest are. The film holds the first of the three already.
+        private string Covered(Texture2D film, string name, int frame, Renderer[] fire, Renderer[] hands)
+        {
+            IActorBody body = _view.Duel.Enemy.Body;
+            _blade.Clear();
+            _chest.Clear();
+            for (int i = 0; i < BladePoints; i++) Spot(_blade, Vector3.Lerp(body.BladeBase.position, body.BladeTip.position, i / (BladePoints - 1f)));
+            Transform eye = _view.Eyes.Head;
+            for (int i = 0; i < ChestPoints * ChestPoints; i++)
+                Spot(_chest, body.Chest.position + (eye.right * Across(i % ChestPoints) + eye.up * Across(i / ChestPoints)) * ChestHalf);
+            _with.Clear();
+            foreach (Vector2Int at in _blade) _with.Add(Bright(film, at));
+            foreach (Vector2Int at in _chest) _with.Add(Bright(film, at));
+            Dim(fire, true);
+            Expose(film);
+            (float blade, float chest) noFire = Changed(film);
+            Dim(hands, true);
+            Expose(film);
+            (float blade, float chest) nothing = Changed(film);
+            Dim(hands, false);
+            float after = (frame - GuardMeets) * Frame, next = NextFrames * Frame - after;
+            return FormattableString.Invariant($"{name},{after:F3},{next:F3},{_blade.Count / (float)BladePoints:F2},{noFire.blade:F2},{nothing.blade:F2},{_chest.Count / (float)(ChestPoints * ChestPoints):F2},{noFire.chest:F2},{nothing.chest:F2}\n");
+        }
+
+        private static float Across(int i) => i / (ChestPoints - 1f) * 2f - 1f;
+        private static float Bright(Texture2D film, Vector2Int at) { Color c = film.GetPixel(at.x, at.y); return c.r * Brightness.r + c.g * Brightness.g + c.b * Brightness.b; }
+
+        private void Spot(List<Vector2Int> to, Vector3 world)
+        {
+            Vector3 at = _view.Eyes.Camera.WorldToViewportPoint(world);
+            if (at.z > 0f && at.x >= 0f && at.x < 1f && at.y >= 0f && at.y < 1f) to.Add(new Vector2Int((int)(at.x * FilmWidth), (int)(at.y * FilmHeight)));
+        }
+
+        private (float blade, float chest) Changed(Texture2D film)
+        {
+            int blade = 0, chest = 0;
+            for (int i = 0; i < _blade.Count; i++) if (Mathf.Abs(Bright(film, _blade[i]) - _with[i]) > SeenChange) blade++;
+            for (int i = 0; i < _chest.Count; i++) if (Mathf.Abs(Bright(film, _chest[i]) - _with[_blade.Count + i]) > SeenChange) chest++;
+            return (blade / (float)Mathf.Max(1, _blade.Count), chest / (float)Mathf.Max(1, _chest.Count));
         }
 
         private static string Three(Vector3 v) => FormattableString.Invariant($"{v.x:F4},{v.y:F4},{v.z:F4}");

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using Fenrir.Config;
+using Fenrir.Duel;
 using Fenrir.Stage;
 using NUnit.Framework;
 using UnityEngine;
@@ -426,7 +427,9 @@ namespace Fenrir.Tests.PlayMode
         /// <summary>
         /// Every blow, blocked, blocked perfectly and parried by the fight's own hands: the light and the sparks must be on
         /// the blade, the claw as well, and the blade must not go through the guard. The rules land a blow between two
-        /// frames, so each is played with the contact at two places between them. Ends with the hands at rest.
+        /// frames, so each is played with the contact at two places between them. Then every two blows that follow each other
+        /// in the Revenant's strings, the first one blocked: the second begins in that very moment, and must be known by its
+        /// blade in time. Ends with the hands at rest.
         /// </summary>
         [UnityTest, Timeout(TimeoutMs)]
         public IEnumerator A_blow_is_met_where_the_blade_is()
@@ -440,7 +443,7 @@ namespace Fenrir.Tests.PlayMode
             Transform eye = _view.Eyes.Head;
             float width = 2f * Mathf.Tan(_view.Eyes.Camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * MetWidth / MetHeight;
             var blows = new[] { Blow.Left, Blow.Right, Blow.Overhead, Blow.Low, Blow.Thrust };
-            var ways  = new[] { "ordinary", "perfect", "parried", "then_another" };
+            var ways  = new[] { "ordinary", "perfect", "parried" };
             var late  = new[] { 0.2f, 0.9f };      // of a frame, that the contact is over as the rules land it
             var table = new System.Text.StringBuilder("way,blow,late,frame,light_off,claw_off,light_x,light_y,blade_hilt_x,blade_hilt_y,blade_point_x,blade_point_y,into_guard,clip,clip_time\n");
             var wrong = new List<string>();
@@ -482,7 +485,6 @@ namespace Fenrir.Tests.PlayMode
                     int caught = _hands.Catches, seen = 0, column = 0;
                     if (parried) duel.KnockedAside(blow);
                     else duel.BlowEnded(way == "perfect" ? BlowEnd.GuardedPerfectly : BlowEnd.Guarded);
-                    if (way == "then_another") duel.BlowStarted(blows[(b + 1) % blows.Length], TellFrames * Frame, true);
                     float atContact = 0f;
                     for (int i = 0; i <= MetShown; i++)
                     {
@@ -516,6 +518,79 @@ namespace Fenrir.Tests.PlayMode
                 File.WriteAllBytes(Path.Combine(_folder, $"met_{way}.png"), sheet.EncodeToPNG());
             }
 
+            void Ready()
+            {
+                duel.Restore(Accent);
+                duel.Begin(0f);
+                for (int i = 0; i < RestsFor; i++) _view.Advance(Frame);
+                duel.PlayerGuards(true);
+                for (int i = 0; i < GuardUpFrames; i++) _view.Advance(Frame);
+            }
+            Vector4 Shape()
+            {
+                Vector2 hilt = InPicture(eye.InverseTransformPoint(Blade.BladeBase.position)), point = InPicture(eye.InverseTransformPoint(Blade.BladeTip.position));
+                return new Vector4(hilt.x, hilt.y, point.x, point.y);
+            }
+            // How the blade stands in the picture as each blow hangs gathered.
+            var gathered = new Vector4[blows.Length];
+            for (int b = 0; b < blows.Length; b++)
+            {
+                Ready();
+                duel.BlowStarted(blows[b], TellFrames * Frame, true);
+                for (int i = 0; i < TellFrames - GatheredBefore; i++) _view.Advance(Frame);
+                gathered[b] = Shape();
+                duel.PlayerGuards(false);
+            }
+
+            var links = new System.Text.StringBuilder("first,then,tell,known_from_frame,seconds_left,deepest_into_guard,fastest_point\n");
+            int row = 0;
+            foreach ((Blow first, Blow then, float written, float shortest) in Links())
+            {
+                foreach (float tell in new[] { written, shortest })
+                {
+                    Ready();
+                    duel.BlowStarted(first, (TellFrames - late[0]) * Frame, true);
+                    for (int i = 0; i < TellFrames; i++) _view.Advance(Frame);
+                    duel.BlowEnded(BlowEnd.Guarded);
+                    duel.BlowStarted(then, tell, then != Blow.Heavy);
+                    float atContact = _hands.OffGuard(Blade.BladeBase.position, Blade.BladeTip.position, 0f), deepest = float.MaxValue, left = tell, knownLeft = 0f, fastest = 0f;
+                    int known = -1, column = 0;
+                    Vector3 point = Blade.BladeTip.position;
+                    for (int i = 0; left > 0f && column < LinkPictures.Length + 1 && i < 100; i++)
+                    {
+                        if (i > 0) _view.Advance(Frame);
+                        left = float.IsPositiveInfinity(duel.Enemy.UntilContact) ? 0f : duel.Enemy.UntilContact;
+                        if (left > SwingSeconds)
+                        {
+                            float into = _hands.OffGuard(Blade.BladeBase.position, Blade.BladeTip.position, 0f);
+                            if (i > LeavesWithin) deepest = Mathf.Min(deepest, into);
+                            else if (into < atContact - LeastDeeper) wrong.Add(FormattableString.Invariant($"{first} then {then} in {tell:F2} s +{i}: the blade goes on into the guard, {into:F2} after {atContact:F2}"));
+                            fastest = Mathf.Max(fastest, Vector3.Distance(point, Blade.BladeTip.position) / Frame);
+                            point = Blade.BladeTip.position;
+                            Vector4 shape = Shape();
+                            int nearest = 0;
+                            for (int b = 1; b < blows.Length; b++) if ((shape - gathered[b]).sqrMagnitude < (shape - gathered[nearest]).sqrMagnitude) nearest = b;
+                            if (blows[nearest] != (then == Blow.Heavy ? Blow.Overhead : then)) known = -1;
+                            else if (known < 0) (known, knownLeft) = (i, left);
+                        }
+                        if (tell != written || column >= LinkPictures.Length || i != LinkPictures[column]) continue;
+                        yield return null;
+                        Cell(column++, row % blows.Length);
+                    }
+                    links.Append(FormattableString.Invariant($"{first},{then},{tell:F3},{known},{knownLeft:F3},{deepest:F2},{fastest:F0}\n"));
+                    if (deepest < -LeastDeeper) wrong.Add(FormattableString.Invariant($"{first} then {then} in {tell:F2} s: {deepest:F2} through the guard"));
+                    // Less than that cannot be had from a warning that is no longer itself.
+                    if (known < 0 || knownLeft < Mathf.Min(KnownFor, tell - KnownWithin)) wrong.Add(FormattableString.Invariant($"{first} then {then} in {tell:F2} s: known for {knownLeft:F2} s"));
+                    duel.PlayerGuards(false);
+                }
+                if (++row % blows.Length != 0) continue;
+                sheet.Apply();
+                File.WriteAllBytes(Path.Combine(_folder, $"met_then_another_{row / blows.Length}.png"), sheet.EncodeToPNG());
+            }
+            sheet.Apply();
+            if (row % blows.Length != 0) File.WriteAllBytes(Path.Combine(_folder, $"met_then_another_{row / blows.Length + 1}.png"), sheet.EncodeToPNG());
+            File.WriteAllText(Path.Combine(_folder, "met_links.csv"), links.ToString());
+
             duel.Restore(Accent);
             duel.Begin(0f);
             for (int i = 0; i < RestsFor; i++) _view.Advance(Frame);
@@ -532,6 +607,32 @@ namespace Fenrir.Tests.PlayMode
             Object.Destroy(cell);
             CollectionAssert.IsEmpty(_errors);
             Assert.IsEmpty(wrong, string.Join("\n", wrong));
+        }
+
+        private const int   GatheredBefore = 20, LeavesWithin = 4;      // frames before contact; until a blade that was stopped is off the guard
+        private const float SwingSeconds = 0.20f, KnownFor = 0.35f, KnownWithin = 0.12f;      // before contact it falls; how long a blow must be known, and how soon in a short warning
+        private static readonly int[] LinkPictures = { 1, 4, 6, 9, 12, 16 };
+
+        /// <summary>The blows that follow a blocked one in the Revenant's strings, with their shortest warning as written and the shortest the rules can make of it.</summary>
+        private static List<(Blow first, Blow then, float written, float shortest)> Links()
+        {
+            EnemyDefinition enemy = EnemyRoster.Parse(File.ReadAllText(Path.Combine(Application.streamingAssetsPath, "Config/EnemyDefinitions.json"))).Get("ash_revenant");
+            float quickest = Mathf.Min(GameConfig.WindupScaleByRating) * GameConfig.DifficultyTellLength / enemy.TempoFactor;
+            var links = new List<(Blow first, Blow then, float written, float shortest)>();
+            foreach (AttackPattern pattern in enemy.Strings)
+            foreach (AttackPattern ending in new[] { pattern, pattern.Forked })
+                for (int i = 1; ending != null && i < ending.Strikes.Length; i++)
+                {
+                    Strike a = ending.Strikes[i - 1], b = ending.Strikes[i];
+                    if (a.Feint || a.Unblockable || b.Feint) continue;
+                    Blow first = StageDuel.BlowOf(a.Side, false), then = StageDuel.BlowOf(b.Side, b.Unblockable);
+                    float written = b.TelegraphSeconds;
+                    int known = links.FindIndex(l => l.first == first && l.then == then);
+                    if (known >= 0) { written = Mathf.Min(written, links[known].written); links.RemoveAt(known); }
+                    // The rules never warn for less than that; a great blow is long enough never to come near it.
+                    links.Add((first, then, written, b.Unblockable ? Mathf.Max(GameConfig.MinTellSeconds, written * quickest) : GameConfig.MinTellSeconds));
+                }
+            return links;
         }
 
         // ── What the shield hides ─────────────────────────────────────────────

@@ -32,6 +32,9 @@ namespace Fenrir.Stage
         private const float FullRichness = 90f;          // the sparks a burst has on the best machine
         private const float Unculled = 200f;
         private const float Leash = 0.105f, LeftBehindSeconds = 0.07f;   // a flame further than this from its hand has nothing left to burn
+        // Above a fist that rests, flames draw together. One that wandered off sideways would hang in the air beside the arm.
+        private const float Beside = 0.030f, WiderBySpeed = 0.03f;       // metres from the palm, and more for each metre a second the hand moves
+        private const float SidewaysLeast = 0.04f, SidewaysByRise = 0.35f;     // metres a second, and for each it rises
         private const float GoesAlong = 0.80f;           // of the hand's movement, when young; less as it ages
         private const float CurlRate = 2.3f, CurlSize = 5.5f;
         private const float SlowestStretch = 0.25f;      // metres a second below which a piece simply stands upright
@@ -169,7 +172,13 @@ namespace Fenrir.Stage
                 {
                     // One born this frame was born where the hand is now.
                     if (!newborn) w.At += _handMoved[w.On - 1] * (GoesAlong * (1f - p.Age / w.Life));
-                    if ((w.At - _hands[w.On - 1]).sqrMagnitude > Leash * Leash) p.Age += seconds * w.Life / LeftBehindSeconds;
+                    Vector3 from = w.At - _hands[w.On - 1];
+                    if (from.sqrMagnitude > Leash * Leash) p.Age += seconds * w.Life / LeftBehindSeconds;
+                    float hand = seconds > 1e-5f ? _handMoved[w.On - 1].magnitude / seconds : 0f;
+                    float aside = Vector3.Dot(from, eye.right), going = Vector3.Dot(w.Speed, eye.right);
+                    bool  off  = Mathf.Abs(aside) > Beside + hand * WiderBySpeed && aside * going > 0f;
+                    float most = hand + (off ? 0f : SidewaysLeast + SidewaysByRise * Mathf.Max(0f, w.Speed.y));
+                    if (Mathf.Abs(going) > most) w.Speed -= eye.right * (going - Mathf.Sign(going) * most);
                 }
                 w.At += w.Speed * seconds;
                 if (w.At.y < ground + 0.01f) { w.At.y = ground + 0.01f; w.Speed.y = Mathf.Abs(w.Speed.y) * 0.3f; }

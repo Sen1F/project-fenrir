@@ -15,6 +15,7 @@ namespace Fenrir.Stage
         public float Health, EnemyHealth;   // 0..1, at the end
         public string Element = "";
         public int    Breaks;
+        public StagePlayerStrings Strings = new();
     }
 
     /// <summary>What a run must not exceed. Milliseconds unless it says otherwise.</summary>
@@ -29,7 +30,7 @@ namespace Fenrir.Stage
         public const double Again        = 2.0;   // seconds from "again" to the first thing the player can do
         public const double StrayEnergy  = 0.01;  // of a full bar
         public const double GrowthMb     = 250;   // over the fights
-        public const int    WildInputs   = 100;   // fewer than this and the frantic player was not heard
+        public const double WildRate     = 3;     // inputs a second of fight: the frantic player sends seven or more, and is to die soon
     }
 
     /// <summary>All that a run measured, the verdict on it, and the two files it is written to.</summary>
@@ -86,8 +87,10 @@ namespace Fenrir.Stage
                 Fail(style.Frantic && Fights.Exists(f => f.Ending == PlayEnding.Won), "Pressing everything at random won a fight.");
                 Fail(style.Finishes && last.Ending == PlayEnding.GivenUp, "The fight did not come to an end.");
                 Fail(style.MustRetry && Fights.Count < 2, "No second try followed the defeat.");
-                Fail(style.Frantic && Inputs.All.Count < PlayLimits.WildInputs, $"Only {Inputs.All.Count} inputs were sent.");
+                Fail(style.Frantic && Inputs.All.Count < PlayLimits.WildRate * Fought, $"Only {Inputs.All.Count} inputs were sent in {N(Fought)} s of fighting.");
                 Fail(!style.Idle && Inputs.CountOf(i => i.Answered) == 0, "The game answered no input at all.");
+                for (int i = 0; i < Fights.Count; i++)
+                    if (Fights[i].Strings.Fault() is { Length: > 0 } fault) reasons.Add($"The enemy repeats itself in fight {i + 1}: {fault}.");
                 Fail(Contacts.Gaps.Count + Contacts.Unseen + Contacts.NeverCame == 0, "No blow of the enemy's was seen to land or miss.");
             }
 
@@ -115,6 +118,16 @@ namespace Fenrir.Stage
             }
             Over(reasons, "Memory grew over the fights by", Growth, PlayLimits.GrowthMb, "MB");
             return reasons;
+        }
+
+        private double Fought
+        {
+            get
+            {
+                double seconds = 0;
+                foreach (PlayedFight fight in Fights) seconds += fight.Seconds;
+                return seconds;
+            }
         }
 
         private string Power => Request.Power.Length > 0 ? Request.Power : "not known";
@@ -151,6 +164,7 @@ namespace Fenrir.Stage
             {
                 PlayedFight f = Fights[i];
                 Line($"  {i + 1}. {Said(f.Ending)} after {N(f.Seconds)} s with {f.Element}, {f.Breaks} guard breaks, health {Percent(f.Health)}, the enemy's {Percent(f.EnemyHealth)}");
+                Line($"     {f.Strings}");
             }
             foreach (double again in Agains) Line($"  {N(again)} s from asking for another try to being able to act");
             Line();
@@ -291,6 +305,9 @@ namespace Fenrir.Stage
                 json.Put("guardBreaks", fight.Breaks);
                 json.Put("health", fight.Health);
                 json.Put("enemyHealth", fight.EnemyHealth);
+                json.Open("strings");
+                foreach (KeyValuePair<string, int> one in fight.Strings.Sorted()) json.Put(one.Key, one.Value);
+                json.Close();
                 json.Close();
             }
             json.CloseList();

@@ -32,8 +32,9 @@ namespace Fenrir.Stage
         private const int    MostMegabytes = 1000;     // unless it is told otherwise: a stuck run must not fill the disk
         private const float  AfterAFight = 3.2f;
 
-        // The side camera: far enough for a whole body and its blade, past whatever rock is in the way.
-        private const float  SideAway = 7.5f, SideHeight = 1.45f, SideLens = 28f, SideNear = 4.2f, SideAhead = -0.2f;
+        // The side camera: far enough for a whole body, the ground under it and its blade held high, from
+        // where it stalks to where it strikes, and past whatever rock is in the way.
+        private const float  SideAway = 7.5f, SideHeight = 1.5f, SideLens = 32f, SideNear = 4.2f, SideAhead = 0.5f;
 
         // The night leaves a body seen from the side nearly black. It is judged by its movement, so it is lifted.
         private const float  SideLift = 0.5f;
@@ -101,7 +102,7 @@ namespace Fenrir.Stage
             foreach (string kind in Pictures) Directory.CreateDirectory(Path.Combine(folder, kind));
             _motion = Table("motion.csv", "frame,time,fight,fight_time,state,clip,clip_time,clip_contact,to_contact,distance,"
                 + "root_x,root_y,root_z,hips_x,hips_y,hips_z,chest_x,chest_y,chest_z,foot_l_x,foot_l_y,foot_l_z,toe_l_x,toe_l_y,toe_l_z,"
-                + "foot_r_x,foot_r_y,foot_r_z,toe_r_x,toe_r_y,toe_r_z,sword_hand_x,sword_hand_y,sword_hand_z,blade_tip_x,blade_tip_y,blade_tip_z,root_yaw,events");
+                + "foot_r_x,foot_r_y,foot_r_z,toe_r_x,toe_r_y,toe_r_z,sword_hand_x,sword_hand_y,sword_hand_z,blade_tip_x,blade_tip_y,blade_tip_z,root_yaw,side_whole,events");
             _events = Table("events.csv", "frame,fight,fight_time,event,side,amount,flag,detail,count,string,base,fake,words");
             _clips  = Table("clips.csv", "clip,time,chest_x,chest_y,chest_z,foot_l_x,foot_l_y,foot_l_z,toe_l_x,toe_l_y,toe_l_z,foot_r_x,foot_r_y,foot_r_z,toe_r_x,toe_r_y,toe_r_z");
             // The columns, up to the target, are those of the table the strikes are tuned by, so one script reads both.
@@ -202,8 +203,22 @@ namespace Fenrir.Stage
             foreach (string name in new[] { "hips", "chest", "foot.l", "toe.l", "foot.r", "toe.r", "hand.r" }) Add(row, place, _joints[name]);
             Add(row, place, actor.Body.BladeTip);
             float yaw = (Quaternion.Inverse(place.rotation) * actor.transform.rotation).eulerAngles.y;
-            row.Append(',').Append(N(yaw)).Append(',').Append(_heard);
+            row.Append(',').Append(N(yaw)).Append(InTheSide(actor.Body) ? ",1," : ",0,").Append(_heard);
             _motion.WriteLine(row.ToString());
+        }
+
+        /// <summary>Whether the side picture holds the whole of the body, from feet to blade.</summary>
+        private bool InTheSide(IActorBody body)
+        {
+            foreach (Transform joint in body.Joints) if (!Holds(joint)) return false;
+            return Holds(body.BladeTip);
+
+            bool Holds(Transform part)
+            {
+                if (part == null) return true;
+                Vector3 at = _side.WorldToViewportPoint(part.position);
+                return at.z > SideNear && at.x > 0f && at.x < 1f && at.y > 0f && at.y < 1f;
+            }
         }
 
         /// <summary>
@@ -303,6 +318,8 @@ namespace Fenrir.Stage
             _side.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             _sideTarget = new RenderTexture(SideWide, SideHigh, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
             _side.targetTexture = _sideTarget;
+            _side.rect = new Rect(0f, 0f, 1f, 1f);
+            _side.ResetAspect();        // it came with the window's
 
             // Square to the line between the two, on the mark where its blows land. It stays there: a
             // camera that followed would hide a sliding foot.

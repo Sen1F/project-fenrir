@@ -21,7 +21,7 @@ namespace Fenrir.Stage
 
         private readonly SemaphoreSlim _room = new(AtOnce);
         private readonly List<Task> _packing = new();
-        private RenderTexture _whole, _small;
+        private RenderTexture _whole, _small, _single;
         private int  _asked;
         private long _bytes;
 
@@ -54,6 +54,13 @@ namespace Fenrir.Stage
         {
             if (_asked >= AtOnce) AsyncGPUReadback.WaitAllRequests();
             _asked++;
+            // Of a target with several samples a pixel the raw samples would be handed over, side by side.
+            if (from.antiAliasing > 1)
+            {
+                Fit(ref _single, from.width, from.height);
+                Graphics.Blit(from, _single);
+                from = _single;
+            }
             uint wide = (uint)from.width, high = (uint)from.height;
             AsyncGPUReadback.Request(from, 0, Format, answer =>
             {
@@ -70,6 +77,7 @@ namespace Fenrir.Stage
         {
             try
             {
+                if (pixels.Length != wide * high * 4) throw new InvalidDataException($"{Path.GetFileName(path)} came back as {pixels.Length} bytes, not {wide}x{high} pixels.");
                 if (tones != null) for (int i = 0; i < pixels.Length; i++) pixels[i] = tones[pixels[i]];
                 byte[] packed = ImageConversion.EncodeArrayToJPG(pixels, Format, wide, high, 0, quality);
                 File.WriteAllBytes(path, packed);

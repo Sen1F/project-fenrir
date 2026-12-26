@@ -318,16 +318,16 @@ def head(b):
         rows.append(row)
     b.shell(rows, "head", METAL, thick=0.010)
     for s in (1, -1):
-        rows = [[skull(z + 0.012 * u, s * math.radians(50 + 52 * u - 10 * (z < 1.90) * (1 - u)), 0.012 + 0.008 * (u == 0)) for u in np.linspace(0, 1, 5)]
+        rows = [[skull(z + 0.012 * u, s * math.radians(62 + 40 * u - 8 * (z < 1.90) * (1 - u)), 0.010) for u in np.linspace(0, 1, 5)]
                 for z in (1.984, 1.945, 1.905, 1.868)]
         b.shell(rows, "head", METAL, thick=0.010)
 
-    # Hood: a heavy, torn cowl. It lies close over the crown, stands wide open round the helm, folds at
-    # the nape and spreads on to the shoulders. Its empty point has fallen over and hangs down behind,
-    # to one side, on two bones of its own.
+    # Hood: a heavy cowl. It lies close over the crown, closes under the chin and goes down into the
+    # mantle on every side: ends left hanging open beside the face catch the fire behind and read as
+    # long fair hair. Its empty point has fallen over and hangs down behind, to one side, on two bones.
     # centre, half width, half depth, half the opening in degrees, how far the ring is tipped over
-    level = [((0.0, 0.014, 1.745), 0.218, 0.172, 66, 0), ((0.0, 0.006, 1.800), 0.178, 0.164, 60, 0), ((0.0, 0.004, 1.850), 0.156, 0.168, 56, 0),
-             ((0.0, -0.010, 1.895), 0.148, 0.148, 53, 0), ((0.0, -0.012, 1.945), 0.150, 0.156, 51, 0), ((0.0, -0.012, 1.995), 0.151, 0.160, 50, 0),
+    level = [((0.0, 0.004, 1.775), 0.158, 0.150, 0, 0), ((0.0, 0.002, 1.815), 0.152, 0.160, 0, 0), ((0.0, 0.000, 1.850), 0.152, 0.166, 24, 0),
+             ((0.0, -0.008, 1.895), 0.147, 0.150, 44, 0), ((0.0, -0.012, 1.945), 0.150, 0.156, 51, 0), ((0.0, -0.012, 1.995), 0.151, 0.160, 51, 0),
              ((0.0, -0.014, 2.043), 0.146, 0.160, 45, 0), ((0.002, -0.014, 2.084), 0.134, 0.152, 30, 3), ((0.008, -0.004, 2.112), 0.117, 0.136, 0, 12),
              ((0.022, 0.026, 2.130), 0.095, 0.104, 0, 32), ((0.046, 0.066, 2.128), 0.075, 0.077, 0, 64), ((0.076, 0.106, 2.098), 0.057, 0.056, 0, 104),
              ((0.102, 0.136, 2.044), 0.043, 0.040, 0, 138), ((0.120, 0.150, 1.982), 0.029, 0.026, 0, 158), ((0.128, 0.154, 1.925), 0.014, 0.013, 0, 168),
@@ -341,43 +341,66 @@ def head(b):
         turn = lean_over(side, tip)
         for j, t in enumerate(np.linspace(-1, 1, cols)):
             edge = max(0.0, 1 - (1 - abs(t)) * 6)
-            torn = edge * (7 * wob[(7 * i + (t > 0)) % 60] + (5 if i % 2 else -5)) * (0 < i < 7)
-            a = math.radians(t * (180 - gap + torn if gap else 187))
+            a = math.radians(t * (180 - gap if gap else 184))
             behind = max(0.0, math.cos(a))
-            fold = 1 + 0.05 * math.sin(5 * a + 0.45 * i) + 0.035 * math.sin(9 * a - 0.7 * i) + 0.03 * wob[(3 * i + j) % 60]
-            fold += 0.05 * (not gap and j < 2)
+            # A few slack folds that run round the head from the brim, none that run down it like locks.
+            fold = 1 + 0.022 * math.sin(2.1 * i + 2.6 * abs(a)) + 0.02 * math.sin(2 * a + 0.5) + 0.012 * wob[(3 * i + j) % 60]
             # A slack roll of cloth lies on the nape, with a deep crease above it.
             fold += behind * (0.14 * (i == 2) + 0.06 * (i == 1) - 0.12 * (i == 3))
-            # The brim stands forward of the helm and sags over the brow, lower on one side.
-            hem = edge * (0.0, 0.020, 0.034, 0.044, 0.050, 0.054, 0.058, 0.060, 0.046)[i] if i < 9 else 0.0
-            sag = max(0.0, 1 - (1 - abs(t)) * 5) * (0.010 + 0.010 * wob[(5 * i + (t > 0)) % 60]) * (6 <= i <= 8)
-            rag = (0.030 * wob[(2 * j) % 60] - 0.022 * (j % 2)) * (i == 0)
-            p = v3(math.sin(a) * (rx * fold + 0.016 * edge * (gap > 0)), math.cos(a) * ry * fold, 0)
-            row.append(v3(*c) + turn @ p + v3(0, -hem, rag - sag))
+            hem = edge * (0.0, 0.004, 0.012, 0.030, 0.044, 0.050, 0.054, 0.056, 0.042)[i] if i < 9 else 0.0
+            p = v3(math.sin(a) * rx * fold, math.cos(a) * ry * fold, 0)
+            row.append(v3(*c) + turn @ p + v3(0, -hem, 0))
         rows.append(row)
 
+    def hangs(z, k):
+        """The weights of cloth at height z, k = 0 behind and 1 in front."""
+        spread = max(0.0, min(1.0, (1.84 - z) / 0.08))
+        low = max(0.0, min(1.0, (1.96 - z) / 0.12)) * (0.8 - 0.35 * k) * (1 - spread)
+        return {n: v for n, v in {"chest": 0.6 * spread, "neck": low + 0.4 * spread, "head": 1 - low - spread}.items() if v > 0.01}
+
     def hw(i, j):
-        z, k = level[i][0][2], abs(np.linspace(-1, 1, cols)[j])
         if i < 8:
-            spread = max(0.0, min(1.0, (1.84 - z) / 0.10)) * (1 - 0.4 * k)
-            low = max(0.0, min(1.0, (1.96 - z) / 0.12)) * (0.8 - 0.35 * k) * (1 - spread)
-            return {n: v for n, v in {"chest": spread, "neck": low, "head": 1 - low - spread}.items() if v > 0.01}
+            return hangs(level[i][0][2], abs(np.linspace(-1, 1, cols)[j]))
         k1, k2 = min(1.0, (i - 8) / 3), max(0.0, min(1.0, (i - 10) / 2))
         return {n: v for n, v in {"head": 1 - k1, "hood_1": k1 - k2, "hood_2": k2}.items() if v > 0.01}
     b.shell(rows, hw, CLOTH, thick=0.014)
 
-    # Cowl: the hood's skirt over collar and shoulders, torn to points front and back.
-    n = 30
-    rag = [b.rnd.uniform(0, 1) for _ in range(n)]
+    # The brim: a broad hem turned back all round the opening. It faces the player, so it stays dark
+    # and frames the helm; only its outer edge catches light. Nicked and worn, but one piece.
+    n = 36
+    rows = []
+    for u in (0.0, 0.35, 0.75, 1.0):
+        ring = []
+        for k in range(n):
+            a = 2 * math.pi * k / n
+            up, out = math.cos(a), math.sin(a)
+            nick = 0.007 * wob[(7 * k) % 60] + (0.016 if k in (5, 14, 23, 29) else 0.0)
+            wide = u * (0.050 + 0.006 * wob[(3 * k + 5) % 60]) + nick * (1 - u) + (0.012 * max(0.0, -wob[(5 * k) % 60])) * (u == 1)
+            x = math.copysign(abs(out) ** 0.85, out) * (0.103 + wide) + 0.004 * up
+            z = 1.970 + up * (0.104 + wide * 0.92) - 0.010 * max(0.0, 1 - abs(out) * 4) * (up > 0) * (1 - u)
+            y = -0.176 - 0.022 * max(0.0, up) - 0.012 * max(0.0, -up) + 0.004 * (u == 0) - 0.010 * math.sin(math.pi * u) + 0.034 * u * u
+            ring.append(v3(x, y, z))
+        rows.append(ring)
+    b.shell(rows, lambda i, k: hangs(max(1.86, rows[i][k][2]), 1.0), CLOTH, closed=True, thick=0.012)
+
+    # A heavy roll of cloth round the neck joins the hood to the mantle.
+    n = 28
+    ring = [2 * math.pi * k / n for k in range(n + 1)]
+    b.tube([v3(math.sin(a) * 0.172, 0.006 - math.cos(a) * (0.172 if math.cos(a) > 0 else 0.158), 1.800 - 0.030 * max(0.0, math.cos(a)) ** 2 + 0.006 * math.sin(3 * a)) for a in ring],
+           [0.031 + 0.005 * math.sin(4 * a + 1) for a in ring], {"neck": 0.45, "chest": 0.55}, CLOTH, sides=7, flat=v3(0, 0, 1))
+
+    # Mantle: broad cloth from the neck out over collar and shoulders, with a few deep tears in its hem.
+    n = 40
+    rag = [b.rnd.uniform(-1, 1) for _ in range(n)]
     rows = []
     for t in np.linspace(0, 1, 6):
         ring = []
         for k in range(n):
             a = 2 * math.pi * k / n
             s, c = math.sin(a), -math.cos(a)
-            rx, ry = 0.112 + 0.190 * t ** 0.9, 0.112 + 0.115 * t ** 0.8
-            drop = 0.115 + (0.02 if c < 0 else 0.10) * abs(c) ** 3 + (0.075 * rag[k] if k % 2 else 0.0)
-            z = 1.862 - drop * t ** 1.25
+            rx, ry = 0.112 + 0.195 * t ** 0.9, 0.112 + (0.118 if c > 0 else 0.138) * t ** 0.8
+            drop = 0.150 + (0.03 if c < 0 else 0.10) * abs(c) ** 3 + 0.014 * rag[k] + 0.012 * math.sin(3 * a + 1) - (0.055 if k in (4, 13, 18, 23, 33) else 0.0)
+            z = 1.850 - drop * t ** 1.25
             ring.append(v3(s * rx, c * ry + 0.012, z))
         rows.append(ring)
     b.shell(rows, lambda i, j: {"neck": max(0, 0.75 - i * 0.28), "chest": 1 - max(0, 0.75 - i * 0.28)}, CLOTH,

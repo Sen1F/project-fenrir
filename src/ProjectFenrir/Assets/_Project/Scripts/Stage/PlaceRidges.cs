@@ -31,6 +31,7 @@ namespace Fenrir.Stage
 
         // ── Fire ──────────────────────────────────────────────────────────────
         private const float LightPerSize  = 5f;       // metres it lights for each metre of flame
+        private const float EmbersLie     = 1.4f;     // coals on the slope, for as much light as falls there
         private const float FlamesBefore  = 0.3f;     // metres in front of the slope
 
         private readonly PlaceDefinition _place;
@@ -75,7 +76,7 @@ namespace Fenrir.Stage
                     float fade = Mathf.Clamp01(1f - (p - at).magnitude / reach);
                     lit += fade * fade * power;
                 }
-                return new Color(was.r > 0f ? SlopeOpen : TreeOpen, lit, 0f, was.r * SlopeLit);
+                return new Color(was.r > 0f ? SlopeOpen : TreeOpen, lit, was.r * Mathf.Clamp01(lit * EmbersLie), was.r * SlopeLit);
             });
             return maker.Build("Ridges");
         }

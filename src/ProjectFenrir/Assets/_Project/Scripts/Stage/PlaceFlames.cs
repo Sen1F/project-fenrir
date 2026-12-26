@@ -5,63 +5,72 @@ using UnityEngine;
 namespace Fenrir.Stage
 {
     /// <summary>
-    /// Every fire of a place in one mesh, so that they are one draw. Each corner carries the foot of its flame
-    /// and, in the tangent, its width, its height, where in its flicker it is, and its strength; a strength
-    /// below 0 is the lit smoke round a pocket. The shader turns them to the eye.
+    /// Every fire of a place in one mesh, so that they are one draw. A pocket is a low line of fire that follows
+    /// the ground, a shorter one in front of it, and the lit smoke above. Each corner stands at the middle of its
+    /// pocket and carries in the tangent how far it is to the side, how high above that, where in its flicker
+    /// it is and how strong, below 0 for smoke. The shader turns the pocket to the eye.
     /// </summary>
     public sealed class PlaceFlames
     {
-        private const float PerWidth    = 4f;      // flames for each time a flame's size goes into the width
-        private const int   Least       = 3, Most = 24;
-        private const float FlameWide   = 1.25f, FlameTall = 1.2f, Smallest = 0.30f;
-        private const float InGround    = 0.08f;
-        private const float SmokeWide   = 1.5f, SmokeBeyond = 3.2f, SmokeTall = 4.2f, SmokeStrength = 0.30f;
-        private const float BedWide     = 1.2f, BedTall = 1.1f, BedStrength = 1.1f;     // the coals the flames stand in
+        private const float ColumnEvery = 0.9f;      // metres
+        private const int   MostColumns = 9;
+        private const float FlameTall   = 1.7f;      // of its size: the tallest tongue there can be
+        private const float InGround    = 0.10f;
+        private const float FrontShare  = 0.55f, FrontTall = 0.62f, FrontNearer = 0.5f;    // the line before it: of its width, of its height, and metres for each metre of size
+        private const float SmokeWide   = 1.35f, SmokeBeyond = 2.6f, SmokeTall = 4.6f, SmokeSinks = 0.16f, SmokeStrength = 0.34f;
 
         private readonly System.Random _random;
-        private readonly List<Vector3> _feet     = new();
-        private readonly List<Vector4> _shapes   = new();
-        private readonly List<Vector2> _corners  = new();
-        private readonly List<int>     _indices  = new();
+        private readonly List<Vector3> _middles = new();
+        private readonly List<Vector4> _shapes  = new();
+        private readonly List<Vector3> _places  = new();      // 0..1 across and up; sizes across
+        private readonly List<int>     _indices = new();
 
         public PlaceFlames(int seed) => _random = new System.Random(seed);
 
-        public bool Any => _feet.Count > 0;
+        public bool Any => _middles.Count > 0;
 
         /// <param name="ground">The ground, by metres to the side of the middle of the pocket.</param>
         public void Pocket(Func<float, Vector3> ground, float width, float size, float power)
         {
-            Add(ground(0f) + Vector3.up * (size * 0.5f), width * SmokeWide + size * SmokeBeyond, size * SmokeTall, -SmokeStrength * power);
-            Add(ground(0f), width * BedWide, size * BedTall, -BedStrength * power);
-            int count = Mathf.Clamp(Mathf.RoundToInt(width / size * PerWidth), Least, Most);
-            for (int i = 0; i < count; i++)
-            {
-                // Tallest towards the middle, and none like the next.
-                float at   = Next(-0.5f, 0.5f), middle = 1f - Mathf.Abs(at) * 1.3f;
-                float tall = size * Mathf.Lerp(Smallest, 1f, middle * Next(0.2f, 1f));
-                Add(ground(at * width) + Vector3.down * (InGround * size), tall * FlameWide * Next(0.7f, 1.3f), tall * FlameTall, power);
-            }
+            Vector3 middle = ground(0f);
+            float smoke = width * SmokeWide + size * SmokeBeyond, rise = size * SmokeTall;
+            Strip(middle, 1, smoke, 0f, _ => middle.y - rise * SmokeSinks, rise, size, -SmokeStrength * power);
+            Line(ground, middle, width, 0f, size, size, power);
+
+            float side = Next(-1f, 1f) * (1f - FrontShare) * 0.5f * width;
+            Line(ground, middle + Vector3.back * (size * FrontNearer), width * FrontShare, side, size * FrontTall, size, power);
         }
 
-        private void Add(Vector3 foot, float width, float height, float strength)
+        private void Line(Func<float, Vector3> ground, Vector3 middle, float width, float side, float tall, float size, float power)
+            => Strip(middle, Mathf.Clamp(Mathf.CeilToInt(width / ColumnEvery), 1, MostColumns), width, side, x => ground(x).y - InGround * size, tall * FlameTall, tall, power);
+
+        private void Strip(Vector3 middle, int columns, float width, float side, Func<float, float> foot, float tall, float size, float strength)
         {
-            int v = _feet.Count;
-            var shape = new Vector4(width, height, Next(0f, 1f), strength);
-            for (int k = 0; k < 4; k++)
+            int first = _middles.Count;
+            float phase = Next(0f, 1f);
+            for (int c = 0; c <= columns; c++)
             {
-                _feet.Add(foot);
-                _shapes.Add(shape);
-                _corners.Add(new Vector2(k == 0 || k == 1 ? 0f : 1f, k == 0 || k == 3 ? 0f : 1f));
+                float across = c / (float)columns, x = side + (across - 0.5f) * width;
+                for (int up = 0; up < 2; up++)
+                {
+                    _middles.Add(middle);
+                    _shapes.Add(new Vector4(x, foot(x) - middle.y + up * tall, phase, strength));
+                    _places.Add(new Vector3(across, up, width / size));
+                }
             }
-            _indices.AddRange(new[] { v, v + 1, v + 2, v, v + 2, v + 3 });
+            for (int c = 0; c < columns; c++)
+            {
+                int v = first + c * 2;
+                _indices.AddRange(new[] { v, v + 1, v + 3, v, v + 3, v + 2 });
+            }
         }
 
         public Mesh Build()
         {
             var mesh = new Mesh { name = "Fires" };
-            mesh.SetVertices(_feet);
+            mesh.SetVertices(_middles);
             mesh.SetTangents(_shapes);
-            mesh.SetUVs(0, _corners);
+            mesh.SetUVs(0, _places);
             mesh.SetIndices(_indices, MeshTopology.Triangles, 0);
             return mesh;
         }

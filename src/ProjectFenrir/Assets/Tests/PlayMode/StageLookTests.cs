@@ -23,6 +23,7 @@ namespace Fenrir.Tests.PlayMode
         private const float  Frame          = 1f / 60f;
         private const int    TimeoutMs      = 10 * 60 * 1000;
         private const int    Width = 2560, Height = 1600;
+        private const float  EarlyWarning   = 0.35f;
         private const float  Tell           = 0.9f, BeforeContact = 0.12f, AfterHit = 0.16f, Ease = 1.5f;
         private const float  Near           = 0.5f, Flight = 0.15f, AfterStrike = 0.25f, StepsBefore = 0.20f;
         private const int    EvasionEvery   = 2;
@@ -279,6 +280,16 @@ namespace Fenrir.Tests.PlayMode
             Go(Ease);
             yield return null;     // the skin follows the joints once a frame of the engine
             Shoot($"{creature}_stalking");
+            // The warning has to be seen while it is still coming.
+            foreach (Blow blow in (Blow[])Enum.GetValues(typeof(Blow)))
+            {
+                actor.Wait(StageDuel.StalkMetres, onGuard: false);
+                Go(Ease);
+                actor.Strike(blow, Tell, blow != Blow.Heavy);
+                Go(Tell - EarlyWarning);
+                yield return null;
+                Shoot($"{creature}_far_{blow}");
+            }
             actor.Wait(0f, onGuard: true);
             Go(Ease);
             yield return null;

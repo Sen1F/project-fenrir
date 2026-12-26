@@ -75,7 +75,7 @@ Shader "Fenrir/Stage/Solid"
 
                 // Where feet have gone the ash is pressed flat and its cracks are closed.
                 half trodden = i.uv.x * _Trodden;
-                slope *= 1.0 - 0.72 * trodden;
+                slope *= 1.0 - 0.55 * trodden;
                 height = lerp(height, 0.5, trodden * 0.6);
 
                 half3 along = flatness > 0.5 ? half3(1, 0, 0) : (abs(n.x) > abs(n.z) ? half3(0, 0, 1) : half3(1, 0, 0));

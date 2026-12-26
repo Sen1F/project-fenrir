@@ -28,7 +28,7 @@ namespace Fenrir.Stage
         private const float RockRough       = 0.13f;
         private const float RockRoughScale  = 1.3f;
         private const float RockFacet       = 0.22f;
-        private const float RockWorn        = 0.10f;    // how far its edges are rounded off, as a share of its size
+        private const float RockWorn        = 0.06f;    // how far its edges are rounded off, as a share of its size
         private const int   RockSides       = 9;     // times the detail level
         private const int   RockRings       = 5;
 
@@ -43,14 +43,15 @@ namespace Fenrir.Stage
         private const float BarkScale       = 3.2f;
         private const float BarkRepeat      = 0.55f;    // texture repeats per metre round the trunk
         private const float BarkStretch     = 0.16f;    // and along it: long fissures
-        private const float SplinterHeight  = 1.5f, SplinterDip = 0.7f;
+        private const float SplinterHeight  = 1.5f, SplinterDip = 0.7f, BrokenSplinter = 0.8f;
+        private const float TallTrunk       = 10f, BrokenWander = 0.5f;     // shorter ones, and what is left of a tree, stray less
         private const float TrunkFacet      = 0.35f;
-        private const int   MinBranches     = 7, MaxBranches = 13, BrokenBranches = 3;
+        private const int   MinBranches     = 10, MaxBranches = 17, BrokenBranches = 3;
         private const int   MaxTwigs        = 3, TwigRings = 4;
         private const float TwigLength      = 0.45f, TwigGirth = 0.5f;      // of its branch's
         private const float BranchKink      = 0.09f;    // of its length: how far a branch strays from a straight line
-        private const float BranchFrom      = 0.30f;    // share of the height the lowest branch starts at
-        private const float BranchLength    = 0.34f;    // share of the trunk's height
+        private const float BranchFrom      = 0.20f;    // share of the height the lowest branch starts at
+        private const float BranchLength    = 0.21f;    // share of the trunk's height
         private const float BranchGirth     = 0.24f;    // share of the trunk's girth
         private const int   BranchRings     = 6;
         private const float BranchTaper     = 0.12f;
@@ -180,7 +181,7 @@ namespace Fenrir.Stage
             for (int i = 0; i < cuts.Length; i++)
             {
                 float y = Next(-0.25f, 1f), angle = (i + Next(0f, 0.8f)) / cuts.Length * 4f * Mathf.PI, flat = Mathf.Sqrt(1f - y * y);
-                cuts[i] = new Vector4(Mathf.Cos(angle) * flat, y, Mathf.Sin(angle) * flat, Next(0.70f, 0.96f));
+                cuts[i] = new Vector4(Mathf.Cos(angle) * flat, y, Mathf.Sin(angle) * flat, Next(0.62f, 0.95f));
             }
             int sides = RockSides * _quality.RockDetail, count = RockRings * _quality.RockDetail;
             Quaternion turn = Quaternion.Euler(Next(-9f, 9f), rock.Turn, Next(-9f, 9f));
@@ -220,13 +221,14 @@ namespace Fenrir.Stage
             if (trunk.Fallen) foot += Vector3.up * trunk.Girth * 0.7f;
             else              foot += Vector3.down * TrunkSink;
 
+            float wander = 2f * Mathf.Min(1f, trunk.Height / TallTrunk) * (trunk.Broken ? BrokenWander : 1f);
             Vector3 Spine(float up)
             {
                 Vector3 bend = new Vector3(StageNoise.Value(up * 3.1f, foot.x, 1f) - 0.5f, 0f, StageNoise.Value(up * 3.1f, foot.z, 7f) - 0.5f);
-                return foot + lay * (new Vector3(0f, up * trunk.Height, 0f) + bend * (up * TrunkWander * 2f));
+                return foot + lay * (new Vector3(0f, up * trunk.Height, 0f) + bend * (up * TrunkWander * wander));
             }
 
-            Bark(maker, trunk.Girth, trunk.Height, TrunkRings, Spine, lay, flare: true, top: SplinterHeight, taper: trunk.Broken ? BrokenTaper : TrunkTaper);
+            Bark(maker, trunk.Girth, trunk.Height, TrunkRings, Spine, lay, flare: true, top: trunk.Broken ? BrokenSplinter : SplinterHeight, taper: trunk.Broken ? BrokenTaper : TrunkTaper);
 
             int branches = trunk.Broken ? BrokenBranches : trunk.Fallen ? MinBranches : _random.Next(MinBranches, MaxBranches + 1);
             for (int i = 0; i < branches; i++)

@@ -13,23 +13,23 @@ namespace Fenrir.Stage
         private const string ConfigFolder = "Config/Places";
 
         // ── Palette ───────────────────────────────────────────────────────────
-        private static readonly Color RockColour = new Color(0.120f, 0.120f, 0.130f);
+        private static readonly Color RockColour = new Color(0.215f, 0.205f, 0.200f);
         private static readonly Color AshColour  = new Color(0.250f, 0.250f, 0.265f);
-        private static readonly Color BarkColour = new Color(0.088f, 0.080f, 0.080f);
-        private static readonly Color DirtColour = new Color(0.145f, 0.137f, 0.140f);
-        private static readonly Color GroundAshColour = new Color(0.230f, 0.224f, 0.232f);
+        private static readonly Color BarkColour = new Color(0.125f, 0.108f, 0.100f);
+        private static readonly Color DirtColour = new Color(0.170f, 0.152f, 0.142f);
+        private static readonly Color GroundAshColour = new Color(0.320f, 0.296f, 0.280f);
 
-        private static readonly Color SunColour   = new Color(0.62f, 0.76f, 1.00f) * 1.15f;
-        private static readonly Color SkyColour   = new Color(0.24f, 0.31f, 0.44f) * 1.30f;
+        private static readonly Color SunColour   = new Color(0.66f, 0.78f, 1.00f) * 0.95f;
+        private static readonly Color SkyColour   = new Color(0.26f, 0.32f, 0.43f) * 1.10f;
         private static readonly Color KeyColour   = new Color(0.50f, 0.57f, 0.72f) * 0.80f;
         private static readonly Color FireColour  = new Color(1.00f, 0.40f, 0.12f) * 2.2f;
         private static readonly Color EmberColour = new Color(1.00f, 0.30f, 0.05f) * 3.2f;
-        private static readonly Color FogColdColour = new Color(0.100f, 0.135f, 0.190f);
-        private static readonly Color FogHotColour  = new Color(0.200f, 0.265f, 0.360f);
+        private static readonly Color FogColdColour = new Color(0.052f, 0.078f, 0.122f);
+        private static readonly Color FogHotColour  = new Color(0.112f, 0.164f, 0.250f);
         private static readonly Color FlameColour   = new Color(1.00f, 0.42f, 0.10f);
 
         // ── Air ───────────────────────────────────────────────────────────────
-        private const float FogDensity   = 0.036f;
+        private const float FogDensity   = 0.027f;
         private const float FogFalloff   = 0.17f;
         private const float FogMost      = 0.965f;
         private const float SheetSpread  = 1.6f;      // metres between the sheets of one layer
@@ -44,9 +44,9 @@ namespace Fenrir.Stage
         private const float FlameStrength = 1.7f;
         private const float LightsWithin  = 12f;      // metres from the enemy: further off, a fire does not light it
 
-        private const float GroundScale  = 0.13f, GroundBump = 0.42f, GroundRim = 0.35f, GroundAsh = 0.8f;
-        private const float BarkBump     = 1.1f, BarkRim = 1.3f, BarkAsh = 0.2f;
-        private const float RockScale    = 0.21f, RockStretch = 1.0f, RockBump = 0.95f, RockRim = 1.0f, RockAsh = 0.55f;
+        private const float GroundScale  = 0.13f, GroundBump = 0.75f, GroundRim = 0.35f, GroundAsh = 0.8f;
+        private const float BarkBump     = 1.7f, BarkRim = 1.3f, BarkAsh = 0.2f;
+        private const float RockScale    = 0.21f, RockStretch = 1.0f, RockBump = 1.35f, RockRim = 1.0f, RockAsh = 0.55f;
         private const int   GroundQueue  = 1990;      // before anything whose shadow lies on it
         private const int   DomeDetail   = 24;
 

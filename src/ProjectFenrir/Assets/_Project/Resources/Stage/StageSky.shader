@@ -3,9 +3,9 @@ Shader "Fenrir/Stage/Sky"
 {
     Properties
     {
-        _Top ("Overhead", Color) = (0.070, 0.095, 0.145, 1)
-        _Dark ("Cloud", Color) = (0.055, 0.070, 0.102, 1)
-        _Lit ("Cloud with the light behind it", Color) = (0.215, 0.280, 0.375, 1)
+        _Top ("Overhead", Color) = (0.048, 0.072, 0.118, 1)
+        _Dark ("Cloud", Color) = (0.032, 0.042, 0.062, 1)
+        _Lit ("Cloud with the light behind it", Color) = (0.160, 0.225, 0.335, 1)
         _Haze ("Horizon, against the haze", Float) = 1.35
         _HazeHeight ("Horizon falloff", Float) = 5.0
     }

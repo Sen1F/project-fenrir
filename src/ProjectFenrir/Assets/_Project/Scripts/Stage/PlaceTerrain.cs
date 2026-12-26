@@ -18,7 +18,7 @@ namespace Fenrir.Stage
         private const float BankHeight     = 1.5f;
         private const float DropPerMetre   = 0.055f;  // squared: how fast the ground falls away beyond the clearing
         private const float RockSkirt      = 0.5f;
-        private const float TrailWidth     = 1.1f, TrailFade = 2.4f;     // trodden this far to either side, and fading over this much more
+        private const float TrailWidth     = 0.7f, TrailFade = 2.4f;     // trodden this far to either side, and fading over this much more
         private const float TrailStrays    = 0.9f;                       // metres its edge wanders by
 
         // ── Light ─────────────────────────────────────────────────────────────

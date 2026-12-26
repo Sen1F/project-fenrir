@@ -150,7 +150,8 @@ Shader "Fenrir/Stage/Actor"
                 light += _StageSunColor.rgb * saturate(sun);
                 light += StagePocketLight(i.positionWS, n) * 0.30 * flicker;
                 light += SpellLight(i.positionWS, n);
-                half3 color = _Base.rgb * SAMPLE_TEXTURE2D(_Rust, sampler_Rust, i.uv).rgb * light * shade;
+                half3 rust = SAMPLE_TEXTURE2D(_Rust, sampler_Rust, i.uv).rgb;
+                half3 color = _Base.rgb * rust * light * shade;
 
                 // The light behind catches every edge. This is what draws the figure.
                 half edge = 1.0 - facing;
@@ -164,7 +165,7 @@ Shader "Fenrir/Stage/Actor"
                 color += (_StageSunColor.rgb * shine + _StageKeyColor.rgb * cool * 2.2) * shade;
                 // What makes it iron and not stone: it shows the place it stands in.
                 half polish = _Gloss * _Gloss;
-                color += StageMirrored(i.positionWS, reflect(-toEye, n)) * polish * (0.35 + 0.65 * edge) * shade * lerp(0.35, 1.0, surface.r);
+                color += StageMirrored(i.positionWS, reflect(-toEye, n)) * rust * polish * (0.35 + 0.65 * edge) * shade * lerp(0.25, 1.0, surface.r);
 
                 half ember = saturate(i.color.g * _Ember + _Hurt * 0.5);
                 half3 cracks = _Veins > 0.0 ? Veins(surface.g, ember, i.uv, i.positionWS, flicker) * _Veins

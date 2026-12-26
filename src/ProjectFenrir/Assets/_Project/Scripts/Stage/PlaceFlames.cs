@@ -11,11 +11,12 @@ namespace Fenrir.Stage
     /// </summary>
     public sealed class PlaceFlames
     {
-        private const float PerWidth    = 2.2f;      // flames for each time a flame's size goes into the width
-        private const int   Least       = 3, Most = 14;
-        private const float FlameWide   = 0.85f, FlameTall = 1.5f, Smallest = 0.30f;
+        private const float PerWidth    = 4f;      // flames for each time a flame's size goes into the width
+        private const int   Least       = 3, Most = 24;
+        private const float FlameWide   = 1.25f, FlameTall = 1.2f, Smallest = 0.30f;
         private const float InGround    = 0.08f;
         private const float SmokeWide   = 1.5f, SmokeBeyond = 3.2f, SmokeTall = 4.2f, SmokeStrength = 0.30f;
+        private const float BedWide     = 1.2f, BedTall = 1.1f, BedStrength = 1.1f;     // the coals the flames stand in
 
         private readonly System.Random _random;
         private readonly List<Vector3> _feet     = new();
@@ -31,6 +32,7 @@ namespace Fenrir.Stage
         public void Pocket(Func<float, Vector3> ground, float width, float size, float power)
         {
             Add(ground(0f) + Vector3.up * (size * 0.5f), width * SmokeWide + size * SmokeBeyond, size * SmokeTall, -SmokeStrength * power);
+            Add(ground(0f), width * BedWide, size * BedTall, -BedStrength * power);
             int count = Mathf.Clamp(Mathf.RoundToInt(width / size * PerWidth), Least, Most);
             for (int i = 0; i < count; i++)
             {

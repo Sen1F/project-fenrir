@@ -288,6 +288,22 @@ namespace Fenrir.Tests.PlayMode
                 yield return Go(Ease * 0.5f);
                 Assert.AreEqual(ActorClips.Guard, duel.Enemy.Clip, "it should have its sword in hand again");
             }
+
+            // An ordinary block of every blow, and before it the warning as it is seen past the shield.
+            foreach (Blow blow in (Blow[])Enum.GetValues(typeof(Blow)))
+            {
+                if (blow == Blow.Heavy) continue;       // it goes through a guard
+                duel.Restore(Accent);
+                duel.Begin(0f);
+                yield return Go(Ease);
+                duel.PlayerGuards(true);
+                duel.BlowStarted(blow, Tell, true);
+                yield return Go(Tell - EarlyWarning, $"warded_{blow}");
+                yield return Go(EarlyWarning);
+                duel.BlowEnded(BlowEnd.Guarded);
+                yield return Go(Frame, $"blocked_{blow}_0");
+                yield return Go(AfterHit * 0.5f, $"blocked_{blow}_1");
+            }
             CollectionAssert.IsEmpty(_errors);
 
             IEnumerator Go(float seconds, string name = null)

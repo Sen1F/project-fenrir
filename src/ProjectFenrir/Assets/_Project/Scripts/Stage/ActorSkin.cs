@@ -54,7 +54,7 @@ namespace Fenrir.Stage
             blade.CopyPropertiesFromMaterial(metal);
             if (painted) metal.SetVector(StageMaterials.Id.Shift, ArmourShift);
             // Only the thin edge is marked as one; the rust would swallow the heat of the rest, which is the warning.
-            if (painted) blade.SetFloat(StageMaterials.Id.HeatFlat, 1.5f);
+            if (painted) blade.SetFloat(StageMaterials.Id.HeatFlat, 1.8f);
 
             Material ember = materials.Make("StageActor");
             Set(ember, new Color(0.10f, 0.05f, 0.03f), scale: 3f, bump: 0.2f, gloss: 0f, rim: 0.4f);

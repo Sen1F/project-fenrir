@@ -25,12 +25,14 @@ namespace Fenrir.Tests.PlayMode
         private const float  FightSeconds  = 40f;
         private const int    MostFights    = 8, TimeoutMs = 15 * 60 * 1000;
         private const float  Endless       = 1e7f;      // health, so that nobody falls
+        private const float  FeetDownFor   = 0.08f;     // seconds before the contact
         private const float  AnswerAt      = 0.10f, GuardAt = 0.25f;
 
         private enum Answer { None, Guard, Step, Flick, Harry, InTurn }     // Harry: casts at it all the while, so that every landing stops the picture
 
         private PlaceView _view;
         private readonly Dictionary<string, (double worst, int seen)> _blows = new();
+        private readonly Dictionary<string, (int stepped, int seen)> _feet = new();     // blows, and those in which a foot was on a step of its own just before the contact
 
         [TearDown]
         public void TearDown()
@@ -42,6 +44,7 @@ namespace Fenrir.Tests.PlayMode
         public IEnumerator Every_blow_and_link_lands_when_the_rules_say([Values(30, 60)] int framesPerSecond)
         {
             _blows.Clear();
+            _feet.Clear();
             _view = PlaceView.Create(null, PlaceId, StageQuality.Mac, Color.red);
             yield return null;
             Assert.IsTrue(_view.Duel.Enemy.UsesModel, "The Revenant's model is missing.");
@@ -100,7 +103,7 @@ namespace Fenrir.Tests.PlayMode
             string before = "", clip = "";
             double summed = 0;
             float pictured = 0f;
-            int judged = 0, answered = 0, blow = 0;
+            int judged = 0, answered = 0, blow = 0, stepping = -1;
 
             engine.OnEvent += e =>
             {
@@ -137,7 +140,9 @@ namespace Fenrir.Tests.PlayMode
                 shown.AfterTick();
                 DuelActor actor = stage.Enemy;
                 if (actor.Clip != clip) (before, clip) = (clip, actor.Clip);
-                contacts.Watch(actor.Clip, actor.ClipTime, actor.Body.Timing(actor.Clip).Contact, engine.Time);
+                float contact = actor.Body.Timing(actor.Clip).Contact;
+                contacts.Watch(actor.Clip, actor.ClipTime, contact, engine.Time);
+                WatchFeet(actor, contact - actor.ClipTime, ref stepping);
             }
         }
 
@@ -174,6 +179,20 @@ namespace Fenrir.Tests.PlayMode
                 });
         }
 
+        // The clips have both feet down by then, so a foot that is lifted there is lifted by the footing alone.
+        private void WatchFeet(DuelActor actor, float untilContact, ref int stepping)
+        {
+            if (!(untilContact >= 0f && untilContact <= FeetDownFor))
+            {
+                stepping = -1;
+                return;
+            }
+            _feet.TryGetValue(actor.Clip, out (int stepped, int seen) known);
+            if (stepping < 0) (known.seen, stepping) = (known.seen + 1, 0);
+            if (stepping == 0 && (actor.FootDoing(0) == "step" || actor.FootDoing(1) == "step")) (known.stepped, stepping) = (known.stepped + 1, 1);
+            _feet[actor.Clip] = known;
+        }
+
         private void Write(int framesPerSecond)
         {
             string root = Environment.GetEnvironmentVariable("FENRIR_VERIFY_OUT");
@@ -184,6 +203,11 @@ namespace Fenrir.Tests.PlayMode
             lines.Sort(StringComparer.Ordinal);
             lines.Reverse();
             File.WriteAllLines(Path.Combine(root, "stage-fight", $"blade_{framesPerSecond}.txt"), lines);
+
+            lines.Clear();
+            foreach (KeyValuePair<string, (int stepped, int seen)> clip in _feet) lines.Add($"{clip.Key,-24} {clip.Value.stepped,4} of {clip.Value.seen,4} blows");
+            lines.Sort(StringComparer.Ordinal);
+            File.WriteAllLines(Path.Combine(root, "stage-fight", $"feet_{framesPerSecond}.txt"), lines);
         }
     }
 }

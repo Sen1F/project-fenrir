@@ -41,7 +41,7 @@ namespace Fenrir.Stage
         private const float FlickerDepth = 0.24f;
         private const float FlickerRate  = 5.5f;
         private const int   FlickerParts = 4;
-        private const float FlameStrength = 1.7f;
+        private const float FlameStrength = 2.2f;
         private const float LightsWithin  = 12f;      // metres from the enemy: further off, a fire does not light it
 
         private const float Fill         = 1.9f;      // how much more of the sky's light reaches the place than the fighters

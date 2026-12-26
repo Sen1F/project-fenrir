@@ -89,7 +89,7 @@ Shader "Fenrir/Stage/Glow"
                 half ends = saturate(min(uv.x, 1.0 - uv.x) * 4.0);
                 ends *= 2.0 - ends;
                 half foot = saturate((uv.y - tear * 0.06) * 16.0);
-                half tall = ends * lerp(0.12, 1.0, saturate(stand * 1.8 - 0.25)) * lerp(0.30, 1.0, beat);
+                half tall = ends * lerp(0.30, 1.0, saturate(stand * 1.8 - 0.25)) * lerp(0.30, 1.0, beat);
                 half body = tall * (0.25 + 0.75 * tongue) - uv.y + (tear - 0.45) * 0.5 * saturate(uv.y * 4.0) * tall;
                 half flame = saturate(body * 7.0) * foot * saturate((1.0 - uv.y) * 4.0);
 
@@ -99,7 +99,7 @@ Shader "Fenrir/Stage/Glow"
 
                 half heat = saturate(body * 2.6 - uv.y * 1.1);
                 cover = saturate(flame + coals * 0.5);
-                return lerp(_Color.rgb * half3(0.62, 0.20, 0.06), half3(1.0, 0.46, 0.12), heat) * flame
+                return lerp(_Color.rgb * half3(0.85, 0.34, 0.10), half3(1.0, 0.46, 0.12), heat) * flame
                      + _Color.rgb * half3(1.0, 0.50, 0.35) * (coals * 0.5 + glow * 0.13);
             }
 
@@ -128,7 +128,7 @@ Shader "Fenrir/Stage/Glow"
                         half ball = saturate(1.0 - dot(m, m));
                         half puff = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, i.uv * float2(0.11 * i.color.b, 0.35) + float2(i.color.r, i.color.r * 0.7 - _StageTime * 0.03)).r;
                         half a = ball * ball * saturate(puff * 1.7 - 0.25) * lerp(1.0, 0.35, i.uv.y) * -i.color.g;
-                        return half4(_Color.rgb * half3(1.0, 0.66, 0.52) * a * _StageFlicker.y * (1.0 - 0.6 * hidden), a * 0.25);
+                        return half4(_Color.rgb * half3(1.0, 0.95, 1.6) * a * _StageFlicker.y * (1.0 - 0.6 * hidden), a * 0.25);
                     }
                     half cover;
                     half3 lit = FireLine(i.uv, i.uv.x * i.color.b, i.color.r, cover);

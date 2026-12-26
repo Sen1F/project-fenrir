@@ -17,7 +17,7 @@ namespace Fenrir.Stage
         private const float FlameTall   = 1.7f;      // of its size: the tallest tongue there can be
         private const float InGround    = 0.10f;
         private const float FrontShare  = 0.55f, FrontTall = 0.62f, FrontNearer = 0.5f;    // the line before it: of its width, of its height, and metres for each metre of size
-        private const float SmokeWide   = 1.35f, SmokeBeyond = 2.6f, SmokeTall = 4.6f, SmokeSinks = 0.16f, SmokeStrength = 0.34f;
+        private const float SmokeWide   = 1.35f, SmokeBeyond = 2.6f, SmokeTall = 4.6f, SmokeSinks = 0.16f, SmokeStrength = 0.24f;
 
         private readonly System.Random _random;
         private readonly List<Vector3> _middles = new();

@@ -95,7 +95,7 @@ Shader "Fenrir/Stage/Actor"
                 half halo = saturate(1.0 - crack / (width * 4.0));
                 half breath = 0.86 + 0.14 * sin(_StageTime * 1.3 + dot(where, float3(1.1, 1.7, 0.9)));
                 half alight = smoothstep(0.02, 0.30, paint) * lerp(0.7, 1.0, paint);
-                return _StageEmberColor.rgb * half3(1.0, 0.60, 0.45) * (core * core + halo * halo * 0.08) * alight * breath * flicker;
+                return _StageEmberColor.rgb * half3(1.0, 0.52, 0.40) * (core * core + halo * halo * 0.08) * alight * breath * flicker;
             }
 
             // Where cloth folds over, the joints bend its normals until they point away from the eye that sees
@@ -176,7 +176,7 @@ Shader "Fenrir/Stage/Actor"
                 half3 cracks = _Veins > 0.0 ? Veins(surface.g, ember, i.uv, i.positionWS, flicker) * _Veins
                                             : StageEmbers(surface.g, ember, surface.r, i.positionWS, flicker);
                 color += cracks * (1.0 + _Hurt * 2.0);
-                color += _StageEmberColor.rgb * half3(1.0, 0.60, 0.45) * _Glow * i.color.g * (0.8 + 0.4 * surface.r) * flicker;
+                color += _StageEmberColor.rgb * half3(0.85, 0.36, 0.26) * _Glow * i.color.g * (0.8 + 0.4 * surface.r) * flicker;
 
                 half hot = _Edge * i.color.b;
                 color += _HeatColor.rgb * _Heat * (hot * 3.2 + _Edge * _HeatFlat * lerp(0.4, 1.0, surface.r));

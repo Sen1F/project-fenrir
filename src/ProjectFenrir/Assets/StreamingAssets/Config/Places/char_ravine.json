@@ -92,24 +92,24 @@
   ],
   "treelines": [
     {"z": 26, "halfWidth": 40, "base": -1.6, "valley": 1.5, "left": 5.0, "right": 4.2, "spread": 19, "depth": 8, "height": 9, "trees": 80, "fires": [
-      {"x": -22.5, "down": 0.30, "width": 5.0, "size": 0.9, "power": 0.9},
-      {"x": -15.0, "down": 0.36, "width": 7.0, "size": 0.95, "power": 1.0},
-      {"x": -9.8, "down": 0.27, "width": 3.2, "size": 0.55, "power": 0.75},
-      {"x": -7.0, "down": 0.40, "width": 1.7, "size": 0.35, "power": 0.6},
-      {"x": 7.2, "down": 0.30, "width": 2.4, "size": 0.40, "power": 0.65},
-      {"x": 12.2, "down": 0.36, "width": 6.0, "size": 1.05, "power": 1.0},
-      {"x": 18.6, "down": 0.28, "width": 5.0, "size": 0.8, "power": 0.9}
+      {"x": -22.5, "down": 0.30, "width": 6.2, "size": 1.08, "power": 1.17},
+      {"x": -15.0, "down": 0.36, "width": 8.8, "size": 1.14, "power": 1.30},
+      {"x": -9.8, "down": 0.27, "width": 4.0, "size": 0.66, "power": 0.98},
+      {"x": -7.0, "down": 0.40, "width": 2.1, "size": 0.42, "power": 0.78},
+      {"x": 7.2, "down": 0.30, "width": 3.0, "size": 0.48, "power": 0.85},
+      {"x": 12.2, "down": 0.36, "width": 7.5, "size": 1.26, "power": 1.30},
+      {"x": 18.6, "down": 0.28, "width": 6.2, "size": 0.96, "power": 1.17}
     ]},
     {"z": 45, "halfWidth": 60, "base": 0.3, "valley": 3, "left": 6.8, "right": 4.8, "spread": 31, "depth": 12, "height": 8, "trees": 130, "fires": [
-      {"x": -28.0, "down": 0.20, "width": 7.0, "size": 0.9, "power": 0.8},
-      {"x": -19.0, "down": 0.15, "width": 6.5, "size": 0.85, "power": 0.85},
-      {"x": -12.4, "down": 0.24, "width": 2.6, "size": 0.5, "power": 0.65},
-      {"x": 14.6, "down": 0.22, "width": 3.0, "size": 0.5, "power": 0.65},
-      {"x": 21.5, "down": 0.14, "width": 6.5, "size": 0.85, "power": 0.8}
+      {"x": -28.0, "down": 0.20, "width": 8.8, "size": 1.08, "power": 1.04},
+      {"x": -19.0, "down": 0.15, "width": 8.1, "size": 1.02, "power": 1.10},
+      {"x": -12.4, "down": 0.24, "width": 3.2, "size": 0.60, "power": 0.85},
+      {"x": 14.6, "down": 0.22, "width": 3.8, "size": 0.60, "power": 0.85},
+      {"x": 21.5, "down": 0.14, "width": 8.1, "size": 1.02, "power": 1.04}
     ]},
     {"z": 76, "halfWidth": 90, "base": 4.2, "valley": 4, "left": 12.6, "right": 9.6, "spread": 52, "depth": 20, "height": 7, "trees": 220, "fires": [
-      {"x": -34.0, "down": 0.16, "width": 6.0, "size": 0.9, "power": 0.7},
-      {"x": 30.0, "down": 0.18, "width": 5.0, "size": 0.8, "power": 0.6}
+      {"x": -34.0, "down": 0.16, "width": 7.5, "size": 1.08, "power": 0.91},
+      {"x": 30.0, "down": 0.18, "width": 6.2, "size": 0.96, "power": 0.78}
     ]},
     {"z": 104, "halfWidth": 105, "base": 7.6, "valley": -9, "left": 8.5, "right": 10, "spread": 60, "depth": 20, "height": 7, "trees": 180}
   ]

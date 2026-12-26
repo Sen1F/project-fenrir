@@ -144,6 +144,7 @@ def take(name, hit, first, last, yaw, lean, go, sink, step, fix, arm=True):
         t[ch] = mend(t[ch], {i - first: v for i, v in fix.get(ch, {}).items()})
     for ch in "LR":
         t[ch][:, 2] = np.maximum(0, t[ch][:, 2])
+        t[ch][:, 4] = np.maximum(-10, t[ch][:, 4])  # toes tipped up further would push the heel into the ground
         for k in (0, 1):  # a planted foot stays where it was put
             at = {i: v[k] for i, v in fix[ch].items() if v[k] is not None}
             cv = Curve(sorted(at), [[at[i]] for i in sorted(at)], False)
@@ -191,9 +192,11 @@ def travel_keys(a, b, f0, f1, when, via=None, over=0.05, dip=0.0, creep=0.0):
 
 
 class Blow:
-    def __init__(self, name, contact, linked, tail, chain, strike, blade, via, head, two=False, link_fix=None, **info):
+    def __init__(self, name, contact, linked, tail, chain, strike, blade, via, head, two=False, link_fix=None, drive=None, **info):
         """strike: {frame relative to contact: channels}; blade: the same for (turn, height, roll);
-        via: blade and grip on the way up; linked: contact when entered from another blow."""
+        via: blade and grip on the way up; linked: contact when entered from another blow; drive: how
+        many frames the feet and the body run ahead of the blade."""
+        self.drive = drive
         self.name, self.contact, self.linked, self.tail, self.chain = name, contact, linked, tail, chain
         self.strike, self.blade, self.via, self.head, self.two = strike, blade, via, head, two
         self.link_fix, self.info = {ch: widened(v) for ch, v in (link_fix or {}).items()}, info
@@ -213,7 +216,11 @@ def blow_keys(b, start, contact, turn, link=False):
     if link:  # a foot already in front is drawn back only a little before it stamps
         for ch, wanted in b.link_fix.items():
             fr = sorted(f for f in strike if f <= 0)
+            # The step still ends where the blow has it: without this the correction would run on
+            # through the landing and drive the heel into the ground.
+            wanted = {0: tuple(strike[0][ch]), **wanted}
             vals = mend([strike[f][ch] for f in fr], {fr.index(f): v for f, v in wanted.items()})
+            vals[:, 4] = np.clip(vals[:, 4], -6, 60)
             for f, v in zip(fr, vals):
                 strike[f][ch] = v
         top.update({ch: strike[first][ch] for ch in b.link_fix})
@@ -298,7 +305,7 @@ CUT_LOW = take("low_left", 11, -6, 8, 0.58, (0.55, 0.55), 0.40, 1.0, 1.4, {
     "c": {-6: (32, 16, N), 0: (42, 2, N), 3: (34, -14, N), 8: (30, -16, N)},
     "L": {-6: (0.26, -0.06, 0, 34, 0), -4: (0.26, -0.06, 0.02, N, N), -1: (N, N, 0.09, N, N), 0: (0.28, -0.62, 0.01, 12, 0), 1: (0.29, -0.70, 0, 8, 0), 8: (0.29, -0.70, 0, 4, 0)},
     "R": {-6: (-0.24, 0.24, 0, -10, 8), 0: (-0.24, 0.26, 0, -30, 34), 8: (-0.24, 0.26, 0, -44, 46)},
-    "g": {-6: (0.40, -0.14, -0.38), -4: (0.42, -0.14, -0.39), -3: (0.42, -0.22, -0.40), -2: (0.38, -0.36, -0.42), -1: (0.24, -0.47, -0.42), 0: (0.0, -0.50, -0.42), 2: (-0.52, -0.18, -0.40), 4: (-0.44, 0.08, -0.38), 8: (-0.38, 0.20, -0.36)},
+    "g": {-6: (0.40, -0.14, -0.38), -4: (0.42, -0.14, -0.39), -3: (0.42, -0.22, -0.40), -2: (0.38, -0.36, -0.42), -1: (0.24, -0.47, -0.42), 0: (-0.08, -0.51, -0.42), 1: (-0.34, -0.40, -0.42), 2: (-0.48, -0.22, -0.40), 4: (-0.44, 0.08, -0.38), 8: (-0.38, 0.20, -0.36)},
     "l": {-6: (0.30, 0.20, -0.42), 0: (0.44, -0.14, -0.30), 8: (0.56, -0.26, -0.18)},
 })
 CUT_DOWN = take("down", 15, -6, 9, 0.30, (0.95, 0.12), 0.49, 1.0, 0.35, {
@@ -319,11 +326,20 @@ CUT_HEAVY = take("down", 15, -9, 12, 0.34, (1.0, 0.15), 0.49, 1.0, 0.75, {
 
 
 def grips(strike, keys):
-    """Two-handed cuts keep the hands on their own arc."""
+    """The same cut with some channels on an arc of their own: the hands of a two-handed one, say."""
     cv = {ch: Curve(sorted(k), [k[f] for f in sorted(k)], False) for ch, k in keys.items()}
     return {f: dict(v, **{ch: c.at(f) for ch, c in cv.items()}) for f, v in strike.items()}
 
 
+# The two flat cuts in which the sample turned hips and chest together, or the chest first: here the
+# hips open, the chest is dragged after them, and the arm after the chest.
+CUT_LEFT = grips(CUT_LEFT, {
+    "hr": {-5: (2, -3, -58), -4: (4, -3, -51), -3: (8, -1, -30), -2: (11, 3, 0), -1: (12, 6, 27), 0: (10, 6, 45), 1: (7, 3, 55), 2: (6, 0, 60), 4: (6, -3, 65), 8: (3, -2, 67)},
+    "c": {-5: (-4, -32, -56), -4: (-1, -30, -53), -3: (2, -25, -42), -2: (8, -15, -16), -1: (17, 3, 23), 0: (21, 17, 60), 1: (15, 18, 82), 2: (6, 14, 93), 4: (-7, 7, 102), 8: (-15, 4, 103)}})
+CUT_LOW = grips(CUT_LOW, {
+    "hr": {-6: (10, 2, 58), -5: (10, 2, 55), -4: (11, 2, 44), -3: (12, 2, 23), -2: (13, 2, -1), -1: (14, 3, -20), 0: (14, 4, -33), 1: (15, 5, -41), 2: (16, 5, -46), 4: (16, 4, -53), 8: (13, 0, -64)},
+    "c": {-6: (33, 16, 75), -5: (38, 17, 73), -4: (41, 17, 66), -3: (44, 16, 50), -2: (47, 13, 24), -1: (48, 7, -8), 0: (43, 1, -38), 1: (38, -5, -58), 2: (35, -10, -70), 4: (35, -16, -80), 8: (31, -17, -92)},
+    "l": {-6: (0.30, 0.20, -0.42), -4: (0.36, 0.17, -0.42), -2: (0.50, 0.02, -0.36), 0: (0.50, -0.22, -0.30), 2: (0.48, -0.32, -0.25), 8: (0.54, -0.28, -0.18)}})
 CUT_DOWN = grips(CUT_DOWN, {
     "g": {-6: (-0.07, -0.08, 0.50), -4: (-0.08, 0.00, 0.54), -3: (-0.07, -0.08, 0.58), -2: (-0.06, -0.26, 0.56), -1: (-0.05, -0.46, 0.36),
           0: (-0.05, -0.55, 0.02), 1: (-0.04, -0.54, -0.28), 2: (-0.03, -0.50, -0.44), 5: (-0.03, -0.49, -0.37), 9: (-0.03, -0.48, -0.39)},
@@ -353,6 +369,7 @@ BLOWS = [
          {"b": {0.26: (-34, -22, 58), 0.56: flat(-88, 28, 20), 0.82: flat(-130, 50, 10)}, "g": {0.54: (-0.50, -0.02, -0.06)}},
          {"n": {-5: (4, 6, 6), 0: (-6, 0, 0), 4: (-6, -8, 0), 8: (-4, -6, 0)}},
          link_fix={"R": {-5: (-0.24, -0.22, 0, -30, 6), -4: (-0.24, -0.22, 0.01, N, 14), -3: (-0.24, -0.24, 0.06, N, 18), -1: (-0.21, -0.40, 0.08, N, 8)}},
+         drive={"h": 2.5, "R": 3.0, "L": 2.0},
          back={"b": {0.35: (128, -26, 84), 0.62: (62, -36, 74)}, "g": {0.55: (0.06, -0.44, -0.44)}}),
     Blow("right", 25, 18, 37, 7, CUT_RIGHT,
          {-5: (*flat(142, 46, 130),), -4: (156, 38, 132), -3: (158, 28, 122), -2: (130, 18, 108), -1: (74, 9, 97), 0: (6, 2, 88),
@@ -375,7 +392,7 @@ BLOWS = [
          link_fix={"R": {-6: (-0.22, -0.16, 0, -16, 12), -4: (-0.22, -0.16, 0.01, N, 18), -3: (-0.22, -0.20, 0.07, N, 20), -1: (-0.21, -0.44, 0.09, N, 8)}},
          # Buried, it kneels on the blade; the hips rise first and lever the hilt clear, the eyes come up
          # before the shoulders, and the point is dragged home last.
-         buried=0.11, eyes=(8, 0, 0), steps={"h": (0.0, 0.62), "hr": (0.0, 0.70), "c": (0.16, 0.92), "g": (0.02, 0.90), "b": (0.10, 1.0)},
+         drive={"h": 1.2, "R": 2.0}, buried=0.11, eyes=(8, 0, 0), steps={"h": (0.0, 0.62), "hr": (0.0, 0.70), "c": (0.16, 0.92), "g": (0.02, 0.90), "b": (0.10, 1.0)},
          back={"b": {0.36: (-2, -46, 6), 0.62: (-5, -40, 40)}, "g": {0.32: (-0.08, -0.46, -0.26), 0.62: (-0.26, -0.38, -0.44)},
                "h": {0.30: (0.0, -0.27, -0.34)}, "c": {0.34: (47, 4, 10), 0.64: (37, 0, -10)}}),
     Blow("low", 25, 19, 39, 7, CUT_LOW,
@@ -383,12 +400,13 @@ BLOWS = [
           1: (-58, -14, 90), 2: (-100, -11, 90), 4: (-132, -6, 90), 6: (-144, -3, 90), 8: (-141, -6, 90)},
          {"b": {0.24: (18, -28, 70), 0.52: (70, -22, 80), 0.80: (118, -14, 90)}, "g": {0.26: (-0.20, -0.36, -0.46), 0.54: (0.12, -0.46, -0.44)}},
          {"n": {-6: (-16, -8, -6), 0: (-18, 0, 0), 4: (-14, 6, 0), 8: (-12, 6, 0)}, "e": (10, 0)},
+         drive={"h": 2.2, "L": 3.0},
          back={"b": {0.35: (-120, -20, 84), 0.62: (-62, -38, 74)}, "g": {0.55: (-0.48, -0.08, -0.48)}}),
     Blow("thrust", 25, 19, 37, 9, LUNGE,
          {-6: (5, 4, 84), -4: (4, 6, 88), -2: (3, 7, 90), 0: (-1, 9, 90), 2: (-1, 10, 91), 4: (-1, 8, 91), 10: (-2, 4, 89)},
          {"b": {0.45: (9, 4, 76)}, "g": {0.45: (-0.42, 0.12, -0.10)}},
          {"n": {-6: (2, 7, 6), 0: (-4, 0, 0), 10: (-4, 0, 0)}, "e": (34, 0)},
-         steps={"L": (0.30, 0.62), "R": (0.66, 0.90)},
+         drive={"h": 1.2, "L": 2.0}, steps={"L": (0.30, 0.62), "R": (0.66, 0.90)},
          back={"b": {0.30: (6, -22, 80), 0.62: (18, -34, 74)}, "g": {0.35: (-0.20, -0.52, -0.34), 0.62: (-0.34, -0.36, -0.46)},
                "h": {0.45: (-0.03, -0.20, -0.36)}, "c": {0.40: (36, -2, 8), 0.70: (31, -4, -20)}}),
     Blow("heavy", 52, 36, 48, 12, CUT_HEAVY,
@@ -399,7 +417,7 @@ BLOWS = [
           "c": {0.24: (20, -8, -38), 0.55: (-14, -4, -18)}, "h": {0.24: (-0.02, 0.18, -0.22), 0.55: (-0.02, 0.26, 0.02)},
           "l": {0.30: (0.60, -0.22, -0.18), 0.55: (0.68, -0.08, 0.08), 0.74: (0.70, -0.06, 0.12)}},
          {"n": {-20: (-10, 2, 0), -9: (20, 0, 0), -1: (4, 0, 0), 0: (-14, 0, 0), 2: (-22, 0, 0), 12: (-15, 0, 0)}, "e": (-20, -20)}, two=True,
-         link_fix={"R": {-9: (-0.24, 0.02, 0, -20, 14), -5: (-0.24, 0.02, 0.01, N, 20), -4: (-0.24, -0.01, 0.10, N, 24), -1: (-0.22, -0.44, 0.13, N, 8)}}, unguardable=True,
+         link_fix={"R": {-9: (-0.24, 0.02, 0, -20, 14), -5: (-0.24, 0.02, 0.01, N, 20), -4: (-0.24, -0.01, 0.10, N, 24), -1: (-0.22, -0.44, 0.13, N, 8)}}, drive={"h": 1.4, "R": 1.5}, unguardable=True,
          back={"b": {0.5: (-3, -30, 24)}, "g": {0.5: (-0.18, -0.42, -0.47)}}),
 ]
 # Pairs whose first blow leaves the blade where the second can use it.
@@ -502,7 +520,7 @@ def clips():
         contact, tail = b.contact, b.tail
         keys = blow_keys(b, S, contact, S["b"][0]) + settle(b, contact)
         add("blow_" + b.name, "ready", "ready", contact + tail, *keys, contact=contact,
-            chain=contact + b.chain, lead=0, **b.info)
+            chain=contact + b.chain, lead=0, drive=b.drive, **b.info)
     # From range: swings the blade up across itself, rakes the claw along it until a burning shard
     # tears loose, and slings that over a long step. Contact is the moment the shard leaves the claw.
     add("blow_thrown", "ready", "ready", 84,
@@ -577,7 +595,7 @@ def clips():
         contact = b.linked
         keys = blow_keys(b, pose, contact, float(pose["b"][0]), link=True) + settle(b, contact)
         add(f"{first}_to_{second}", "after_" + first, "ready", contact + b.tail, *keys, contact=contact,
-            chain=contact + b.chain, lead=0, follows=before.name, becomes="blow_" + second, **b.info)
+            chain=contact + b.chain, lead=0, drive=b.drive, follows=before.name, becomes="blow_" + second, **b.info)
     met = {n: done["blow_" + n].channels(done["blow_" + n].contact) for n in ("left", "right", "overhead")}
 
     # Reactions. Sides are where the blade or the body is thrown. A second take (`_b`) means the same

@@ -68,6 +68,14 @@ def build(only=None, final=False):
     print("quickest joints:", ", ".join(f"{n} {bone} {turn:.0f} deg at {f}" for turn, bone, f, n in quick[:6]))
     if quick[0][0] > JUMP:
         raise SystemExit(f"a joint jumps: {quick[0]}")
+    for c in clips:  # stop here rather than after the export
+        if c.contact and "ranged" not in c.info:
+            f = frames[c.name]
+            up = {s: [min(p[f"{b}.{s}"][1][2] - bones[f"{b}.{s}"][0][2] for b in ("foot", "toe")) for p in f] for s in "LR"}
+            wrong, _ = M.strikes_well({n: [p[n][1] for p in f] for n in ("hips", "chest", "hand.R", "sword_tip")},
+                                      {n: [p[n][0] for p in f] for n in ("hips", "chest")}, up, c.contact)
+            if wrong:
+                raise SystemExit(f"{c.name}: {'; '.join(wrong)}")
     rig = D.armature("ash_revenant", bones)
     body_list, sword_list = model.build_lists()
     os.makedirs(OUT, exist_ok=True)
@@ -284,6 +292,25 @@ def check():
             print(f"      {n}: contact {c['contact']:.2f}s, tip {-tip.z:.2f} m ahead, {tip.y:.2f} m up, blade on its bone within {off * 1000:.0f} mm")
             if off > 0.02:
                 fail.append("sword off its bone")
+    # Every blow and every link: both feet bear by contact, and hips, chest, hand and blade peak in that order.
+    stand = {b.name: (rig.matrix_world @ b.head_local).y for b in rig.data.bones}
+    struck = [n for n, c in want.items() if "contact" in c and "ranged" not in c]
+    for n in struck:
+        contact = round(want[n]["contact"] * FPS)
+        at, turn, up = {}, {}, {"L": [], "R": []}
+        for f in range(min(contact + 8, round(want[n]["length"] * FPS)) + 1):
+            pose(n, f)
+            m = {b: rig.matrix_world @ rig.pose.bones[b].matrix for b in ("hips", "chest", "hand.R", "sword_tip", "foot.L", "foot.R", "toe.L", "toe.R")}
+            for b in ("hips", "chest", "hand.R", "sword_tip"):
+                at.setdefault(b, []).append(np.array(m[b].translation))
+                turn.setdefault(b, []).append(np.array(m[b].to_3x3().normalized()))
+            for s in "LR":
+                up[s].append(min(m[f"{b}.{s}"].translation.y - stand[f"{b}.{s}"] for b in ("foot", "toe")))
+        wrong, line = M.strikes_well(at, turn, up, contact)
+        print(f"      {n}: {line}")
+        if wrong:
+            need(False, f"{n}: {'; '.join(wrong)}")
+    need(True, f"{len(struck)} blows and links looked at for feet and order")
     print("file sizes", os.path.getsize(FBX), os.path.getsize(TIMES))
     if fail:
         raise SystemExit("contract check failed: " + "; ".join(fail))
@@ -304,7 +331,8 @@ SHEETS = {
 def main(args):
     if "--check" in args:
         return check()
-    s = build(None if "--look" not in args else set(args) | (set(STRING) if {"string", "film"} & set(args) else set()), "--look" not in args)
+    s = build(None if "--look" not in args else set(args) | (set(STRING) if {"string", "film"} & set(args) else set())
+              | ({n for n, _ in COWL} if "cowl" in args else set()) | (set(STEPS) if "steps" in args else set()), "--look" not in args)
     if "--look" in args:
         k = args.index("--look")
         where, names = args[k + 1], [a for a in args[k + 2:] if not a.startswith("--")]
@@ -321,10 +349,13 @@ def main(args):
             film(s, os.path.join(where, "string.mp4"), string_frames(s, STRING))
         if "model" in names:
             turntable(s, os.path.join(where, "model.png"))
+        if "steps" in names:
+            steps(s, os.path.join(where, "steps.png"))
         if "cowl" in names:
+            fire_behind(s)
             cowl(s, os.path.join(where, "cowl.png"))
         for n in names:
-            if n not in ("model", "cowl"):
+            if n not in ("model", "cowl", "steps"):
                 sheet(s, [n], os.path.join(where, n + ".png"), 7, 14)
         return None
     if "--sheets" in args or "--video" in args:
@@ -336,6 +367,8 @@ def main(args):
             strip(s, string_frames(s, STRING, 0), os.path.join(PREVIEW, "string.jpg"), 14, 2)
             telegraphs(s, os.path.join(PREVIEW, "first_third.jpg"))
             turntable(s, os.path.join(PREVIEW, "model.jpg"))
+            steps(s, os.path.join(PREVIEW, "steps.jpg"))
+            fire_behind(s)
             cowl(s, os.path.join(PREVIEW, "cowl.jpg"))
         if "--video" in args:
             film(s, os.path.join(PREVIEW, "string.mp4"), string_frames(s, STRING))
@@ -394,8 +427,50 @@ def turntable(s, path):
 COWL = [("reel_left", 3), ("reel_left", 8), ("reel_right", 3), ("reel_right", 8), ("reel_down", 5), ("reel_down", 8), ("blow_overhead", 14), ("blow_overhead", 28)]
 
 
+STEPS = ["blow_left", "thrust_to_left", "overhead_to_left"]
+
+
+def steps(s, path):
+    """The left blow from the side of the foot that steps, with the ground: is it down when the steel arrives?"""
+    cam = s["stage"][0]
+    by, rows = {c.name: c for c in s["clips"]}, []
+    s["text"].hide_render = False
+    D.look(cam, (-3.3, -0.5, 0.75), (0, -0.35, 0.95))
+    with tempfile.TemporaryDirectory() as tmp:
+        for n in STEPS:
+            row = []
+            for f in (-7, -5, -3, -2, -1, 0, 1, 4):
+                D.use(s["rig"], s["actions"][n])
+                bpy.context.scene.frame_set(by[n].contact + f)
+                s["text"].data.body = f"{n} " + (f"{f / FPS:+.2f}s" if f else "CONTACT")
+                row.append(D.shoot(os.path.join(tmp, "s.png")))
+            rows.append(row)
+    D.look(cam, (0, -3.0, 1.70), (0, 0, 1.22))
+    D.save_sheet(rows, path)
+    print("sheet", path)
+
+
+def fire_behind(s):
+    """Lights every edge as the stage's shader does (rim: the cube of how far a surface turns from the
+    eye), so that what the fire in the fight will draw can be judged here."""
+    for m in {m.name: m for o in (s["body"], s["sword"]) for m in o.data.materials}.values():
+        nt = m.node_tree
+        out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+        was = out.inputs["Surface"].links[0].from_socket
+        facing, cube, glow, both = (nt.nodes.new(f"ShaderNode{k}") for k in ("LayerWeight", "Math", "Emission", "AddShader"))
+        facing.inputs["Blend"].default_value = 0.5
+        cube.operation = "POWER"
+        cube.inputs[1].default_value = 3.0
+        nt.links.new(facing.outputs["Facing"], cube.inputs[0])
+        nt.links.new(cube.outputs[0], glow.inputs["Strength"])
+        glow.inputs["Color"].default_value = (0.95, 0.42, 0.13, 1)
+        nt.links.new(was, both.inputs[0])
+        nt.links.new(glow.outputs[0], both.inputs[1])
+        nt.links.new(both.outputs[0], out.inputs["Surface"])
+
+
 def cowl(s, path):
-    """The hood near and small: at rest from all round, then from the player's place in motion. The
+    """The hood in the fire's light, near and small: at rest from all round, then from the player's place in motion. The
     near pictures are the player's own view through a longer lens."""
     cam, sc = s["stage"][0], bpy.context.scene
     lens, eye = cam.data.lens, (0, -3.0, 1.70)

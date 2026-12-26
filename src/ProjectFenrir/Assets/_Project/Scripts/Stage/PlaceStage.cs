@@ -45,9 +45,9 @@ namespace Fenrir.Stage
         private const float LightsWithin  = 12f;      // metres from the enemy: further off, a fire does not light it
 
         private const float Fill         = 1.9f;      // how much more of the sky's light reaches the place than the fighters
-        private const float GroundScale  = 0.13f, GroundBump = 0.75f, GroundRim = 0.35f, GroundAsh = 0.8f;
-        private const float BarkBump     = 1.7f, BarkRim = 1.3f, BarkAsh = 0.2f;
-        private const float RockScale    = 0.21f, RockStretch = 1.0f, RockBump = 1.35f, RockRim = 1.0f, RockAsh = 0.55f;
+        private const float GroundScale  = 0.13f, GroundBump = 1.0f, GroundRim = 0.35f, GroundAsh = 0.8f;
+        private const float BarkBump     = 2.1f, BarkRim = 1.3f, BarkAsh = 0.2f;
+        private const float RockScale    = 0.21f, RockStretch = 1.0f, RockBump = 1.7f, RockRim = 1.0f, RockAsh = 0.55f;
         private const int   GroundQueue  = 1990;      // before anything whose shadow lies on it
         private const int   DomeDetail   = 24;
 

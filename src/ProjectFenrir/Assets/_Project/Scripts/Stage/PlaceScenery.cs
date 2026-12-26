@@ -25,12 +25,20 @@ namespace Fenrir.Stage
 
         // ── Rocks ─────────────────────────────────────────────────────────────
         private const int   RockCuts        = 11;
-        private const float RockRough       = 0.13f;
+        private const float RockRough       = 0.17f;
         private const float RockRoughScale  = 1.3f;
         private const float RockFacet       = 0.22f;
         private const float RockWorn        = 0.06f;    // how far its edges are rounded off, as a share of its size
         private const int   RockSides       = 9;     // times the detail level
         private const int   RockRings       = 5;
+
+        // ── Stones ────────────────────────────────────────────────────────────
+        private const float StoneLeast      = 0.05f, StoneMost = 0.24f;     // metres
+        private const float StoneFlat       = 0.6f;     // height, of its radius
+        private const float StoneClear      = 0.45f;    // no stone where the ground is more trodden than this
+        private const float StoneNear       = 0.02f;    // and few where it is less
+        private const float StoneStrays     = 0.15f;    // share of them that lie anywhere
+        private const int   StoneTries      = 40;
 
         // ── Trunks ────────────────────────────────────────────────────────────
         private const int   TrunkRings      = 18;
@@ -47,7 +55,7 @@ namespace Fenrir.Stage
         private const float TallTrunk       = 10f, BrokenWander = 0.5f;     // shorter ones, and what is left of a tree, stray less
         private const float TrunkFacet      = 0.35f;
         private const int   MinBranches     = 10, MaxBranches = 17, BrokenBranches = 3;
-        private const int   MaxTwigs        = 3, TwigRings = 4;
+        private const int   TwigRings       = 4;
         private const float TwigLength      = 0.45f, TwigGirth = 0.5f;      // of its branch's
         private const float BranchKink      = 0.09f;    // of its length: how far a branch strays from a straight line
         private const float BranchFrom      = 0.20f;    // share of the height the lowest branch starts at
@@ -123,7 +131,8 @@ namespace Fenrir.Stage
         {
             var maker = new MeshMaker();
             foreach (PlaceWall wall in _place.Walls) AddWall(maker, wall);
-            foreach (PlaceRock rock in _place.Rocks) AddRock(maker, rock);
+            foreach (PlaceRock rock in _place.Rocks) AddRock(maker, rock, _quality.RockDetail);
+            AddStones(maker);
             return Lit(maker, "Rock");
         }
 
@@ -173,7 +182,7 @@ namespace Fenrir.Stage
         }
 
         // A boulder is what is left of a ball after a number of flat cuts, which gives it real faces.
-        private void AddRock(MeshMaker maker, PlaceRock rock)
+        private void AddRock(MeshMaker maker, PlaceRock rock, int detail)
         {
             int start = maker.TriangleCount;
             Vector3 seat = _terrain.OnGround(rock.At);
@@ -183,7 +192,7 @@ namespace Fenrir.Stage
                 float y = Next(-0.25f, 1f), angle = (i + Next(0f, 0.8f)) / cuts.Length * 4f * Mathf.PI, flat = Mathf.Sqrt(1f - y * y);
                 cuts[i] = new Vector4(Mathf.Cos(angle) * flat, y, Mathf.Sin(angle) * flat, Next(0.62f, 0.95f));
             }
-            int sides = RockSides * _quality.RockDetail, count = RockRings * _quality.RockDetail;
+            int sides = RockSides * detail, count = RockRings * detail;
             Quaternion turn = Quaternion.Euler(Next(-9f, 9f), rock.Turn, Next(-9f, 9f));
 
             maker.Grid(sides + 1, count + 1, (c, r) =>
@@ -202,6 +211,24 @@ namespace Fenrir.Stage
             }, (c, r) => Vector2.zero);
             maker.Facet(start, RockFacet);
             PaintEmbers(maker, start, _ => 0f);
+        }
+
+        // Feet have pushed them aside, so they line the ways and show where these go.
+        private void AddStones(MeshMaker maker)
+        {
+            for (int i = 0; i < _quality.Stones; i++)
+            {
+                Spot at = default;
+                bool strays = Next(0f, 1f) < StoneStrays;
+                for (int tries = 0; tries < StoneTries; tries++)
+                {
+                    at = new Spot(Next(_place.West, _place.East), Next(_place.South, _place.DropZ));
+                    float trodden = _terrain.Trodden(at.X, at.Z);
+                    if (_terrain.WallDistance(at.X, at.Z) > 0f && trodden < StoneClear && (strays || trodden > StoneNear)) break;
+                }
+                float share = Next(0f, 1f), radius = Mathf.Lerp(StoneLeast, StoneMost, share * share * share);
+                AddRock(maker, new PlaceRock { At = at, Radius = radius, Height = radius * StoneFlat, Turn = Next(0f, 360f) }, 1);
+            }
         }
 
         // The lesser of two, with the corner between them rounded off.
@@ -243,7 +270,7 @@ namespace Fenrir.Stage
                                                + Vector3.up * (t * t * bend * length * 0.5f);
                 Bark(maker, girthOf, length, BranchRings, Along, aim, flare: false, top: 0.1f, taper: BranchTaper);
 
-                int twigs = _random.Next(0, MaxTwigs + 1);
+                int twigs = _random.Next(0, _quality.Twigs + 1);
                 for (int k = 0; k < twigs; k++)
                 {
                     float at = Next(0.35f, 0.9f), reach = length * TwigLength * Next(0.4f, 1f) * (1.2f - at);

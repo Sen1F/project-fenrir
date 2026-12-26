@@ -72,7 +72,7 @@ Shader "Fenrir/Stage/Solid"
                 float2 uv = flatness > 0.5 ? p.xz * _Scale : lerp(side, i.uv, _OwnUv);
                 half4 wide = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, uv);
                 half4 near = SAMPLE_TEXTURE2D(_StageSurface, sampler_StageSurface, uv * 4.3 + 0.37);
-                half height = wide.r * 0.6 + near.r * 0.4;
+                half height = saturate((wide.r * 0.55 + near.r * 0.45 - 0.47) * 1.7 + 0.5);     // deeper hollows than it has
                 half2 slope = (wide.ba - 0.5) * 2.0 + (near.ba - 0.5) * 1.2;
 
                 // Where feet have gone the ash is pressed flat and its cracks are closed.

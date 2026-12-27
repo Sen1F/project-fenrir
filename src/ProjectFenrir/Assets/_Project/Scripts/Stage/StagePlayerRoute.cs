@@ -134,6 +134,9 @@ namespace Fenrir.Stage
         // Earliest first. Nothing that leaves, turns back or starts the other game is on it.
         private static readonly string[] Onward = { "Go on", "Stage", "Enter the ravine", "Again" };
 
+        /// <summary>The way into practice, on the title.</summary>
+        public const string Practice = "Practise";
+
         /// <summary>How soon to press this button, lowest first; negative for never.</summary>
         public static int Rank(string name, string caption)
         {

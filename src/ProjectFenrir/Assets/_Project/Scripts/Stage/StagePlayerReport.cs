@@ -53,6 +53,8 @@ namespace Fenrir.Stage
         public int ErrorCount;
         public readonly List<string> Pictures = new();
         public readonly List<string> Notes    = new();
+        /// <summary>Everything practice teaches was done or passed over.</summary>
+        public bool Practised;
         /// <summary>Presses on the way to the fight that nothing came of.</summary>
         public readonly List<string> Ignored  = new();
         public double MemoryStart, MemoryFight, MemoryMost, MemoryEnd;      // megabytes
@@ -86,6 +88,7 @@ namespace Fenrir.Stage
                 Fail(style.MustLose && Fights[0].Ending != PlayEnding.Lost, $"The {style.Name} player should have lost the first fight.");
                 Fail(style.Frantic && Fights.Exists(f => f.Ending == PlayEnding.Won), "Pressing everything at random won a fight.");
                 Fail(style.Finishes && last.Ending == PlayEnding.GivenUp, "The fight did not come to an end.");
+                Fail(style.Practises && !Practised, "Practice did not come to the end of what it teaches.");
                 Fail(style.MustRetry && Fights.Count < 2, "No second try followed the defeat.");
                 Fail(style.Frantic && Inputs.All.Count < PlayLimits.WildRate * Fought, $"Only {Inputs.All.Count} inputs were sent in {N(Fought)} s of fighting.");
                 Fail(!style.Idle && Inputs.CountOf(i => i.Answered) == 0, "The game answered no input at all.");

@@ -3,7 +3,7 @@
 # and prints its report. Needs a development build. The app opens a window behind the others; it is muted,
 # keeps to a save folder and settings of its own, and takes no notice of the Mac's keyboard and mouse.
 #
-#   tools/stage-play.sh [--app Fenrir.app] [--style good|poor|frantic|idle|edges|all]
+#   tools/stage-play.sh [--app Fenrir.app] [--style good|poor|frantic|idle|edges|practice|all]
 #                       [--hands mouse|trackpad] [--seed 1] [--seconds 260] [--out folder] [--to-the-end] [--frames]
 #
 # --frames measures the frame times: full screen, in front, and best with nobody at the Mac. Only then,
@@ -11,6 +11,7 @@
 # --to-the-end plays one fight until somebody falls, however long that takes (ten minutes at most).
 # While the game runs it holds the lock that Unity runs under too, and waits for it first: see game-lock.sh.
 # "all" plays good with the mouse, good with a trackpad, then poor, frantic, idle and edges.
+# "practice" chooses practice on the title instead, and goes through what it teaches.
 # Leaves with 0 if every run passed, 1 if one failed, 2 if the app could not be played at all, as when
 # the screen is locked: nothing is shown then, and the app stands still.
 setopt no_unset pipe_fail
@@ -35,7 +36,7 @@ while (( $# )); do
     *) sorry "'$1' is not something this script knows. See --help." ;;
   esac
 done
-[[ "$STYLE" == (good|poor|frantic|idle|edges|all) ]] || sorry "There is no player called '$STYLE'. See --help."
+[[ "$STYLE" == (good|poor|frantic|idle|edges|practice|all) ]] || sorry "There is no player called '$STYLE'. See --help."
 [[ "$HANDS" == (mouse|trackpad) ]] || sorry "Hands are 'mouse' or 'trackpad', not '$HANDS'."
 [[ "$SEED" == <-> && "$SECONDS_MOST" == <1-> ]] || sorry "The seed and the seconds are whole numbers."
 

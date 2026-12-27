@@ -214,7 +214,7 @@ namespace Fenrir.Stage
                 switch (Phase)
                 {
                     case StageDuelPhase.Away:
-                        Button into = Onward();
+                        Button into = Onward(Style.Practises ? StagePlayerRoute.Practice : null);
                         if (into == null) break;
                         yield return Wait(look);
                         Shoot("title");
@@ -327,13 +327,14 @@ namespace Fenrir.Stage
 
         // ── Buttons ───────────────────────────────────────────────────────────
 
-        private static Button Onward()
+        /// <param name="only">The name of the one button wanted; null for whichever leads on.</param>
+        private static Button Onward(string only = null)
         {
             Button best = null;
             int first = int.MaxValue;
             foreach (Button button in FindObjectsByType<Button>(FindObjectsSortMode.None))
             {
-                int rank = StagePlayerRoute.Rank(button.name, Caption(button));
+                int rank = only == null ? StagePlayerRoute.Rank(button.name, Caption(button)) : button.name == only ? 0 : -1;
                 if (rank < 0 || rank >= first || !Reachable(button)) continue;
                 best  = button;
                 first = rank;
@@ -415,6 +416,7 @@ namespace Fenrir.Stage
                 if (engine.Outcome != DuelOutcome.Ongoing) { ending = engine.Outcome == DuelOutcome.Won ? PlayEnding.Won : PlayEnding.Lost; break; }
                 if (Phase != StageDuelPhase.Fighting) { ending = PlayEnding.Left; break; }
                 if (Now - began > most || _report.Edges != null && _report.Edges.Over) { ending = PlayEnding.GivenUp; break; }
+                if (Style.Practises && Learnt()) { ending = PlayEnding.GivenUp; break; }
                 if (!Flow.Paused) continue;
 
                 _duelist.HandsOff = true;
@@ -444,6 +446,27 @@ namespace Fenrir.Stage
             Tell($"the fight ended: {ending}");
             yield return Wait(LingerSeconds * 0.5f);
             Shoot(ending == PlayEnding.Won ? "after_winning" : ending == PlayEnding.Lost ? "after_losing" : "after_stopping");
+        }
+
+        private const float StepSeconds = 40f;
+        private PracticeStep _step = PracticeStep.Free;
+        private float _stepAt;
+
+        /// <summary>Follows practice step by step, and passes over one that this player does not get done.</summary>
+        private bool Learnt()
+        {
+            PracticeLesson lesson = (_screen.Fight as StageFight)?.Practice;
+            if (lesson == null) return false;
+            if (lesson.Step != _step)
+            {
+                _step   = lesson.Step;
+                _stepAt = Now;
+                Tell($"practice: {_step}");
+                _report.Notes.Add($"practice came to {_step} after {_duelist.Engine.Time:F0} s");
+                Want($"practice_{_step}", delay: CastPictureDelay);
+            }
+            else if (Now - _stepAt > StepSeconds && _duelist.Fingers.Press("Enter", Now)) _stepAt = Now;
+            return _report.Practised = _step == PracticeStep.Free;
         }
 
         private void OnDid(PlayOrder order)

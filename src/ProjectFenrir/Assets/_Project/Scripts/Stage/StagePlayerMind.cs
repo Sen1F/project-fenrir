@@ -79,6 +79,8 @@ namespace Fenrir.Stage
         public bool  Orderly = true;
         /// <summary>To be looked at: it is heard, closes with Escape, and leaves the game to whoever watched.</summary>
         public bool  ForShow;
+        /// <summary>Chooses practice on the title and has to come to the end of what is taught there.</summary>
+        public bool  Practises;
         /// <summary>Plays the first fight instead.</summary>
         public PlayStyle First;
 
@@ -115,6 +117,13 @@ namespace Fenrir.Stage
             Pace = Good.Pace, TriesEdges = true, Taught = true, MostFights = 3, FightSeconds = 90f, LaterFightSeconds = 90f, AllFightsSeconds = 100f,
         };
 
+        public static readonly PlayStyle Learner = new()
+        {
+            Name = "practice", React = Good.React, ReactSpread = Good.ReactSpread, Aim = Good.Aim, Blind = Good.Blind, Wrong = Good.Wrong,
+            ParryShare = Good.ParryShare, StepShare = Good.StepShare, Pace = Good.Pace, Spends = true, Combines = true, Practises = true,
+            MostFights = 1, FightSeconds = 200f, AllFightsSeconds = 200f,
+        };
+
         public static readonly PlayStyle Watch = new()
         {
             Name = "watch", React = Good.React, ReactSpread = Good.ReactSpread, Aim = Good.Aim, Blind = Good.Blind, Wrong = Good.Wrong,
@@ -122,7 +131,7 @@ namespace Fenrir.Stage
             Taught = true, MostFights = 4, FightSeconds = 240f, LaterFightSeconds = 240f, AllFightsSeconds = 900f, MustRetry = true,
         };
 
-        public static readonly PlayStyle[] All = { Good, Poor, Wild, Still, Edges, Watch };
+        public static readonly PlayStyle[] All = { Good, Poor, Wild, Still, Edges, Learner, Watch };
 
         public const float EndlessSeconds = 600f;
 

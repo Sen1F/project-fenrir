@@ -360,6 +360,17 @@ namespace Fenrir.Config
         public const float RetryMinHealthPerDeath   = 0.15f;
         public const int   MaxNameLength         = 24;
 
+        // ── Practice in the ravine ───────────────────────────────────────────
+        // Nothing here touches the real fight.
+        /// <summary>On every warning and pause of the enemy practised against.</summary>
+        public const float PracticeSlowness       = 1.5f;
+        /// <summary>Times each thing is done before the next is taught: evade, guard, parry, break its guard, pour and finish, draw. A broken guard takes many blows, so twice will do.</summary>
+        public static readonly int[] PracticeTimes = { 3, 3, 3, 2, 2, 3 };
+        /// <summary>How long the line about a blow taken stays.</summary>
+        public const float PracticeHitLineSeconds = 4f;
+        /// <summary>Below this there is too little energy to pour, and the line says how to get more.</summary>
+        public const float PracticePourEnergy     = 25f;
+
         // ── Onboarding (SLICE_DESIGN.md, Onboarding) ─────────────────────────
         // Seconds before impact at which a taught strike is held for the player's answer. Each
         // must sit inside the window that makes that answer work.

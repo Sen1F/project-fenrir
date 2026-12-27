@@ -57,7 +57,8 @@ namespace Fenrir.Stage
 
         public string Summary => $"Perfect answers {PerfectAnswers}, best combo {BestCombo}, hits taken {HitsTaken}.";
 
-        private static string NameOf(StrikeSide side, bool heavy) => heavy ? "The blow that cannot be guarded" : side switch
+        /// <summary>What a blow is called, to begin a sentence with.</summary>
+        public static string NameOf(StrikeSide side, bool heavy) => heavy ? "The blow that cannot be guarded" : side switch
         {
             StrikeSide.Left   => "The cut from the left",
             StrikeSide.Right  => "The cut from the right",

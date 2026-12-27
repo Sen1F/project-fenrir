@@ -24,6 +24,8 @@ namespace Fenrir.Stage
         private const string PadWayFormat  = "Cross  ·  {0}";
         private const string PadBackCaption = "Circle  ·  Turn back";
         private const string PausedTitle  = "Paused";
+        private const string PractisedLine = "Nothing here is counted.";
+        private const string RealCaption  = "The real fight";
         private const string PausedLine   = "Leave, and the ravine begins again at its mouth.";
         private const string ResumeCaption = "Go on";
         private const string LostTitle    = "You fall";
@@ -58,12 +60,13 @@ namespace Fenrir.Stage
         private float         _dark, _shown;
 
         private Action    _onLeave;
+        private bool      _practise;
         private TouchPad  _pad;
         private Button    _back, _pause;
         private Text      _name;
         private Image     _veil;
         private RectTransform _fightLayer;
-        private StageDuelFlowMenu   _paused, _lost, _won;
+        private StageDuelFlowMenu   _paused, _practised, _lost, _won;
         private const int MostWays = 4;
         private readonly Text[] _labels = new Text[MostWays];
         private Camera _hiddenCamera;
@@ -118,6 +121,8 @@ namespace Fenrir.Stage
             _won    = AfterAFight("Won", WonTitle, WonVeil);
             _paused = new StageDuelFlowMenu(Root, "Paused", PausedTitle, PausedVeil)
                 .With(ResumeCaption, () => _flow.Resume()).With(LeaveCaption, Leave);
+            _practised = new StageDuelFlowMenu(Root, "PracticePaused", PausedTitle, PausedVeil)
+                .With(ResumeCaption, () => _flow.Resume()).With(RealCaption, () => _flow.FightForReal()).With(LeaveCaption, Leave);
         }
 
         private StageDuelFlowMenu AfterAFight(string name, string title, float veil)
@@ -141,9 +146,11 @@ namespace Fenrir.Stage
 
         // ── Coming and going ──────────────────────────────────────────────────
 
-        public void Show(Action onLeave)
+        /// <param name="practise">Straight to the enemy, for practice, instead of the walk and the fight itself.</param>
+        public void Show(Action onLeave, bool practise = false)
         {
-            _onLeave = onLeave;
+            _onLeave  = onLeave;
+            _practise = practise;
             App.Present(this);
         }
 
@@ -159,8 +166,9 @@ namespace Fenrir.Stage
             QualitySettings.vSyncCount  = quality.FrameRate == 0 ? 1 : 0;
             Application.targetFrameRate = quality.FrameRate == 0 ? -1 : quality.FrameRate;
 
-            Feedback.Ambience(SoundCue.AmbienceForest);
-            _flow.Enter();
+            Feedback.Ambience(_practise ? SoundCue.AmbienceBoss : SoundCue.AmbienceForest);
+            if (_practise) _flow.EnterPractice();
+            else _flow.Enter();
             _dark = 0f;
             Rebuild();
             ShowState(0f);
@@ -173,6 +181,7 @@ namespace Fenrir.Stage
             if (_view != null) Destroy(_view.gameObject);
             _view  = null;
             _paused.Clear();
+            _practised.Clear();
             _lost.Clear();
             _won.Clear();
 
@@ -262,6 +271,7 @@ namespace Fenrir.Stage
             _fought = true;
             DropFight();
             _fight  = StageFight.Create(App, _fightLayer, _view);
+            _fight.Practising = _flow.Practising;
             DuelCasterInput early = _early;
             _early = new DuelCasterInput();      // the other is the fight's own from now on
             _fight.Begin(element, withLesson, onEnded, early);
@@ -300,7 +310,7 @@ namespace Fenrir.Stage
             if (PadInUse.Pulled) _flow.LoseFocus();
             if (_flow.Paused)
             {
-                if (!pause && (_flow.Resuming || !PadInUse.GoesBack)) { if (!_flow.Resuming) _paused.Read(); }
+                if (!pause && (_flow.Resuming || !PadInUse.GoesBack)) { if (!_flow.Resuming) (_flow.Practising ? _practised : _paused).Read(); }
                 else if (_flow.Resuming) _flow.Pause();
                 else _flow.Resume();
                 return;
@@ -320,6 +330,10 @@ namespace Fenrir.Stage
                     break;
                 default:
                     if (pause) _flow.Pause();
+                    else if (_flow.Phase == StageDuelPhase.Fighting)
+                    {
+                        if (PadInUse.Skips || keys != null && keys.enterKey.wasPressedThisFrame) _fight.Practice?.Skip();
+                    }
                     else if (MayWalk)
                     {
                         ReadWalkingPad();
@@ -371,10 +385,13 @@ namespace Fenrir.Stage
             bool answering = _flow.AnswersOpen;
             _lost.Show(phase == StageDuelPhase.Lost && answering, _flow.LostLine(_fight != null ? _fight.Lesson : ""));
             _won.Show(phase == StageDuelPhase.Won && answering, _flow.WonLine(_fight != null ? _fight.Tally : ""));
-            _paused.Show(_flow.Paused && !_flow.Resuming, PausedLine);
+            bool paused = _flow.Paused && !_flow.Resuming;
+            _paused.Show(paused && !_flow.Practising, PausedLine);
+            _practised.Show(paused && _flow.Practising, PractisedLine);
             _lost.Advance(seconds);
             _won.Advance(seconds);
             _paused.Advance(seconds);
+            _practised.Advance(seconds);
 
             bool fight = phase == StageDuelPhase.Fighting;
             _fightLayer.gameObject.SetActive(fight);

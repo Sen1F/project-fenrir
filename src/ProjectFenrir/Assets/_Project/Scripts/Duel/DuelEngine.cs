@@ -177,7 +177,7 @@ namespace Fenrir.Duel
                     enemy.MaxHp          = DifficultyScale.EnemyMaxHp(definition, rating, setup.PlayerLevel);
                     enemy.Hp             = enemy.MaxHp;
                     enemy.StrikeUnit     = DifficultyScale.StrikeUnit(definition, rating, setup.PlayerMaxHp);
-                    enemy.WindupScale    = DifficultyScale.WindupScale(rating) / definition.TempoFactor;
+                    enemy.WindupScale    = DifficultyScale.WindupScale(rating) / definition.TempoFactor * setup.EnemySlowness;
                     enemy.MaxChain       = DifficultyScale.LongestChain(rating);
                     enemy.DelayedStrikes = DifficultyScale.HasDelayedStrikes(rating);
                 }
@@ -849,6 +849,12 @@ namespace Fenrir.Duel
             _lostThisExchange += Math.Min(damage, PlayerHp);
             PlayerHp = Math.Max(0f, PlayerHp - damage);
             if (PlayerHp > 0f) return;
+            if (_setup.Practice)
+            {
+                PlayerHp = PlayerMaxHp;
+                Raise(new DuelEvent(DuelEventType.Spared));
+                return;
+            }
 
             DuelEnemy killer = _enemies[attackerIndex];
             _setup.PriorDeathsByEnemyId.TryGetValue(killer.Definition.Id, out int priorDeaths);
@@ -1280,7 +1286,12 @@ namespace Fenrir.Duel
             enemy.Hp          -= damage;
             enemy.DamageTaken += damage;
 
-            if (enemy.Hp <= 0f) Kill(index);
+            if (enemy.Hp <= 0f && _setup.Practice)
+            {
+                enemy.Hp = enemy.MaxHp;
+                Raise(new DuelEvent(DuelEventType.Spared, index));
+            }
+            else if (enemy.Hp <= 0f) Kill(index);
             else
             {
                 UpdatePhase(index);

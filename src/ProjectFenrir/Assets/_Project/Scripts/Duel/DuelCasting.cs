@@ -373,7 +373,7 @@ namespace Fenrir.Duel
         /// </summary>
         private void WaryAtBreak(int index)
         {
-            if (!IsCaster) return;
+            if (!IsCaster || _setup.Practice) return;
             int kind = _punished[0];
             foreach (int earlier in _punished) if (earlier != kind) kind = 0;
             _enemies[index].Wary = kind;

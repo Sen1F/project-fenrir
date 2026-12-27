@@ -88,6 +88,8 @@ namespace Fenrir.Presentation
         public static bool Confirms => Device != null && _pad.buttonSouth.wasPressedThisFrame;
         /// <summary>The right button of the right hand: back.</summary>
         public static bool GoesBack => Device != null && _pad.buttonEast.wasPressedThisFrame;
+        /// <summary>The right shoulder, which does nothing in a fight: past this part of practice.</summary>
+        public static bool Skips    => Device != null && _pad.rightShoulder.wasPressedThisFrame;
         public static bool Pauses   => Device != null && _pad.startButton.wasPressedThisFrame;
 
         /// <summary>Which way the d-pad was pressed or the left stick pushed in this frame. Each reader brings a stick of its own.</summary>

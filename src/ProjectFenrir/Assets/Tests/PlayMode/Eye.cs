@@ -18,6 +18,7 @@ namespace Fenrir.Tests.PlayMode
 
         private const float PlaneDistance = 10f;
         private const float HalfHeight    = 5f;
+        private const float CanvasBeyondLens = 0.004f;
         private const int   DepthBits     = 24;
         private const int   SampleStep    = 37;      // prime, so the samples do not line up with the layout
         private const int   BlankSpread   = 3;       // of 255
@@ -37,16 +38,30 @@ namespace Fenrir.Tests.PlayMode
             Directory.CreateDirectory(folder);
         }
 
+        private void Prepare()
+        {
+            if (_target != null) return;
+            _target = new RenderTexture(Width, Height, DepthBits, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            _target.Create();
+            _copy = new Texture2D(Width, Height, TextureFormat.RGB24, false);
+        }
+
+        /// <summary>Sees a 3D place through its own lens, with the canvas just in front of it.</summary>
+        public void LookThrough(Camera lens, Canvas canvas)
+        {
+            Prepare();
+            _camera = lens;
+            lens.targetTexture   = _target;
+            canvas.renderMode    = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera   = lens;
+            canvas.planeDistance = lens.nearClipPlane + CanvasBeyondLens;
+            Canvas.ForceUpdateCanvases();
+        }
+
         /// <summary>Takes over a freshly built canvas. The camera belongs to the app and dies with it.</summary>
         public void LookAt(Canvas canvas)
         {
-            if (_target == null)
-            {
-                _target = new RenderTexture(Width, Height, DepthBits, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-                _target.Create();
-                _copy = new Texture2D(Width, Height, TextureFormat.RGB24, false);
-            }
-
+            Prepare();
             var eye = new GameObject("PlaythroughCamera");
             eye.transform.SetParent(canvas.transform.parent, false);
             _camera = eye.AddComponent<Camera>();

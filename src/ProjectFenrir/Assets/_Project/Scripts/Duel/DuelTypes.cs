@@ -125,6 +125,7 @@ namespace Fenrir.Duel
         // A caster's evasion moved on. Detail = (int)EvasionPhase now begun (None = free again),
         // Count = (int)Evasion, Amount = seconds that phase lasts, Flag = a blow was evaded by it.
         EvasionPhaseChanged,        // Side = hand, Amount = share of its uses left, Count = uses left: the weapon is about to dissipate
+        Spared,              // Enemy (-1 = the player): in practice, a blow that would have ended it made it whole again instead
     }
 
     public readonly struct DuelEvent
@@ -195,6 +196,13 @@ namespace Fenrir.Duel
         /// ever breaking it, until the first break.
         /// </summary>
         public float EnemyGuardStart = 1f;
+        /// <summary>Multiplies every warning of the enemies and the pauses between their strings. 1 in a real fight.</summary>
+        public float EnemySlowness = 1f;
+        /// <summary>
+        /// Nothing is at stake: whoever would fall is whole again instead, so the fight goes on until it is
+        /// left, and the enemy never comes to expect what a broken guard is punished with.
+        /// </summary>
+        public bool  Practice;
 
         /// <summary>Deaths to each enemy id earlier in this run; drives pattern-failure classification.</summary>
         public readonly Dictionary<string, int> PriorDeathsByEnemyId = new();

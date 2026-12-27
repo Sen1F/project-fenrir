@@ -26,6 +26,7 @@ namespace Fenrir.Stage
         private Action<bool> _onEnded;
         private readonly StageDuelFlowRecord _record = new();
         private DuelTally _tally;
+        private PracticeHud _hud;
         private static int _begun;
 
         /// <summary>Set by a run that wants the same rules every time. Each further fight is still another one.</summary>
@@ -33,6 +34,13 @@ namespace Fenrir.Stage
 
         /// <summary>A test plays: keys, mouse and touch do nothing in the fight.</summary>
         internal bool HandsOff { set => _screen.HandsOff = value; }
+
+        /// <summary>
+        /// Set before it begins: the enemy is slower, nobody falls, and nothing of it is remembered.
+        /// </summary>
+        public bool Practising { private get; set; }
+        /// <summary>What is being practised; null in a real fight.</summary>
+        public PracticeLesson Practice { get; private set; }
 
         /// <summary>After a defeat: the blow that hurt most and what beats it.</summary>
         public string Lesson => _tally?.Lesson ?? "";
@@ -68,15 +76,25 @@ namespace Fenrir.Stage
             DuelSetup setup = Setup(element, _view.Duel.Creature);
             _view.Duel.PourStep = setup.Kit.Stream.Interval;
             _screen.BeginOnStage(setup, null, new Seen(_view),
-                                 ElementPalette.ColourOf(element), entrance, _record.Tries <= 1, won => End(won), early);
+                                 ElementPalette.ColourOf(element), entrance, !Practising && _record.Tries <= 1, won => End(won), early);
             Engine = _screen.Engine;
             _tally = new DuelTally(Engine);
             Engine.OnEvent += Remember;
+            if (!Practising) return;
+            Practice = new PracticeLesson(Engine);
+            _hud = new PracticeHud(transform);
+        }
+
+        private void Update()
+        {
+            if (Practice == null || Engine == null) return;
+            Practice.Tick(Time.deltaTime);
+            _hud.Draw(Practice, Time.deltaTime);
         }
 
         private void Remember(DuelEvent e)
         {
-            if (e.Type == DuelEventType.GuardBroken) _record.NoteBreak();
+            if (e.Type == DuelEventType.GuardBroken && !Practising) _record.NoteBreak();
         }
 
         /// <summary>The place moves with the fight, not beside it: its camera and walker keep the same time.</summary>
@@ -103,7 +121,7 @@ namespace Fenrir.Stage
             Action<bool> callback = _onEnded;
             Abandon();
             if (won) _view.Duel.Lower();
-            else _record.NoteDefeat();
+            else if (!Practising) _record.NoteDefeat();
             callback?.Invoke(won);
         }
 
@@ -125,7 +143,9 @@ namespace Fenrir.Stage
                 // Another try is not the same fight again.
                 Seed          = Seed.HasValue ? Seed.Value + _begun++ : Environment.TickCount,
                 Kit           = KitFor(element),
-                EnemyGuardStart = _record.EnemyGuardStart,
+                EnemyGuardStart = Practising ? 1f : _record.EnemyGuardStart,
+                EnemySlowness   = Practising ? GameConfig.PracticeSlowness : 1f,
+                Practice        = Practising,
             };
             setup.AddEnemy(enemy, enemy.Level, DifficultyScale.DefaultRank(enemy, 1));
             if (ServiceLocator.TryGet(out SpellBook spells)) setup.Spells.AddRange(spells.ForElement(element, setup.PlayerForm));

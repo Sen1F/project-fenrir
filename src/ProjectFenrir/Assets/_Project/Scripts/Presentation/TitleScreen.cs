@@ -26,6 +26,7 @@ namespace Fenrir.Presentation
         private const string JournalCaption   = "Journal";
         private const string SettingsCaption  = "Settings";
         private const string StageCaption     = "Enter the ravine";
+        private const string PractiseCaption  = "Practise first";
 
         private const int   TitleFontSize     = 150;
         private const float BackdropDim       = 0.35f;
@@ -67,14 +68,14 @@ namespace Fenrir.Presentation
         private RectTransform _titleBlock, _subtitleBlock, _ruleBlock;
         private Image _halo, _rule;
         private Text _subtitle;
-        private Button _continue, _newRun, _forms, _journal, _settings, _stage, _keep;
+        private Button _continue, _newRun, _forms, _journal, _settings, _stage, _practise, _keep;
         private readonly StageDuelFlowFocus _focus = new();
         private RectTransform _menu;
         private CanvasGroup _confirm;
         private CanvasGroup[] _staggered;
 
         private bool _canContinue;
-        private Action _onContinue, _onNewRun, _onCodex, _onJournal, _onSettings, _onStage;
+        private Action _onContinue, _onNewRun, _onCodex, _onJournal, _onSettings, _onStage, _onPractise;
         private bool _done;
 
         protected override void Build()
@@ -98,19 +99,19 @@ namespace Fenrir.Presentation
 
             _menu     = Ui.Rect(Root, "Menu");
             _stage    = Ui.TextButton(_menu, "Stage", StageCaption, () => Fire(_onStage));
+            _practise = Ui.TextButton(_menu, "Practise", PractiseCaption, () => Fire(_onPractise));
             _continue = Ui.TextButton(_menu, "Continue", ContinueCaption, () => Fire(_onContinue));
             _newRun   = Ui.TextButton(_menu, "NewRun", NewRunCaption, OnNewRunTapped);
             _forms    = Ui.TextButton(_menu, "Forms", FormsCaption, () => Fire(_onCodex));
             _journal  = Ui.TextButton(_menu, "Journal", JournalCaption, () => Fire(_onJournal));
             _settings = Ui.TextButton(_menu, "Settings", SettingsCaption, () => Fire(_onSettings));
-            PlaceRow(_stage, 0);
             BuildConfirm();
-            foreach (Button button in new[] { _stage, _continue, _newRun, _forms, _journal, _settings }) _focus.Add(button);
+            foreach (Button button in new[] { _stage, _practise, _continue, _newRun, _forms, _journal, _settings }) _focus.Add(button);
 
             _staggered = new[]
             {
                 Ui.Group(_titleBlock.gameObject), Ui.Group(_subtitleBlock.gameObject), Ui.Group(_ruleBlock.gameObject),
-                Ui.Group(_stage.gameObject), Ui.Group(_continue.gameObject), Ui.Group(_newRun.gameObject),
+                Ui.Group(_stage.gameObject), Ui.Group(_practise.gameObject), Ui.Group(_continue.gameObject), Ui.Group(_newRun.gameObject),
                 Ui.Group(_forms.gameObject), Ui.Group(_journal.gameObject), Ui.Group(_settings.gameObject),
             };
         }
@@ -131,10 +132,11 @@ namespace Fenrir.Presentation
         }
 
         /// <param name="onStage">The way into the ravine.</param>
+        /// <param name="onPractise">The same enemy, slower and unable to kill.</param>
         /// <param name="ravineOnly">Nothing but the ravine is offered.</param>
         /// <param name="notice">Something the player must be told once, in place of the subtitle; null for none.</param>
         public void Show(bool canContinue, bool ravineOnly, int runNumber, string notice, Action onContinue, Action onNewRun,
-                         Action onCodex, Action onJournal, Action onSettings, Action onStage)
+                         Action onCodex, Action onJournal, Action onSettings, Action onStage, Action onPractise)
         {
             _canContinue = canContinue;
             _onContinue  = onContinue;
@@ -143,6 +145,7 @@ namespace Fenrir.Presentation
             _onJournal   = onJournal;
             _onSettings  = onSettings;
             _onStage     = onStage;
+            _onPractise  = onPractise;
             _done        = false;
 
             Color accent = App.Accent;
@@ -155,6 +158,16 @@ namespace Fenrir.Presentation
 
             foreach (Button button in new[] { _newRun, _forms, _journal, _settings }) button.gameObject.SetActive(!ravineOnly);
             _continue.gameObject.SetActive(canContinue && !ravineOnly);
+            if (ravineOnly)
+            {
+                PlaceRow(_stage, 0);
+                PlaceRow(_practise, 1);
+            }
+            else
+            {
+                PlaceShared(_stage, 0, 0, 2);
+                PlaceShared(_practise, 0, 1, 2);
+            }
             if (canContinue)
             {
                 PlaceShared(_continue, 1, 0, 2);

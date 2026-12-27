@@ -25,7 +25,7 @@ namespace Fenrir.Tests.PlayMode
     /// <summary>
     /// A pad plugged in as a real device: each of its controls is read as what it is, and the game can be gone
     /// through with nothing else, from the title to another try. What the controls do in a fight is tested
-    /// without devices in CasterPadTests.
+    /// without devices in CasterPadTests. Pictures go to pad/ in the verify folder.
     /// </summary>
     public sealed class PadTests
     {
@@ -36,7 +36,10 @@ namespace Fenrir.Tests.PlayMode
         private const int    Tap = 2;               // frames
         private const float  Pushed = 0.95f;
 
+        private const string OutputVariable = "FENRIR_VERIFY_OUT";
+
         private Desk _desk;
+        private Eye _eye;
         private string _saves;
         private readonly List<string> _errors = new();
         private SliceApp _app;
@@ -53,6 +56,8 @@ namespace Fenrir.Tests.PlayMode
             LogAssert.ignoreFailingMessages = true;
             Application.logMessageReceived += Listen;
             Application.runInBackground = true;
+            string root = Environment.GetEnvironmentVariable(OutputVariable);
+            _eye = new Eye(Path.Combine(string.IsNullOrEmpty(root) ? Path.Combine(Application.temporaryCachePath, "verify") : root, "pad"));
             _desk = new Desk();
             _desk.PlugPadIn();
         }
@@ -61,6 +66,7 @@ namespace Fenrir.Tests.PlayMode
         public void TearDown()
         {
             _desk.Dispose();
+            _eye.Close();
             Application.logMessageReceived -= Listen;
             Time.captureDeltaTime = 0f;
             foreach (PlaceView view in Object.FindObjectsByType<PlaceView>(FindObjectsInactive.Include)) Object.Destroy(view.gameObject);
@@ -185,6 +191,9 @@ namespace Fenrir.Tests.PlayMode
             yield return Push(Vector2.up);
             Assert.IsNotNull(stage.Walker.Hovered, "a way should be marked");
             Assert.IsTrue(Shows("Cross"), "and named with its button");
+            See();
+            yield return Frames(30);
+            _eye.Shoot("a way marked");
 
             string first = stage.Walker.At.Id;
             yield return Press(GamepadButton.South);
@@ -213,11 +222,14 @@ namespace Fenrir.Tests.PlayMode
             DuelEngine engine = stage.Fight.Engine;
             Assert.IsTrue(engine.IsBlocking, "the guard should be up from the first instant");
             Assert.IsTrue(Shows("L1"), "the hint should name the pad's buttons");
+            _eye.Shoot("the hint");
 
             _desk.PullPadOut();
             yield return Frames(2);
             Assert.IsTrue(stage.Flow.Paused, "a pad pulled out should pause");
             Assert.IsFalse(engine.IsBlocking, "and leave no guard up");
+            yield return Frames(30);
+            _eye.Shoot("pulled out");
             _desk.Buttons.Clear();
             _desk.PlugPadIn();
             yield return Frames(Tap);
@@ -234,6 +246,7 @@ namespace Fenrir.Tests.PlayMode
             yield return Frames(20);
             yield return Press(GamepadButton.East);
             Assert.AreEqual(StageDuelPhase.Lost, stage.Flow.Phase);
+            _eye.Shoot("fallen");
             yield return Push(Vector2.up);
             yield return Press(GamepadButton.South);
             yield return Until(() => stage.Flow.Phase == StageDuelPhase.Fighting, "Cross on Again should lead to another try");
@@ -245,6 +258,78 @@ namespace Fenrir.Tests.PlayMode
             yield return Until(() => stage.Flow.Phase == StageDuelPhase.Away, "Leave should lead back to the title");
             Assert.AreEqual(0, _errors.Count, string.Join("\n", _errors));
         }
+
+        // ── Practice ──────────────────────────────────────────────────────────
+
+        [UnityTest, Timeout(TimeoutMs)]
+        public IEnumerator Practice_is_reached_gone_through_and_left_for_the_real_fight()
+        {
+            yield return Open();
+            string before = Kept();
+            _eye.LookAt(_app.GetComponentInChildren<Canvas>());
+            yield return Push(Vector2.right);
+            _eye.Shoot("title");
+            yield return Press(GamepadButton.South);
+            var stage = _app.GetComponentInChildren<StageScreen>(true);
+            yield return Until(() => stage.Fight?.Engine != null && stage.Fight.Engine.Time > 0.1f, "practice should begin where the enemy stands");
+            Assert.IsTrue(stage.Flow.Practising);
+            See();
+            PracticeLesson lesson = ((StageFight)stage.Fight).Practice;
+
+            // Steps back from everything until the first thing is learnt; then stands still and is told what hit.
+            DuelEngine engine = stage.Fight.Engine;
+            bool pictured = false;
+            yield return Until(() =>
+            {
+                if (!pictured && engine.Front.State == EnemyState.Telegraph) { pictured = true; _eye.Shoot("evade"); }
+                bool now = engine.Front.State == EnemyState.Telegraph && engine.Front.SecondsToImpact < 0.2f;
+                if (now) { _desk.LeftStick = Leaning(engine.Front.CurrentStrike.Side) * Pushed; _desk.Buttons.Add(GamepadButton.East); }
+                else { _desk.LeftStick = Vector2.zero; _desk.Buttons.Clear(); }
+                return lesson.Step == PracticeStep.Guard;
+            }, "three evasions should be enough", FallsWithin);
+            _desk.Buttons.Clear();
+            _desk.LeftStick = Vector2.zero;
+            yield return Until(() => lesson.WasHit, "standing still should be punished", FallsWithin);
+            yield return Frames(40);
+            _eye.Shoot("hit");
+
+            for (PracticeStep step = PracticeStep.Parry; step <= PracticeStep.Free; step++)
+            {
+                yield return Press(GamepadButton.RightShoulder);
+                Assert.AreEqual(step, lesson.Step, "R1 should pass over a step");
+                yield return Frames(30);
+                _eye.Shoot($"{step}");
+            }
+            Assert.AreEqual(before, Kept(), "nothing of practice may be kept");
+
+            yield return Press(GamepadButton.Start);
+            Assert.IsTrue(stage.Flow.Paused);
+            yield return Frames(30);
+            yield return Push(Vector2.down);
+            _eye.Shoot("the way out");
+            yield return Press(GamepadButton.South);
+            yield return Until(() => !stage.Flow.Practising && stage.Fight?.Engine != null && stage.Fight.Engine.Time > 0.1f, "the real fight should begin");
+            Assert.IsNull(((StageFight)stage.Fight).Practice);
+            Assert.AreEqual(1, stage.Flow.Tries, "which is the first one counted");
+            Assert.AreEqual(0, _errors.Count, string.Join("\n", _errors));
+        }
+
+        private static Vector2 Leaning(StrikeSide side) => DuelRules.EvasionFor(side) switch
+        {
+            Evasion.Left  => Vector2.left,
+            Evasion.Right => Vector2.right,
+            _             => Vector2.zero,
+        };
+
+        /// <summary>All that is remembered from one day to the next.</summary>
+        private string Kept()
+        {
+            string kept = string.Join(";", StageDuelFlowRecord.Keys.Concat(OnboardingProgress.Keys).Select(key => PlayerPrefs.GetString(KeyPrefix + key, "") + PlayerPrefs.GetInt(KeyPrefix + key, 0)));
+            foreach (string file in Directory.GetFiles(_saves)) kept += file + File.ReadAllText(file).GetHashCode();
+            return kept;
+        }
+
+        private void See() => _eye.LookThrough(Object.FindAnyObjectByType<PlaceView>().Eyes.Camera, _app.GetComponentInChildren<Canvas>());
 
         // ── The screens of the run ────────────────────────────────────────────
 

@@ -232,7 +232,8 @@ namespace Fenrir.Presentation
                         onCodex:    () => _codex.Show(_save.Current.Codex, known, ShowTitle),
                         onJournal:  () => _journal.Show(Character.JournalEntries, ShowTitle),
                         onSettings: () => _settings.Show(ShowTitle),
-                        onStage:    () => _stage.Show(ShowTitle));
+                        onStage:    () => _stage.Show(ShowTitle),
+                        onPractise: () => _stage.Show(ShowTitle, practise: true));
             _notice = null;
         }
 

@@ -54,6 +54,9 @@ namespace Fenrir.Run
         /// <summary>The walk is behind the player: from here every fight starts where the enemy stands.</summary>
         public bool    AtEnemy      { get; private set; }
 
+        /// <summary>The fight is for practice: it is not counted, and only ends by being left.</summary>
+        public bool    Practising   { get; private set; }
+
         public bool Resuming => _resumeIn > 0f;
 
         /// <summary>The question on screen may be answered.</summary>
@@ -82,6 +85,22 @@ namespace Fenrir.Run
             Go(StageDuelPhase.Walking);
         }
 
+        /// <summary>Straight to where the enemy stands, to practise against it.</summary>
+        public void EnterPractice()
+        {
+            Leave();
+            Practising = AtEnemy = true;
+            Go(StageDuelPhase.Facing);
+        }
+
+        /// <summary>From practice, at any moment, to the fight itself.</summary>
+        public void FightForReal()
+        {
+            if (!Practising || Phase == StageDuelPhase.Away) return;
+            Leave();
+            Go(StageDuelPhase.Facing);
+        }
+
         public void Arrive()
         {
             if (Phase != StageDuelPhase.Walking) return;
@@ -100,6 +119,7 @@ namespace Fenrir.Run
         {
             bool fighting = Phase == StageDuelPhase.Fighting;
             _fight++;
+            Practising = false;
             Go(StageDuelPhase.Away);
             if (fighting) _abandon();
         }
@@ -157,10 +177,13 @@ namespace Fenrir.Run
 
         private void StartFight()
         {
-            bool lesson = !_record.LessonGiven;
+            bool lesson = !Practising && !_record.LessonGiven;
             if (lesson) _record.LessonGiven = true;
-            Tries = _record.Tries + 1;
-            _record.Tries = Tries;      // now, not at the end: closing the game does not undo a try
+            if (!Practising)
+            {
+                Tries = _record.Tries + 1;
+                _record.Tries = Tries;      // now, not at the end: closing the game does not undo a try
+            }
             FightSeconds = 0f;
             Go(StageDuelPhase.Fighting);
 

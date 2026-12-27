@@ -15,7 +15,8 @@ namespace Fenrir.Stage
     {
         private const float MarkInset     = 0.06f;    // of the button's width
         private const float MarkThickness = 5f;       // reference pixels
-        private const float AcrossCost    = 2f;       // straight ahead beats nearer but aside
+        // One that lies squarely that way beats a nearer one that lies aside.
+        private const float AcrossCost    = 2f, TieCost = 0.01f, AsideCost = 10000f;
 
         private readonly List<Button> _buttons = new();
         private readonly List<Image>  _marks   = new();
@@ -95,16 +96,19 @@ namespace Fenrir.Stage
         private Button Next(Vector2 way)
         {
             if (_at == null) return null;
-            Vector2 from = Middle(_at);
+            Rect from = Place(_at);
             Button best = null;
             float least = float.MaxValue;
             foreach (Button button in _buttons)
             {
                 if (button == _at || !Usable(button)) continue;
-                Vector2 gap = Middle(button) - from;
+                Rect to = Place(button);
+                Vector2 gap = to.center - from.center;
                 float along = Vector2.Dot(gap, way);
                 if (along < 1f) continue;
-                float cost = along + AcrossCost * Mathf.Abs(gap.x * way.y - gap.y * way.x);
+                float aside = Mathf.Abs(gap.x * way.y - gap.y * way.x);
+                bool squarely = way.x != 0f ? to.yMin < from.yMax && to.yMax > from.yMin : to.xMin < from.xMax && to.xMax > from.xMin;
+                float cost = along + (squarely ? TieCost * aside : AsideCost + AcrossCost * aside);
                 if (cost >= least) continue;
                 least = cost;
                 best  = button;
@@ -112,10 +116,14 @@ namespace Fenrir.Stage
             return best;
         }
 
-        private static Vector2 Middle(Button button)
+        private static Rect Place(Button button)
         {
+            // On the canvas, not in the world, whose units depend on how the canvas is drawn.
             var rect = (RectTransform)button.transform;
-            return rect.TransformPoint(rect.rect.center);
+            Transform canvas = button.GetComponentInParent<Canvas>().rootCanvas.transform;
+            Vector2 low  = canvas.InverseTransformPoint(rect.TransformPoint(rect.rect.min));
+            Vector2 high = canvas.InverseTransformPoint(rect.TransformPoint(rect.rect.max));
+            return Rect.MinMaxRect(low.x, low.y, high.x, high.y);
         }
 
         private static bool Usable(Button button) => button != null && button.isActiveAndEnabled && button.interactable;
